@@ -118,6 +118,12 @@ Workers stack. Each unit adds its rate. The price of the _n_-th unit is `basePri
 Workers harvest the trees **closest to the base** in owned zones and deliver straight to storage. They ignore
 carrying and movement. A few low-poly representatives are rendered at the trees they are working on.
 
+**Sell-back.** One unit of a hired worker type can be sold back for **50% of the price paid for the last unit**,
+`basePrice × 1.15ⁿ⁻¹ × 0.5` with _n_ units owned (`WORKER_REFUND_RATE` in `src/config/constants.ts`). The unit is
+gone, so the next one costs that price again. Sell-back is not a trade (half the coins are lost); it is the way out
+when the player has spent everything on workers and the owned zones are empty (docs/ECONOMY.md § 6). Sold units and
+refunded coins are counted in the lifetime statistics (`workersSold`, `refunded`), not in the earnings.
+
 | #   | Worker                   | Rate per unit | Base price | Unlock | Representation                                        |
 | --- | ------------------------ | ------------- | ---------- | ------ | ----------------------------------------------------- |
 | A1  | Day labourer (jornalero) | 4             | 150        | Z1     | Person on a ladder, picking                           |

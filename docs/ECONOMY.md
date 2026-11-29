@@ -26,6 +26,7 @@ harvest(dt)  = min(activeRate × dt, capacity − carried, olives in targeted ow
 workers(dt)  = min(workerRate × dt, olives left in owned zones)      // straight to storage
 sell()       : coins += storage × price; storage = 0
 workerPrice(i, n) = basePrice_i × 1.15ⁿ                              // n = units already owned
+workerRefund(i, n) = workerPrice(i, n − 1) × 0.5                     // selling back 1 of n units (n ≥ 1)
 ```
 
 - Workers take olives from owned trees **in order of distance from the base** (the "worker frontier"). If the
@@ -207,8 +208,31 @@ visual reach still grows from 200 m to 1.5 km.
 
 The next zone's price, plus the land already bought (Z1 … Z(n−1)) and every non-stacking item unlocked so far, must
 be lower than the total revenue of the owned zones. Revenue is counted at the price multiplier reachable in those
-zones. Workers stack, so they are optional and left out. `src/sim/softlock.ts` computes this table from config
-(`just simulate` prints it), and `balance.test.ts` fails if any margin is not positive.
+zones. `src/sim/softlock.ts` computes this table from config (`just simulate` prints it), and `balance.test.ts`
+fails if any margin is not positive.
+
+**Workers are covered by sell-back.** Workers stack without limit and each unit costs 15% more, so they are left out
+of the table: a player could otherwise sink the revenue of every owned zone into workers, which then empty the
+owned zones and leave nothing to sell (this happened in a playtest before Z6). Any worker unit can be sold back for
+half the price paid for the last unit (`workerRefund`, `WORKER_REFUND_RATE = 0.5`), which also brings the next
+unit's price back down. Selling every unit returns half of everything spent on workers, and that always covers
+the next zone: with `c` coins left and `W` spent on workers once the zones are empty (and the value multipliers
+bought, as the table assumes), `c + W ≥ revenue − items − land`, so `c + W / 2 ≥ (revenue − items − land) / 2`, which is at least the zone price for Z2–Z6 (workers unlock
+with Z1). When the owned zones are empty and coins plus unsold olives do not cover the next land
+(`landShortfall`), the shop's Land card and a toast say "Out of olives? Sell workers back in the Workers tab".
+The **worker-spammer** bot (`runBalanceBot({ strategy: 'workerSpammer' })`) puts every coin into workers, buys land
+only once the owned zones are empty and then sells workers back: it buys every zone and completes at about
+4:01:00 (four times slower than the greedy bot), selling back 59 units in all (5–18 before each of Z2–Z6). The
+greedy bot never needs sell-back.
+
+The other things that could hold coins back cannot lock the game: olives carried or in storage are counted as coins
+to come (deposit and sell them, "Affordable after selling"), the weighbridge contract only sells storage sooner,
+land is never lost, and every other item is bought once. One path remains outside the table: a player who skips
+the value multipliers (the table counts revenue at the reachable price) and buys every other item. Skipping only
+the newest multiplier keeps every margin positive up to Z5, but before Z6 (Z5 olives sold at ×15 instead of ×37.5
+while still buying every other Z5 item) the margin is ≈ −0.46 T. Workers sold back help there, but not without
+limit. This needs a player to ignore a ×2.5 price upgrade for a whole zone; it is left as an open point for
+playtests (a general sell-back for the newest item of a track would close it).
 
 | Next zone | Revenue of owned zones | Items unlocked so far | Earlier land | Zone price | Margin    |
 | --------- | ---------------------- | --------------------- | ------------ | ---------- | --------- |

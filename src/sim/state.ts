@@ -47,6 +47,10 @@ export interface LifetimeStats {
   distanceM: number;
   /** Number of purchases. */
   purchases: number;
+  /** Worker units sold back. */
+  workersSold: number;
+  /** Coins returned by worker sell-backs (not counted in `earned`). */
+  refunded: number;
 }
 
 /** The whole serialisable game state. */
@@ -114,7 +118,7 @@ export function createInitialState(options: InitialStateOptions = {}): GameState
     workerFrontier: 0,
     zonesCompleted: [],
     milestones: [],
-    stats: { harvested: 0, earned: 0, distanceM: 0, purchases: 0 },
+    stats: { harvested: 0, earned: 0, distanceM: 0, purchases: 0, workersSold: 0, refunded: 0 },
     completedAt: null,
     settings: { shortNumbers: false },
   };

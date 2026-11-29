@@ -67,7 +67,7 @@ src/
 │   ├── inventory.ts        # carried / storage / deposit / sell / auto-deposit / auto-sell
 │   ├── progression.ts      # Zone completion, milestones, end condition, time-of-day factor
 │   ├── tick.ts             # simTick(): one fixed step in the order of § 3
-│   ├── softlock.ts         # The no-softlock table of ECONOMY.md § 6, from config
+│   ├── softlock.ts         # The no-softlock table of ECONOMY.md § 6, and the out-of-olives check (`landShortfall`)
 │   ├── stats.ts            # Statistics conversions (kg, litres), walked distance
 │   ├── debug.ts            # Debug commands (?debug): grant coins, unlock the next zone
 │   └── balance-bot.ts      # Greedy balance bot used by scripts/simulate.ts and balance.test.ts
@@ -200,12 +200,14 @@ interface GameState {
 `tool`, `carrying` and `movement` hold the index of the best item owned (index 0 is the starting gear), while `net`
 and `value` count the items owned.
 
-Commands (`buy(ctx, itemId)`, `deposit(ctx)`, `sellAll(ctx)`, `equip(ctx, toolIndex)`) are plain functions in `sim/`
-that take a `SimContext` (`{ state, store, events }`). They validate the request, change state, and send events
-(`purchase`, `equipped`, `harvested`, `workersHarvested`, `deposited`, `sold`, `zoneCompleted`, `gameCompleted`,
-`milestone`). `buy()` returns a result type: `{ ok: true, item, price }`, or `{ ok: false, reason }` where the reason
-is one of `unknown-item`, `already-owned`, `out-of-order`, `locked` and `unaffordable`. One fixed step is
-`simTick(ctx, { targets, playerZone }, dt)` in `sim/tick.ts`, driven by `FixedStepClock` from `core/loop.ts`.
+Commands (`buy(ctx, itemId)`, `sellWorker(ctx, workerIndex)`, `deposit(ctx)`, `sellAll(ctx)`,
+`equip(ctx, toolIndex)`) are plain functions in `sim/` that take a `SimContext` (`{ state, store, events }`). They
+validate the request, change state, and send events (`purchase`, `workerSold`, `equipped`, `harvested`,
+`workersHarvested`, `deposited`, `sold`, `zoneCompleted`, `gameCompleted`, `milestone`). `buy()` returns a result
+type: `{ ok: true, item, price }`, or `{ ok: false, reason }` where the reason is one of `unknown-item`,
+`already-owned`, `out-of-order`, `locked` and `unaffordable`; `sellWorker()` refuses `unknown-worker` and
+`none-owned`. One fixed step is `simTick(ctx, { targets, playerZone }, dt)` in `sim/tick.ts`, driven by
+`FixedStepClock` from `core/loop.ts`.
 
 ## 5. World at scale (3.16 M trees)
 

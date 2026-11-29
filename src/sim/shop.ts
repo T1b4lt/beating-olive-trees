@@ -15,7 +15,7 @@ import { TOOLS } from '../config/tools.ts';
 import { AUTO_SELL, VALUES } from '../config/value.ts';
 import { WORKERS } from '../config/workers.ts';
 import type { SimContext } from './context.ts';
-import { workerPrice } from './economy.ts';
+import { workerPrice, workerRefund } from './economy.ts';
 import type { GameState } from './state.ts';
 
 /** Shop tabs, in display order (the Sell tab is not a catalogue tab). */
@@ -184,6 +184,39 @@ export function buy(ctx: SimContext, itemId: string): BuyResult {
   ctx.events.emit('purchase', { itemId: item.id, price: result.price });
   if (item.track === 'tool') ctx.events.emit('equipped', { toolIndex: item.index });
   return result;
+}
+
+/** Why a worker sell-back was refused. */
+export type SellWorkerFailure = 'unknown-worker' | 'none-owned';
+
+/** Result of {@link sellWorker}. */
+export type SellWorkerResult =
+  | { readonly ok: true; readonly item: ShopItem; readonly refund: number }
+  | { readonly ok: false; readonly reason: SellWorkerFailure };
+
+/** Coins that selling back one unit of the worker type would return now (0 when none is owned). */
+export function sellBackValue(workerIndex: number, state: GameState): number {
+  return workerRefund(workerIndex, state.owned.workers[workerIndex] ?? 0);
+}
+
+/**
+ * Sells back one unit of a worker type (docs/UPGRADES.md § 5): returns `WORKER_REFUND_RATE` of the price paid for
+ * the last unit, so the next unit costs what that one did. Unknown types and types with no unit owned are refused
+ * and nothing changes. On success a `workerSold` event is sent.
+ */
+export function sellWorker(ctx: SimContext, workerIndex: number): SellWorkerResult {
+  const item = trackItems('worker').find((w) => w.index === workerIndex);
+  if (!item) return { ok: false, reason: 'unknown-worker' };
+  const { state } = ctx;
+  const owned = state.owned.workers[workerIndex] ?? 0;
+  if (owned < 1) return { ok: false, reason: 'none-owned' };
+  const refund = workerRefund(workerIndex, owned);
+  state.owned.workers[workerIndex] = owned - 1;
+  state.coins += refund;
+  state.stats.workersSold += 1;
+  state.stats.refunded += refund;
+  ctx.events.emit('workerSold', { itemId: item.id, workerIndex, refund, owned: owned - 1 });
+  return { ok: true, item, refund };
 }
 
 /**

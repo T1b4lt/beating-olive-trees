@@ -12,6 +12,8 @@ import {
   isOwned,
   itemStatus,
   nextItem,
+  sellBackValue,
+  sellWorker,
   shopEntries,
 } from './shop.ts';
 import { createTestContext, recordEvents } from './test-utils.ts';
@@ -115,6 +117,44 @@ describe('buy', () => {
     for (const id of ['N1', 'C2', 'M2', 'V1', 'W1']) expect(buy(ctx, id).ok).toBe(true);
     expect(ctx.state.owned).toMatchObject({ net: 1, carrying: 1, movement: 1, value: 1, autoSell: true });
     expect(buy(ctx, 'W1')).toEqual({ ok: false, reason: 'already-owned' });
+  });
+});
+
+describe('sellWorker', () => {
+  it('returns half the price of the last unit, lowers the next price and sends an event', () => {
+    const ctx = createTestContext();
+    const events = recordEvents(ctx, 'workerSold');
+    ctx.state.owned.zones = 1;
+    ctx.state.coins = 1_000;
+    buy(ctx, 'A1'); // 150
+    buy(ctx, 'A1'); // 172.5
+    expect(ctx.state.coins).toBeCloseTo(677.5);
+    expect(sellBackValue(0, ctx.state)).toBeCloseTo(86.25);
+    const result = sellWorker(ctx, 0);
+    expect(result).toMatchObject({ ok: true, refund: 86.25 });
+    expect(ctx.state.coins).toBeCloseTo(763.75);
+    expect(ctx.state.owned.workers[0]).toBe(1);
+    expect(currentPrice(item('A1'), ctx.state)).toBeCloseTo(172.5); // the next unit costs what the sold one did
+    expect(ctx.state.stats).toMatchObject({ workersSold: 1, refunded: 86.25, purchases: 2, earned: 0 });
+    expect(events).toEqual([
+      { type: 'workerSold', payload: { itemId: 'A1', workerIndex: 0, refund: 86.25, owned: 1 } },
+    ]);
+    expect(sellWorker(ctx, 0)).toMatchObject({ ok: true, refund: 75 });
+    expect(ctx.state.owned.workers[0]).toBe(0);
+  });
+
+  it('refuses unknown types and types with no unit owned, changing nothing', () => {
+    const ctx = createTestContext();
+    const events = recordEvents(ctx, 'workerSold');
+    ctx.state.coins = 10;
+    expect(sellWorker(ctx, 0)).toEqual({ ok: false, reason: 'none-owned' });
+    expect(sellWorker(ctx, WORKERS.length)).toEqual({ ok: false, reason: 'unknown-worker' });
+    expect(sellWorker(ctx, -1)).toEqual({ ok: false, reason: 'unknown-worker' });
+    expect(sellWorker(ctx, 0.5)).toEqual({ ok: false, reason: 'unknown-worker' });
+    expect(sellBackValue(0, ctx.state)).toBe(0);
+    expect(ctx.state.coins).toBe(10);
+    expect(ctx.state.stats.workersSold).toBe(0);
+    expect(events).toEqual([]);
   });
 });
 

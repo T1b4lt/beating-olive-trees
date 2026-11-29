@@ -6,6 +6,12 @@ export const BASE_PRICE = 1;
 /** Price growth per owned unit of a worker type: the n-th unit costs `basePrice × 1.15ⁿ`. */
 export const WORKER_PRICE_GROWTH = 1.15;
 
+/**
+ * Share of the price paid for the last unit of a worker type that selling it back returns (docs/UPGRADES.md § 5).
+ * Sell-back is what keeps stacking workers from soft-locking the economy (docs/ECONOMY.md § 6).
+ */
+export const WORKER_REFUND_RATE = 0.5;
+
 /** Simulation steps per second (fixed timestep, see docs/ARCHITECTURE.md § 3). */
 export const SIM_HZ = 20;
 

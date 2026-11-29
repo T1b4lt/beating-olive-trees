@@ -8,7 +8,9 @@ import {
   netMultiplier,
   pricePerOlive,
   toolRate,
+  totalWorkerRefund,
   workerPrice,
+  workerRefund,
   workerRate,
 } from './economy.ts';
 
@@ -60,5 +62,17 @@ describe('economy', () => {
   it('throws on out-of-range indices', () => {
     expect(() => itemAt([1, 2], 2)).toThrow(RangeError);
     expect(() => workerPrice(99, 0)).toThrow(RangeError);
+  });
+
+  it('refunds half the price paid for the last worker unit', () => {
+    expect(workerRefund(0, 0)).toBe(0);
+    expect(workerRefund(0, 1)).toBe(75);
+    expect(workerRefund(0, 2)).toBeCloseTo(172.5 / 2);
+    expect(workerRefund(1, 5)).toBeCloseTo(workerPrice(1, 4) / 2);
+    const state = createInitialState();
+    expect(totalWorkerRefund(state)).toBe(0);
+    state.owned.workers[0] = 2;
+    state.owned.workers[1] = 1;
+    expect(totalWorkerRefund(state)).toBeCloseTo(75 + 172.5 / 2 + 15_000 / 2);
   });
 });
