@@ -40,11 +40,18 @@ are pale gold with a gentle emissive glow.
 - **Time of day follows progress** (see the Game Design document): the sun's elevation and colour, the sky
   gradient and fog colour are blended from a small set of keyframes (dawn, morning, noon, afternoon, golden hour).
 - Optional post-processing on High: a slight vignette and a warm colour grade. No bloom on Low.
+- Implementation (Phase 2): `NeutralToneMapping` (keeps the palette's hue and saturation while taming the bright
+  whitewash), `FogExp2` with density 0.005 (under 5 % visibility at the 350 m terrain edge), and a sky dome whose
+  lower half is the horizon colour so the fogged terrain melts into it. The shadow frustum is snapped to shadow-map
+  texels to avoid shimmering. The keyframes live in `src/render/time-of-day.ts`.
 
 ## 4. Procedural asset list
 
 Every asset is a builder function in `src/assets/` that returns a `BufferGeometry` (merged) or a small `Group`.
-Each builder takes a seed and options.
+Each builder takes a seed and options. Builders produce non-indexed geometry with one colour per triangle
+(`position`, `normal`, `color` only), so any parts merge into one draw call; materials use `vertexColors` and
+`flatShading`. Colours the palette table does not cover (wood, steel, stone, the dark-blue frames, skin, the sleeve)
+are the supporting tones in `src/assets/palette.ts`.
 
 ### Nature
 
