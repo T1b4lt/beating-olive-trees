@@ -164,11 +164,11 @@ function subStep(
   let vz = state.vz + (wish.z - state.vz) * blend;
 
   // Horizontal move, then collision and the world edge.
-  const moved = resolveCollisions({ x: state.x + vx * dt, z: state.z + vz * dt }, tuning.radius, env.colliders);
+  const target = { x: state.x + vx * dt, z: state.z + vz * dt };
+  const moved = resolveCollisions(target, tuning.radius, env.colliders);
   const bounded = clampToRadius(moved.x, moved.z, env.boundsRadius);
-  // Velocity follows what really happened, so sliding along a wall does not build up speed into it.
-  vx = (bounded.x - state.x) / dt;
-  vz = (bounded.z - state.z) / dt;
+  // A push never adds speed: only the velocity into the push is removed, so the player slides along walls.
+  ({ x: vx, z: vz } = removeVelocityIntoPush(vx, vz, bounded.x - target.x, bounded.z - target.z));
   const x = bounded.x;
   const z = bounded.z;
 
@@ -195,6 +195,20 @@ function subStep(
   }
 
   return { ...state, x, y, z, vx, vz, vy, grounded };
+}
+
+/**
+ * Removes the part of the velocity (`vx`, `vz`) that points against a collision push (`px`, `pz`), the vector the
+ * resolver moved the body by. The tangential part is kept, so the result is never faster than the input. Pure.
+ */
+export function removeVelocityIntoPush(vx: number, vz: number, px: number, pz: number): { x: number; z: number } {
+  const length = Math.hypot(px, pz);
+  if (length < 1e-9) return { x: vx, z: vz };
+  const nx = px / length;
+  const nz = pz / length;
+  const into = vx * nx + vz * nz;
+  if (into >= 0) return { x: vx, z: vz };
+  return { x: vx - into * nx, z: vz - into * nz };
 }
 
 /** Keeps a point within `radius` of the origin. */

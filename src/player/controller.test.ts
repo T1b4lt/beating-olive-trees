@@ -9,6 +9,7 @@ import {
   DEFAULT_TUNING,
   horizontalSpeed,
   IDLE_INTENT,
+  removeVelocityIntoPush,
   stepPlayer,
   wishVelocity,
   wrapAngle,
@@ -103,6 +104,39 @@ describe('stepPlayer', () => {
     expect(slid.x).toBeGreaterThan(3);
   });
 
+  it('resolves a spawn inside a collider to its boundary without gaining speed', () => {
+    const house: PlayerEnvironment = { ...flat, colliders: [boxCollider(0, -14, 12, 8)] };
+    const sprint = BASE_WALK_SPEED_MPS * SPRINT_MULTIPLIER;
+    for (const intent of [IDLE_INTENT, forward, { ...forward, sprint: true }]) {
+      let s = createPlayerState(0, -14, 0, () => 0);
+      for (let frame = 0; frame < 120; frame++) {
+        s = stepPlayer(s, intent, 1 / 60, house);
+        expect(horizontalSpeed(s)).toBeLessThanOrEqual(sprint + 1e-9);
+      }
+      const insideX = Math.abs(s.x) < 6 + DEFAULT_TUNING.radius - 1e-6;
+      const insideZ = Math.abs(s.z + 14) < 4 + DEFAULT_TUNING.radius - 1e-6;
+      expect(insideX && insideZ).toBe(false);
+    }
+    // Standing still, the body stops at the boundary instead of sliding away for metres.
+    const idle = simulate(
+      createPlayerState(0, -14, 0, () => 0),
+      IDLE_INTENT,
+      2,
+      house,
+    );
+    expect(Math.abs(idle.z + 14)).toBeLessThan(4 + DEFAULT_TUNING.radius + 0.01);
+    expect(horizontalSpeed(idle)).toBeLessThan(1e-6);
+  });
+
+  it('keeps sliding along a wall at the tangential part of the walk speed', () => {
+    const wall: PlayerEnvironment = { ...flat, colliders: [boxCollider(0, -3, 40, 1)] };
+    const diagonal: MoveIntent = { forward: 1, right: 1, sprint: false, jump: false };
+    const s = simulate(start, diagonal, 3, wall);
+    expect(Math.abs(s.vz)).toBeLessThan(1e-6);
+    expect(s.vx).toBeCloseTo(BASE_WALK_SPEED_MPS / Math.SQRT2, 2);
+    expect(horizontalSpeed(s)).toBeLessThanOrEqual(BASE_WALK_SPEED_MPS + 1e-9);
+  });
+
   it('does not tunnel through a thin trunk at sprint speed with a long frame', () => {
     const tree: PlayerEnvironment = { ...flat, colliders: [circleCollider(0, -1, 0.2)] };
     const s = stepPlayer({ ...start, vz: -6 }, { ...forward, sprint: true }, 0.1, tree);
@@ -135,6 +169,14 @@ describe('helpers', () => {
     expect(wrapAngle(3 * Math.PI)).toBeCloseTo(Math.PI);
     expect(wrapAngle(-3 * Math.PI)).toBeCloseTo(Math.PI);
     expect(wrapAngle(0.5)).toBe(0.5);
+  });
+
+  it('removeVelocityIntoPush only removes the part against the push', () => {
+    expect(removeVelocityIntoPush(3, -4, 0, 0.1)).toEqual({ x: 3, z: 0 });
+    expect(removeVelocityIntoPush(3, 4, 0, 0.1)).toEqual({ x: 3, z: 4 });
+    expect(removeVelocityIntoPush(3, -4, 0, 0)).toEqual({ x: 3, z: -4 });
+    const r = removeVelocityIntoPush(0, 0, 5, 5);
+    expect(Math.hypot(r.x, r.z)).toBe(0);
   });
 
   it('clampToRadius projects onto the circle', () => {
