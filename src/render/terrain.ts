@@ -314,6 +314,8 @@ export function createTerrain(options: TerrainOptions): Terrain {
   texture.minFilter = LinearFilter;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
+  // The first upload sends the whole map, so what is already marked dirty needs no partial upload.
+  canopy.takeDirty();
 
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 });
   const span = canopy.size * canopy.texel;
