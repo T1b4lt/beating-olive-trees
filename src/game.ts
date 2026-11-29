@@ -230,9 +230,12 @@ export function createGame(options: GameOptions): Game {
       return;
     }
     // `E` is a user gesture, so the lock usually comes back at once; `Esc` is not, and then the pause screen asks
-    // for a click. The `lock-gained` event itself arrives through `onLockChange`.
+    // for a click. Lock changes also arrive through `onLockChange`, but the answer is applied here too: when the
+    // pointer was still locked (the release from `openShop` had not landed yet) no `lock-gained` event follows, and
+    // the late unlock then pauses the game instead of leaving it in `resuming`.
     void input.requestLock().then((ok) => {
-      if (!ok) setMode('lock-failed');
+      if (mode !== 'resuming') return;
+      setMode(ok && input.isLocked() ? 'lock-gained' : 'lock-failed');
     });
   };
   const unsubscribeLock = input.onLockChange((locked) => {

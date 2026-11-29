@@ -32,8 +32,9 @@ export function nextMode(mode: GameMode, event: GameModeEvent): GameMode {
       // A lock while the shop is open (it should not happen) is ignored: the shop decides when to close.
       return mode === 'shop' ? 'shop' : 'playing';
     case 'lock-lost':
-      // Opening the shop releases the lock on purpose; while resuming, the answer comes as `lock-failed`.
-      return mode === 'playing' ? 'paused' : mode;
+      // Opening the shop releases the lock on purpose, so the shop stays open. While resuming, a late unlock (the
+      // shop's own release landing after the lock was asked back) must not leave the game without input: pause.
+      return mode === 'playing' || mode === 'resuming' ? 'paused' : mode;
     case 'lock-failed':
       return mode === 'resuming' || mode === 'playing' ? 'paused' : mode;
     case 'open-shop':

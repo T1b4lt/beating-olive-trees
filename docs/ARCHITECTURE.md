@@ -152,7 +152,8 @@ requestAnimationFrame(frame)
 - The screens live in `game-mode.ts`: `start` → `playing` ⇄ `paused`, and `playing` → `shop` → `resuming` →
   `playing`. Opening the shop releases the pointer lock on purpose (it does not pause); closing it with `E` or the
   close button takes the lock back (a key press or click is a user gesture). `Esc` is not a gesture for pointer lock,
-  so closing with `Esc` lands on the pause screen, which asks for a click.
+  so closing with `Esc` lands on the pause screen, which asks for a click. Losing the lock while `resuming` (for
+  example the shop's own release landing late) also pauses, so the game never waits in `resuming` without input.
 - A debug **time scale** (×1 … ×100) multiplies `dtFrame` for the simulation.
 
 ## 4. Game state

@@ -25,6 +25,20 @@ describe('nextMode', () => {
     expect(run('paused', 'lock-failed')).toBe('paused');
   });
 
+  it('pauses when the unlock from opening the shop lands after the lock was asked back', () => {
+    // The shop closes before the release from opening it arrives: the request resolves while still locked, then the
+    // late unlock must not leave the game stuck in `resuming`.
+    expect(run('playing', 'open-shop', 'close-shop', 'lock-lost')).toBe('paused');
+    expect(run('playing', 'open-shop', 'close-shop', 'lock-gained', 'lock-lost')).toBe('paused');
+    expect(run('playing', 'open-shop', 'close-shop', 'lock-lost', 'lock-gained')).toBe('playing');
+  });
+
+  it('never stays in resuming once the lock request has an answer', () => {
+    for (const answer of ['lock-gained', 'lock-lost', 'lock-failed'] as const) {
+      expect(run('resuming', answer)).not.toBe('resuming');
+    }
+  });
+
   it('only opens the shop while playing', () => {
     expect(run('paused', 'open-shop')).toBe('paused');
     expect(run('start', 'open-shop')).toBe('start');
