@@ -1,0 +1,85 @@
+# Development Guide
+
+## 1. Requirements
+
+- **Node.js 22 LTS or newer** (pinned in `.nvmrc`) and **npm**.
+- **just** ([installation](https://github.com/casey/just#installation)).
+- A desktop browser with WebGL2 (Chrome, Firefox, Edge, Safari 17+).
+
+## 2. Getting started
+
+```sh
+just install   # npm ci + husky hooks
+just dev       # Vite dev server at http://localhost:5173 (add ?debug for the debug panel)
+```
+
+## 3. `just` recipes
+
+| Recipe              | What it does                                                               |
+| ------------------- | -------------------------------------------------------------------------- |
+| `just install`      | `npm ci` and Husky installation                                            |
+| `just dev`          | Start the Vite dev server                                                  |
+| `just build`        | Type-check and production build into `dist/`                               |
+| `just preview`      | Serve the production build locally                                         |
+| `just format`       | Prettier: write                                                            |
+| `just format-check` | Prettier: check only                                                       |
+| `just lint`         | ESLint                                                                     |
+| `just lint-fix`     | ESLint with `--fix`                                                        |
+| `just typecheck`    | `tsc --noEmit` (project references)                                        |
+| `just test`         | Vitest, single run                                                         |
+| `just test-watch`   | Vitest, watch mode                                                         |
+| `just coverage`     | Vitest with coverage report                                                |
+| `just simulate`     | Run the balance bot (`scripts/simulate.ts`) and print the timeline         |
+| `just check`        | `format-check` + `lint` + `typecheck` + `test`. **Run before every push.** |
+
+Every recipe wraps an `npm run` script, so the project also works without `just`.
+
+## 4. Git hooks (Husky)
+
+| Hook         | Runs                                                       |
+| ------------ | ---------------------------------------------------------- |
+| `pre-commit` | `lint-staged`: Prettier and ESLint `--fix` on staged files |
+| `commit-msg` | `commitlint` with `@commitlint/config-conventional`        |
+| `pre-push`   | `just check`                                               |
+
+## 5. Conventions
+
+### Code
+
+- TypeScript `strict`, plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
+- **File names**: `kebab-case.ts`. **Types and classes**: `PascalCase`. **Functions and variables**: `camelCase`.
+  **Constants**: `UPPER_SNAKE_CASE`.
+- Use named exports only (no default exports).
+- Every exported function, type and module gets a short JSDoc comment that explains _why_ and _what_, not _how_.
+- Tests are colocated: `foo.ts` → `foo.test.ts`.
+- Keep `sim/`, `core/`, `config/` and `world/` free of DOM and three.js imports.
+- Balance numbers live in `config/` only. Never hard-code a price or rate elsewhere.
+- Every procedural asset builder takes a `seed` and never uses `Math.random()` directly.
+
+### Git
+
+- Use conventional commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `perf:`, `style:`, `build:`,
+  `ci:`.
+- Use one branch per roadmap phase: `feat/phase-X-<short-name>`. See `AGENTS.md` for the full workflow (PR →
+  supervisor review → squash merge → clean up).
+- Pull requests tick the matching items in [ROADMAP.md](ROADMAP.md) and update any affected docs.
+
+## 6. Continuous integration
+
+A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on pull requests and on pushes to `main`:
+
+1. Checkout, then set up Node from `.nvmrc` with the npm cache.
+2. `npm ci`.
+3. Install `just`.
+4. `just check`.
+5. `just build`.
+
+A second workflow (`deploy.yml`) builds and publishes `dist/` to GitHub Pages on pushes to `main`. Vite's `base` is
+set to `/beating-olive-trees/`.
+
+## 7. Debugging tips
+
+- Use `?debug` to open lil-gui. Time scale ×100 plus "add coins" lets you reach any zone in seconds.
+- Use `?seed=1234` to try a different world layout. The default seed is fixed.
+- `window.__bot.state` gives you the live game state in the console.
+- To profile, Chrome Performance panel plus `renderer.info` (in the debug panel). Check draw calls first.
