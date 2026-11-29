@@ -43,6 +43,30 @@ describe('progressionStep', () => {
     expect(events).toEqual([{ type: 'gameCompleted', payload: { timeS: 3600 } }]);
     expect(ctx.state.zonesCompleted).toHaveLength(7);
   });
+
+  it('sells the final storage at completion when the auto-sell contract is owned', () => {
+    const ctx = createTestContext();
+    const events = recordEvents(ctx, 'sold', 'gameCompleted');
+    for (let id = 0; id < ctx.store.treeCount; id++) ctx.store.take(id, 1e6);
+    ctx.state.owned.zones = 6;
+    ctx.state.owned.autoSell = true;
+    ctx.state.storage = 40;
+    progressionStep(ctx);
+    expect(ctx.state.storage).toBe(0);
+    expect(ctx.state.coins).toBe(40);
+    expect(ctx.state.stats.earned).toBe(40);
+    expect(events.map((e) => e.type)).toEqual(['sold', 'gameCompleted']);
+  });
+
+  it('leaves the final storage for a manual sale without the auto-sell contract', () => {
+    const ctx = createTestContext();
+    for (let id = 0; id < ctx.store.treeCount; id++) ctx.store.take(id, 1e6);
+    ctx.state.owned.zones = 6;
+    ctx.state.storage = 40;
+    progressionStep(ctx);
+    expect(ctx.state.completedAt).not.toBeNull();
+    expect(ctx.state.storage).toBe(40);
+  });
 });
 
 describe('zoneProgress', () => {

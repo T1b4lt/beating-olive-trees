@@ -214,7 +214,9 @@ magnitude. Night never falls. The sky gives a subtle sense of "the day's work". 
 
 ## 10. Ending
 
-1. When the last carried olive is deposited, the world goes quiet: workers stop and drones land.
+1. When the last carried olive is deposited, the world goes quiet: workers stop and drones land. If the player owns
+   the weighbridge auto-sell contract, the storage left is sold at that moment (a final settlement), so the coins
+   earned on the statistics screen are complete. Without the contract, the storage stays for a sale by hand.
 2. The camera rises out of the player's head over 10 seconds, high above the 9 km grove, and lights the whole
    harvested disc in sunset colours. A single olive is left on Grandpa's Tree, a deliberate exception that does not
    count. The player is invited to pick it by hand as the last action, with the original "pop" sound.

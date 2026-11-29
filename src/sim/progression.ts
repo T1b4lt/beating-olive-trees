@@ -2,6 +2,7 @@
 import { MILESTONES } from '../config/milestones.ts';
 import type { TreeStore } from '../world/tree-store.ts';
 import type { SimContext } from './context.ts';
+import { sellAll } from './inventory.ts';
 
 /** The game is complete when no olive is left on any tree and the last load has been delivered. */
 export function isGameComplete(ctx: SimContext): boolean {
@@ -11,6 +12,10 @@ export function isGameComplete(ctx: SimContext): boolean {
 /**
  * Checks for newly completed zones, newly reached milestones and the end of the game, recording them in the state
  * and sending `zoneCompleted`, `milestone` and `gameCompleted` events. Each is reported once.
+ *
+ * When the game completes and the weighbridge auto-sell contract is owned, the storage left is sold at once (a final
+ * settlement) before `gameCompleted` is sent, because `simTick` stops running the auto-sell timer after the end.
+ * Without the contract, the storage stays for the player to sell by hand.
  */
 export function progressionStep(ctx: SimContext): void {
   const { state, store, events } = ctx;
@@ -27,6 +32,7 @@ export function progressionStep(ctx: SimContext): void {
     }
   }
   if (state.completedAt === null && isGameComplete(ctx)) {
+    if (state.owned.autoSell) sellAll(ctx, true);
     state.completedAt = state.timePlayedS;
     events.emit('gameCompleted', { timeS: state.timePlayedS });
   }
