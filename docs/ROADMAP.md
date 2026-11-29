@@ -7,7 +7,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 
 | Phase | Name                                  | Branch                          | Status |
 | ----- | ------------------------------------- | ------------------------------- | ------ |
-| 0     | Foundations                           | `feat/phase-0-foundations`      | 🟨     |
+| 0     | Foundations                           | `feat/phase-0-foundations`      | ✅     |
 | 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ⬜     |
 | 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ⬜     |
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ⬜     |
