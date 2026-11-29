@@ -20,6 +20,7 @@
 - Use `husky` for managing and maintaining consistent code quality checks for both backend and frontend code.
 - Use `git` for version control
 - Use `just` for managing project-specific commands and tasks.
+- Use `three.js` for 3D low poly graphics and assets in JavaScript.
 
 ## Best Practices
 
