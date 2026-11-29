@@ -6,7 +6,7 @@ import { Color, FogExp2, Scene } from 'three';
 import { PALETTE } from '../assets/palette.ts';
 
 /**
- * Density of the `FogExp2`. Visibility is `exp(-(density · d)²)`: about 63 % at 125 m, 16 % at 250 m and under 5 %
+ * Density of the `FogExp2`. Visibility is `exp(-(density · d)²)`: about 68 % at 125 m, 21 % at 250 m and under 5 %
  * at the terrain edge (350 m).
  */
 export const FOG_DENSITY = 0.005;
