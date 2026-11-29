@@ -10,6 +10,9 @@ import type { MoveIntent } from './controller.ts';
 /** Largest mouse movement taken from a single event, in pixels. Some browsers report spikes when locking. */
 const MAX_MOUSE_DELTA_PX = 300;
 
+/** Most key presses remembered between two frames; older ones are dropped. */
+const MAX_PENDING_PRESSES = 16;
+
 /** Keys whose default browser action (scrolling, focus moves) is suppressed while playing. */
 const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
 
@@ -23,6 +26,10 @@ export interface Input {
   readonly isButtonDown: (button: number) => boolean;
   /** Returns the mouse movement since the last call, in pixels, and resets it. */
   readonly consumeMouseDelta: () => { dx: number; dy: number };
+  /** Returns the keys (`KeyboardEvent.code`) pressed since the last call, oldest first, and forgets them. */
+  readonly consumePresses: () => string[];
+  /** Returns the wheel movement (`deltaY`) since the last call and resets it. */
+  readonly consumeWheel: () => number;
   /** The movement intent from the keys currently held. */
   readonly moveIntent: () => MoveIntent;
   /**
@@ -122,6 +129,8 @@ export function createInput(element: HTMLElement, win: Window = window): Input {
   const lockListeners = new Set<(locked: boolean) => void>();
   let dx = 0;
   let dy = 0;
+  let wheel = 0;
+  let presses: string[] = [];
 
   const isLocked = (): boolean => doc.pointerLockElement === element;
 
@@ -130,12 +139,18 @@ export function createInput(element: HTMLElement, win: Window = window): Input {
     buttons.clear();
     dx = 0;
     dy = 0;
+    wheel = 0;
+    presses = [];
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!isLocked()) return;
     if (GAME_KEYS.has(event.code)) event.preventDefault();
     keys.add(event.code);
+    if (!event.repeat && presses.length < MAX_PENDING_PRESSES) presses.push(event.code);
+  };
+  const onWheel = (event: WheelEvent): void => {
+    if (isLocked() && Number.isFinite(event.deltaY)) wheel += event.deltaY;
   };
   const onKeyUp = (event: KeyboardEvent): void => {
     keys.delete(event.code);
@@ -165,6 +180,7 @@ export function createInput(element: HTMLElement, win: Window = window): Input {
   win.addEventListener('mousemove', onMouseMove);
   win.addEventListener('mousedown', onMouseDown);
   win.addEventListener('mouseup', onMouseUp);
+  win.addEventListener('wheel', onWheel, { passive: true });
   win.addEventListener('blur', clear);
   doc.addEventListener('visibilitychange', onVisibility);
   doc.addEventListener('pointerlockchange', onLockChange);
@@ -177,6 +193,16 @@ export function createInput(element: HTMLElement, win: Window = window): Input {
       const delta = { dx, dy };
       dx = 0;
       dy = 0;
+      return delta;
+    },
+    consumePresses: () => {
+      const pending = presses;
+      presses = [];
+      return pending;
+    },
+    consumeWheel: () => {
+      const delta = wheel;
+      wheel = 0;
       return delta;
     },
     moveIntent: () => intentFromKeys((code) => keys.has(code)),
@@ -195,6 +221,7 @@ export function createInput(element: HTMLElement, win: Window = window): Input {
       win.removeEventListener('mousemove', onMouseMove);
       win.removeEventListener('mousedown', onMouseDown);
       win.removeEventListener('mouseup', onMouseUp);
+      win.removeEventListener('wheel', onWheel);
       win.removeEventListener('blur', clear);
       doc.removeEventListener('visibilitychange', onVisibility);
       doc.removeEventListener('pointerlockchange', onLockChange);

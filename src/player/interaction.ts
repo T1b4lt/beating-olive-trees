@@ -1,0 +1,78 @@
+/**
+ * Aiming and interaction (docs/ARCHITECTURE.md § 6): turns the camera into a look ray, finds the tree under the
+ * crosshair within the tool's reach, finds the hopper or shop counter the player stands at, and decides which
+ * contextual prompt the HUD shows. Pure functions on plain data; the harvest rules themselves stay in `sim/`.
+ */
+import type { HarvestBlock } from '../sim/harvest.ts';
+import type { Vec3 } from '../world/spatial.ts';
+
+/** Something the player can use with `E`. */
+export type InteractableKind = 'hopper' | 'shop';
+
+/** A spot on the ground where `E` does something, usable within `radius` metres (horizontal distance). */
+export interface InteractionPoint {
+  readonly kind: InteractableKind;
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
+
+/** Unit vector the camera looks along, for the controller's `yaw` / `pitch` (three.js 'YXZ' order). */
+export function lookDirection(yaw: number, pitch: number): Vec3 {
+  const cos = Math.cos(pitch);
+  return { x: -Math.sin(yaw) * cos, y: Math.sin(pitch), z: -Math.cos(yaw) * cos };
+}
+
+/** The closest interaction point within its radius of (`x`, `z`), or `null`. */
+export function nearestInteractable(
+  points: readonly InteractionPoint[],
+  x: number,
+  z: number,
+): InteractableKind | null {
+  let best: InteractableKind | null = null;
+  let bestDistance = Infinity;
+  for (const point of points) {
+    const distance = Math.hypot(point.x - x, point.z - z);
+    if (distance <= point.radius && distance < bestDistance) {
+      best = point.kind;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/** Which contextual prompt to show above the crosshair (the HUD turns it into text). */
+export type PromptKind = 'deposit' | 'hopper-empty' | 'shop' | 'full' | 'locked' | 'bare' | 'harvest';
+
+/** What {@link promptFor} decides from. */
+export interface PromptInput {
+  /** The hopper or shop the player stands at. */
+  readonly interactable: InteractableKind | null;
+  /** Whether a tree is under the crosshair within reach. */
+  readonly aimingAtTree: boolean;
+  /** `harvestBlock()` for the aimed tree (`null` when it can be harvested). Ignored without a tree. */
+  readonly aimBlock: HarvestBlock | null;
+  readonly carried: number;
+  readonly capacity: number;
+}
+
+/**
+ * The prompt to show, in priority order: what `E` does here, then a full load (the most important hint while
+ * harvesting), then the aimed tree: locked zone, bare tree, or how to harvest it.
+ */
+export function promptFor(input: PromptInput): PromptKind | null {
+  if (input.interactable === 'hopper') return input.carried > 0 ? 'deposit' : 'hopper-empty';
+  if (input.interactable === 'shop') return 'shop';
+  if (input.carried >= input.capacity) return 'full';
+  if (!input.aimingAtTree) return null;
+  switch (input.aimBlock) {
+    case 'locked':
+      return 'locked';
+    case 'empty':
+      return 'bare';
+    case 'full':
+      return 'full';
+    default:
+      return 'harvest';
+  }
+}
