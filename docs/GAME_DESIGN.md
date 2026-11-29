@@ -1,0 +1,237 @@
+# Game Design Document
+
+## 1. Vision
+
+> _Pick one olive. Then the next. Then every olive on Earth, and a few that should not exist._
+
+**Beating Olive Trees** is a short, first-person, low-poly incremental game in the tradition of
+_50 Trillion Grains of Sand_ and _Every Last Grain_. The player stands in a winter olive grove next to an
+Andalusian farmhouse (cortijo). They pick olives by hand, carry them to a hopper, sell them and buy better tools.
+Then they keep going until every olive in an absurdly large grove is gone.
+
+- **Genre**: incremental / idle-active hybrid, first person, 3D.
+- **Platform**: desktop web browsers (keyboard and mouse). Mobile is out of scope.
+- **Session length**: one playthrough of **1–2 hours** (target: 80–110 minutes for a first-time player).
+- **End condition**: the game ends when the **remaining olives counter reaches 0**.
+
+## 2. Design pillars
+
+1. **One giant number going down.** A huge counter of remaining olives is always on screen. Every action makes it
+   visibly smaller. Seeing whole regions of the grove change colour is the main reward.
+2. **Real first, then absurd.** The first half of the upgrades are real harvesting tools in the order history
+   invented them (see [RESEARCH.md](RESEARCH.md)). The second half is fantasy and sci-fi that escalates the
+   same verbs: _beat, shake, catch, carry_.
+3. **Physical, then abstract.** At first the player walks, aims at one tree and carries a basket. By the end they
+   fly, hit hundreds of trees at once, and olives teleport home. Each upgrade removes one kind of friction.
+4. **Always a next goal.** The player should never wait more than about 60–90 seconds without something to buy or
+   a zone to unlock.
+5. **Finite and respectful.** No prestige, no microtransactions, no padding. The game ends when the work is done.
+
+## 3. Core loop
+
+```
+ ┌─────────────┐   harvest    ┌──────────────┐  walk / fly  ┌────────────┐   sell   ┌──────────┐
+ │ Aim at tree │ ───────────▶ │ Carry olives │ ───────────▶ │ Hopper     │ ───────▶ │ Shop     │
+ │ (hold LMB)  │              │ (capacity)   │   deposit    │ (base)     │  coins   │ upgrades │
+ └─────────────┘              └──────────────┘              └────────────┘          └────┬─────┘
+        ▲                                                                                │
+        └────────────────── faster tools, bigger baskets, faster movement, workers ──────┘
+```
+
+1. **Harvest**: hold the left mouse button while aiming at a tree, or at an area for later tools. Olives go into the
+   **carried load**.
+2. **Carry**: the load has a **capacity**. When it is full, harvesting stops and the HUD says
+   "Basket full, take it to the hopper".
+3. **Deposit**: walk to the **hopper** at the base, or to any owned **outpost** hopper, and press `E`. The olives move
+   into **storage**. Deposited olives count as harvested for the end condition.
+4. **Sell**: at the **shop**, next to the hopper, press `E` → **Sell all**. Storage turns into coins at the
+   current price per olive.
+5. **Upgrade**: buy tools, nets, carrying gear, movement, workers, value upgrades and land (new zones).
+
+Harvested-but-carried olives already count as _removed from trees_. The **remaining olives** counter tracks olives
+still on trees, so it drops the moment the player harvests. The end condition is _remaining = 0 and carried = 0_,
+which means the last load must be delivered. The final delivery is the climax.
+
+### Idle part
+
+Automation (workers, robots, drones…) harvests trees in owned zones and delivers to storage on its own. A late
+upgrade, the _Weighbridge auto-sell contract_ in the shop's Value tab, sells storage automatically. The game keeps
+running while the tab is open. There are **no offline gains**, because the game is short and active-first.
+
+## 4. Controls
+
+| Input             | Action                                                                 |
+| ----------------- | ---------------------------------------------------------------------- |
+| Mouse             | Look (Pointer Lock)                                                    |
+| `W` `A` `S` `D`   | Move                                                                   |
+| `Shift`           | Sprint (×1.5 speed)                                                    |
+| `Space`           | Jump. With the jetpack: hold to fly up                                 |
+| `Ctrl`            | With the jetpack: fly down                                             |
+| Left mouse (hold) | Use the equipped tool                                                  |
+| `E`               | Interact (deposit at hopper, open shop, open gates, use beacons)       |
+| `1`–`9` / wheel   | Switch between owned tools (the best one is auto-equipped on purchase) |
+| `Tab`             | Toggle the statistics overlay                                          |
+| `M`               | Toggle the grove map (from Zone 3 onward)                              |
+| `Esc`             | Pause menu (resume, settings, save, quit to title)                     |
+
+## 5. The world
+
+### 5.1 Layout
+
+The world is a flat-ish disc of olive grove with gentle low-poly hills. The **base sits at the centre**, and zones
+are **concentric rings** around it. Each ring is fenced and must be bought before its trees can be harvested.
+Progress spreads outward, so the harvested area is easy to read from above.
+
+| Zone | Name                 | Trees         | Olives per tree | Olives in zone        | Spacing | Outer radius | Land price |
+| ---- | -------------------- | ------------- | --------------- | --------------------- | ------- | ------------ | ---------- |
+| Z0   | Grandpa's Tree       | 1             | 500             | 500                   | —       | (in base)    | free       |
+| Z1   | The Backyard Orchard | 20            | 3,000           | 60,000                | 7 m     | ≈ 35 m       | 300        |
+| Z2   | The Village Groves   | 400           | 12,500          | 5,000,000             | 7 m     | ≈ 86 m       | 25 K       |
+| Z3   | The Cortijo Estate   | 8,000         | 25,000          | 200,000,000           | 7 m     | ≈ 364 m      | 2 M        |
+| Z4   | The Valley Terraces  | 150,000       | 50,000          | 7,500,000,000         | 7 m     | ≈ 1.57 km    | 100 M      |
+| Z5   | The Sea of Olives    | 1,000,000     | 200,000         | 200,000,000,000       | 7 m     | ≈ 4.25 km    | 5 B        |
+| Z6   | The Elder Grove      | 2,000,000     | 1,500,000       | 3,000,000,000,000     | 10 m    | ≈ 9.04 km    | 300 B      |
+|      | **Total**            | **3,158,421** |                 | **3,207,705,060,500** |         |              |            |
+
+The base clearing has a radius of 30 m. Ring radii follow from tree count and spacing:
+`r_outer = sqrt(r_inner² + trees · spacing² / π)`.
+
+### 5.2 Zone flavour
+
+- **Z0 Grandpa's Tree**: a young, gnarled tree right next to the hopper. It is the tutorial: pick by hand, fill the
+  apron, deposit, sell, buy a rake.
+- **Z1 The Backyard Orchard**: a few rows behind the cortijo with stone walls and a well. This is where the _vara_
+  (pole) and the first nets arrive.
+- **Z2 The Village Groves**: small plots with dirt tracks, a white chapel and a village silhouette on the horizon.
+  Workers and powered combs appear here.
+- **Z3 The Cortijo Estate**: long regular rows of big trees and the first outposts. Tractors with trunk shakers
+  belong here.
+- **Z4 The Valley Terraces**: terraced hillsides of centenarian trees, stretching for kilometres. Umbrella shakers
+  and straddle harvesters arrive, along with the last of the real technology.
+- **Z5 The Sea of Olives**: a reference to the "mar de olivos" of Jaén. Endless rows to the horizon. The trees are
+  impossibly loaded, and the locals call it a blessing. The first fantasy tools appear.
+- **Z6 The Elder Grove**: mythical millennial trees, three times taller, with faintly glowing olives and silver
+  leaves. Sci-fi tools and orbital machinery. The final zone.
+
+### 5.3 Gates and outposts
+
+- Each ring boundary has a **low stone wall** with gates at the four compass points. Buying a zone in the shop
+  opens all of its gates.
+- From Z3 onward, each owned zone gets **4 outposts**, at N, E, S and W on the ring's middle radius. An outpost is a
+  small hopper where the player can deposit. Outposts are included in the land price. Later, outposts host **blink
+  beacons** (fast travel) and **pneumatic pipeline** inlets.
+
+## 6. The base
+
+The base is a whitewashed **cortijo** courtyard with:
+
+- **The Hopper (tolva)**: an inverted-pyramid steel hopper on a concrete pad, like the reception hopper at a real
+  mill. Press `E` here to deposit the whole carried load. It plays a satisfying pour animation in which olives
+  stream from the basket.
+- **The Shop (La Tienda de la Cooperativa)**: a small building with an awning, a counter and a chalkboard sign,
+  next to the hopper. Press `E` to open the shop overlay. The game pauses input to the world, but simulation and
+  automation keep running.
+- **Storage silo**: a visual silo whose fill level reflects storage.
+- **The cortijo house**: decorative, with a bench, a dog sleeping in the sun, and an old _vara_ leaning on the wall.
+
+### 6.1 Shop UI
+
+- Tabs: **Sell**, **Tools**, **Nets**, **Carrying**, **Movement**, **Workers**, **Value**, **Land**.
+- Each item shows: name, short flavour line, key stat (for example "+1,250 olives/s"), price, and a
+  **Buy** button. Items the player cannot afford are dimmed and show the time until affordable at the current
+  income.
+- Items unlock in sequence within each tab. The shop shows the next 2 items in each tab, and the later ones as "???".
+- The **Sell** tab shows storage, current price per olive, a **Sell all** button, and lifetime earnings.
+
+## 7. Harvesting rules
+
+- Every tree has a number of **remaining olives**.
+- Each tool has a **rate** (olives per second while held on a valid target), a **reach** and a **targeting mode**.
+  See [UPGRADES.md](UPGRADES.md).
+- **Targeting modes**:
+  - `single`: the tree under the crosshair, within reach.
+  - `cone`: all trees in a short cone in front of the player (straddle harvester rows).
+  - `area`: all trees within radius _R_ of the aim point or of the player.
+  - `zone`: the area tools of the endgame, large radius, aimed at a ground point.
+- When several trees are hit, the rate is **split evenly** among the trees that still have olives. When a tree
+  empties, its share moves to the others.
+- The harvest stops when the carried load is full, or when no targeted tree is in an **owned** zone. Trees in
+  unowned zones show a padlock hint.
+- **Nets** multiply the rate of every tool from the _vara_ onward. Later tools have catching built in, and the
+  multiplier still applies so the math stays simple.
+
+### 7.1 Visual feedback
+
+- Each nearby tree shows up to about 60 **representative olives** whose count is proportional to its remaining
+  fraction. Hand picking removes them one at a time with a little pop, while beating tools make them rain onto
+  the nets.
+- Trees change colour as they empty: dark purple-green clusters become plain silver-green foliage.
+- Each tool has a looping viewmodel animation: picking, raking, swinging the pole, buzzing comb, tractor cab
+  shaking, and so on.
+- Floating "+N" numbers appear for small amounts. For large amounts a particle stream flows toward the player
+  or the hopper.
+
+## 8. HUD
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                     3,207,705,059,972 olives remaining                       │
+│                    ▓▓░░░░░░░░░░░░░░░░░░░░░░  Z1 Backyard Orchard 12%         │
+│                                                                              │
+│                                    +                                         │
+│                                                                              │
+│ 🧺 Wicker basket  412 / 600                         💰 1,284 coins           │
+│ 🔨 Hand rake  · 10 olives/s                         ⚙ Workers  0 olives/s     │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Top centre**: remaining olives as a full number with thousands separators, plus the current zone's progress
+  bar.
+- **Bottom left**: carried load and capacity (the bar turns orange at 90% and red when full), and the equipped
+  tool with its rate.
+- **Bottom right**: coins, and automation rate.
+- **Contextual prompts** above the crosshair: "E: Deposit", "E: Shop", "Zone locked — buy in shop (Land)".
+- **Toasts** for milestones: first zone completed, 1 million olives, first worker hired, and so on.
+- **Statistics overlay** (`Tab`): time played, total harvested, equivalent kg (÷250) and litres of oil (÷2,000),
+  per-zone progress, income per minute.
+
+## 9. Progression and pacing (summary)
+
+The details are in [ECONOMY.md](ECONOMY.md).
+
+| Phase of play | Minutes (human target) | Highlights                                                     |
+| ------------- | ---------------------- | -------------------------------------------------------------- |
+| Tutorial (Z0) | 0–3                    | Hands, apron, first sale, hand rake, wicker basket             |
+| Early (Z1–Z2) | 3–25                   | Vara, nets, bicycle, first day labourers, electric rake        |
+| Mid (Z3–Z4)   | 25–60                  | Tractors, trunk/umbrella shakers, trailers, own mill           |
+| Late (Z5)     | 60–80                  | First fantasy: resonance fork, gravity harp, jetpack, robots   |
+| Endgame (Z6)  | 80–110                 | Drone swarms, orbital shaker, nanites, chrono-vara, the finale |
+
+**Time of day** follows total progress. The game starts at **dawn** (0%), reaches midday around 50% of olives
+_by log scale_ (at Z4), and ends at **golden sunset**. Night never falls. The sky gives a subtle sense of
+"the day's work".
+
+## 10. Ending
+
+1. When the last carried olive is deposited, the world goes quiet: workers stop and drones land.
+2. The camera rises out of the player's head over 10 seconds, high above the 9 km grove, and lights the whole
+   harvested disc in sunset colours. A single olive is left on Grandpa's Tree, a deliberate exception that does not
+   count. The player is invited to pick it by hand as the last action, with the original "pop" sound.
+3. **Final statistics screen**: total time, olives harvested, tonnes of olives, litres of oil
+   (_3.2 trillion olives ≈ 12.8 million tonnes ≈ 1.6 billion litres_), coins earned, tools bought, distance walked.
+4. Credits, then return to title. The save stays as "Completed" with the time.
+
+## 11. Settings and quality of life
+
+- Mouse sensitivity, invert Y, field of view (60–100°), master/SFX/music volume.
+- Graphics presets (Low / Medium / High): render distance, shadow quality, near-LOD radius, pixel ratio.
+- Autosave every 15 seconds and on visibility change. Manual save, export/import as a file, new game with
+  confirmation.
+- Optional "Show numbers in short form" (1.2 T instead of full digits).
+
+## 12. Out of scope (v1)
+
+- Multiplayer, mobile and gamepad support (gamepad may come later).
+- Prestige, offline progress, monetisation.
+- Weather and seasons beyond the time-of-day progression.
+- Real terrain data or real place names beyond flavour.

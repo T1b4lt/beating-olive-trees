@@ -1,0 +1,250 @@
+# Architecture
+
+## 1. Tech stack
+
+| Concern       | Choice                                                             | Notes                                                                                                |
+| ------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Language      | **TypeScript** (strict)                                            | The repo was scaffolded with the Vite React-TS template. Types catch most economy and indexing bugs. |
+| Bundler / dev | **Vite**                                                           | Already present                                                                                      |
+| 3D            | **three.js** (+ `three/addons`)                                    | WebGL2 renderer, InstancedMesh, BufferGeometryUtils                                                  |
+| UI            | **Plain DOM + CSS**, no framework                                  | The HUD and shop are small. **React is removed in Phase 0** so there is no second render loop.       |
+| Tests         | **Vitest**                                                         | Pure logic in `sim/`, `core/` and `world/`. Balance tests.                                           |
+| Lint / format | **ESLint** (typescript-eslint) + **Prettier**                      | `eslint-config-prettier` avoids rule conflicts                                                       |
+| Git hooks     | **Husky** + lint-staged + commitlint                               | Conventional commits                                                                                 |
+| Task runner   | **just**                                                           | `just check` is the gate before pushing                                                              |
+| Debug UI      | **lil-gui** + three.js `Stats`                                     | Loaded only with `?debug`                                                                            |
+| Persistence   | `localStorage` (state JSON) + **IndexedDB** (compressed tree data) | `CompressionStream('gzip')`                                                                          |
+| Hosting       | GitHub Pages (static build)                                        | Deployed through GitHub Actions                                                                      |
+
+### Why remove React
+
+The game runs one `requestAnimationFrame` loop that owns rendering, input and simulation. The HUD updates at
+about 10 Hz from game state, which is a handful of DOM nodes with `textContent` writes. React would add a second
+scheduler, reconciliation cost and state-sync bugs without any real benefit. If the UI grows a lot later, this
+decision can be revisited for the menus only.
+
+## 2. Module layout
+
+```
+src/
+├── main.ts                 # Bootstrap: create Game, attach to #app, start loop
+├── game.ts                 # Composition root: wires systems, world, renderer, UI
+├── core/                   # Generic, engine-agnostic utilities (no three.js)
+│   ├── loop.ts             # Fixed-timestep simulation clock + render callback
+│   ├── events.ts           # Typed event bus
+│   ├── rng.ts              # Seeded PRNG (mulberry32) + hash helpers
+│   ├── format.ts           # formatNumber(), formatDuration()
+│   └── math.ts             # clamp, lerp, smoothstep, ring area helpers
+├── config/                 # Pure data tables, typed. Single source of truth for balance
+│   ├── zones.ts
+│   ├── tools.ts
+│   ├── nets.ts
+│   ├── carrying.ts
+│   ├── movement.ts
+│   ├── workers.ts
+│   ├── value.ts
+│   └── constants.ts        # OLIVES_PER_KG, KG_PER_LITRE, ACTIVE_* tuning…
+├── sim/                    # Game rules. Pure TypeScript, no DOM/three.js, fully unit-tested
+│   ├── state.ts            # GameState type + createInitialState()
+│   ├── economy.ts          # price, workerPrice, canAfford, buy()
+│   ├── shop.ts             # Catalogue queries: visible items, next items, unlock rules
+│   ├── harvest.ts          # Apply tool rate to targets, capacity, accumulators
+│   ├── workers.ts          # Worker frontier harvesting
+│   ├── inventory.ts        # carried / storage / deposit / sell / auto-sell
+│   ├── progression.ts      # Zone completion, milestones, end condition, time-of-day factor
+│   └── stats.ts            # Lifetime statistics
+├── world/                  # The grove as data (no rendering)
+│   ├── layout.ts           # Deterministic tree positions, zone id ranges, chunk index
+│   ├── layout.worker.ts    # Builds the layout off the main thread at startup
+│   ├── tree-store.ts       # Uint32Array of remaining olives per tree + per-zone aggregates
+│   └── spatial.ts          # Queries: trees in radius / cone, nearest tree on a ray
+├── render/                 # Everything three.js
+│   ├── renderer.ts         # WebGLRenderer, resize, quality presets
+│   ├── scene.ts            # Scene graph root, fog
+│   ├── sky.ts              # Gradient sky dome + sun, time-of-day keyframes
+│   ├── terrain.ts          # Ground chunks + canopy progress map shader
+│   ├── trees.ts            # Near/mid LOD InstancedMeshes, chunk streaming
+│   ├── olives.ts           # Representative olive instances on near trees
+│   ├── base.ts             # Cortijo, hopper, shop, silo, props
+│   ├── walls.ts            # Ring walls, gates, outposts
+│   ├── viewmodel.ts        # First-person tool layer (separate pass)
+│   ├── workers.ts          # Representative worker/robot/drone actors
+│   └── effects.ts          # Particles, rings, beams, pour streams
+├── assets/                 # Procedural geometry builders (seeded, pure functions → geometry)
+│   ├── tree.ts  olive.ts  buildings.ts  tools.ts  vehicles.ts  characters.ts
+├── player/
+│   ├── input.ts            # Keyboard/mouse state, pointer lock
+│   ├── controller.ts       # Movement, sprint, jump, jetpack, simple collision
+│   └── interaction.ts      # Raycast/aim → targets, interact prompts
+├── ui/
+│   ├── hud.ts  shop.ts  menus.ts  toasts.ts  stats-overlay.ts  ending.ts
+│   └── styles.css
+├── audio/
+│   └── audio.ts            # WebAudio: procedural SFX and ambient layers
+└── persistence/
+    ├── save.ts             # Serialise/deserialise GameState (versioned) + migrations
+    └── storage.ts          # localStorage + IndexedDB adapters
+
+scripts/
+└── simulate.ts             # Greedy balance bot (see ECONOMY.md), run with `just simulate`
+```
+
+Dependency rules, enforced by review and kept simple:
+
+- `core` and `config` depend on nothing.
+- `sim` depends on `core`, `config`, and **interfaces** from `world` (never on `render`, `ui` or `player`).
+- `render`, `ui`, `audio` and `player` read state and listen to events. They never change economy state directly;
+  they call `sim` functions or send commands.
+- `game.ts` is the only module that knows about everything.
+
+## 3. Game loop
+
+```
+requestAnimationFrame(frame)
+  ├─ input.sample()
+  ├─ controller.update(dtFrame)          # movement is per frame for smoothness
+  ├─ interaction.updateAim()             # raycast → current targets
+  ├─ simClock.advance(dtFrame) → n fixed steps of 1/20 s:
+  │     harvest.step(state, targets, dt)
+  │     workers.step(state, treeStore, dt)
+  │     inventory.step(state, dt)        # auto-deposit, auto-sell
+  │     progression.step(state, dt)      # zone completion, end condition
+  ├─ render.update(state, dtFrame)       # LOD streaming, olive visuals, effects, sky
+  ├─ ui.update(state)                    # throttled to ~10 Hz
+  └─ renderer.render()
+```
+
+- **Fixed timestep, 20 Hz** for the simulation: deterministic, testable, and cheap. Rendering runs at display rate.
+- While the shop is open or the game is paused, input to the world stops. The simulation keeps running in the shop
+  but **stops in the pause menu**.
+- When the tab is hidden, the loop stops (rAF stops) and there is no offline catch-up, by design.
+- A debug **time scale** (×1 … ×100) multiplies `dtFrame` for the simulation.
+
+## 4. Game state
+
+`GameState` is a plain, serialisable object. The large tree array lives outside it, in `TreeStore`.
+
+```ts
+interface GameState {
+  version: number; // save schema version
+  seed: number; // world seed
+  timePlayedS: number;
+  coins: number;
+  storage: number;
+  carried: number;
+  owned: {
+    zones: number; // highest owned zone index
+    tool: number; // highest tool index (all lower ones are owned too)
+    equippedTool: number;
+    net: number;
+    carrying: number;
+    movement: number;
+    value: number;
+    autoSell: boolean;
+    workers: number[]; // units owned per worker type
+  };
+  accumulators: { active: number; workers: number }; // fractional olives
+  workerFrontier: number; // first tree id that may still have olives
+  stats: { harvested: number; earned: number; distanceM: number; purchases: number };
+  completedAt: number | null;
+  settings: Settings;
+}
+```
+
+Commands (`buy(itemId)`, `deposit()`, `sellAll()`, `equip(toolIndex)`) are plain functions in `sim/`. They
+validate the request, change state, and send events (`purchase`, `deposited`, `sold`, `zoneCompleted`,
+`gameCompleted`, `milestone`).
+
+## 5. World at scale (3.16 M trees)
+
+### 5.1 Layout (deterministic)
+
+The layout is built once at startup inside a **Web Worker**, behind a short loading screen (target < 1 s):
+
+1. Make grid candidates: a 7 m grid for Z1–Z5 and a 10 m grid for Z6, each with a seeded ±1 m jitter. The base
+   clearing (r < 30 m) is left out. Z0 is a single hand-placed tree in the courtyard.
+2. Sort candidates by distance to the origin. Give **exact** tree counts per zone by taking the first `N₁` for Z1,
+   the next `N₂` for Z2, and so on (Z6 draws from the 10 m grid, beyond Z5's outer radius).
+3. **Tree ids are given in radial order.** As a result:
+   - every zone is a **contiguous id range** `[start, end)`,
+   - the **worker frontier** is just the lowest id with olives left (workers harvest outward from the base).
+4. Build a **chunk index** (64 m chunks) in CSR form: `chunkOffsets: Uint32Array`, `chunkTreeIds: Uint32Array`.
+
+Memory: positions (`Float32Array`, 2 × 3.16 M) ≈ 25 MB, chunk index ≈ 13 MB, remaining olives
+(`Uint32Array`) ≈ 13 MB. That totals about 51 MB, which is acceptable on desktop.
+
+### 5.2 TreeStore
+
+- `remaining: Uint32Array` holds olives per tree. Z6's 1.5 M per tree fits easily.
+- Per-zone aggregates (`zoneRemaining: Float64Array`) are updated on every change. The global `remaining` is their
+  sum. Aggregates are never recomputed by scanning, except in tests and save validation.
+- `take(treeId, amount): number` returns the amount actually taken and marks the tree's chunk as **dirty** for
+  rendering.
+- `takeFromFrontier(amount)` is used by workers. It walks ids from `workerFrontier` and is amortised O(1), because
+  most trees on the way get emptied completely.
+
+### 5.3 Spatial queries
+
+- `raycastTree(origin, dir, reach)`: walks the chunks along the ray and tests each tree's bounding cylinder.
+- `treesInRadius(center, r)` and `treesInCone(origin, dir, angle, range)`: iterate the chunks that overlap the
+  shape. Area tools in Z6 (r up to 1.5 km, about 70 K trees) need to stay under 2 ms. The rate is split, so
+  iterating trees with olives left is enough. If needed, a per-chunk "has olives" bitset lets empty chunks be
+  skipped.
+
+### 5.4 Rendering LOD
+
+| Ring around the camera | What is drawn                                                                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0–150 m                | **Near trees**: full low-poly InstancedMesh per variant, plus representative olives on the 200 nearest trees                                                                                                                   |
+| 150 m–1.2 km           | **Mid trees**: very low-poly instances, tinted by remaining fraction (instance colour)                                                                                                                                         |
+| > 1.2 km               | **Canopy progress map**: a terrain shader samples a world-space DataTexture (2048², ≈ 9 m/texel) storing remaining fraction, and draws faux canopy blobs (noise) that are coloured "loaded" or "harvested"; fog hides the rest |
+
+- Chunks stream in and out as the camera moves, and are rebuilt on a time budget (≤ 2 ms per frame).
+- Dirty chunks update instance colours, olive instances and canopy-map texels. Canopy-map uploads are throttled
+  to ≤ 4 Hz.
+- From the jetpack (Z5+) the canopy map makes progress readable from the air.
+
+## 6. Interaction and harvesting
+
+- `interaction.updateAim()` turns the equipped tool's targeting mode into a list of `treeIds`: a ray for
+  `single`, a cone for `cone`, a sphere around the player or the aim point for `area` and `zone`.
+- `harvest.step()` only runs while LMB is held and targets exist. It applies the formulas in
+  [ECONOMY.md](ECONOMY.md): it splits the rate across targets, clamps to capacity, takes from `TreeStore`, and adds
+  to `carried`.
+- Feedback (particles, olive pops, tree shake) comes from `harvested` events carrying `{treeIds, amount}`.
+
+## 7. Persistence
+
+- **State JSON** in `localStorage` under `bot.save.v{n}`. It is small, holding numbers and settings.
+- **Tree data** in IndexedDB: `remaining` compressed with `CompressionStream('gzip')`. Mostly-full and
+  mostly-empty arrays compress to well under 1 MB.
+- Autosave every 15 s, on `visibilitychange` (hidden), and after purchases. Writes are debounced.
+- **Versioned schema** with a migration chain (`migrations[v] = (old) => new`). Unknown or corrupt saves fall back
+  to a new game, with a toast that offers to download the broken save.
+- **Export/import**: a single `.bot-save` file (JSON + base64 tree blob).
+- On load, the per-zone aggregates are recomputed once from the array and checked against the saved totals.
+
+## 8. Testing strategy
+
+| Area               | Tests                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `core/format`      | Suffix boundaries, rounding, full-digit mode                                              |
+| `core/rng`         | Determinism per seed                                                                      |
+| `sim/economy`      | Prices, multipliers, worker price growth, cannot buy unaffordable/locked items            |
+| `sim/harvest`      | Rate split, capacity clamp, net multiplier rules, fractional accumulators, locked zones   |
+| `sim/inventory`    | Deposit, sell, auto-deposit, auto-sell                                                    |
+| `sim/progression`  | Zone completion, end condition (remaining = 0 and carried = 0)                            |
+| `world/layout`     | Exact tree counts per zone, contiguous id ranges, radial ordering, determinism per seed   |
+| `world/tree-store` | Aggregates stay consistent under random operations (property-style test)                  |
+| `persistence/save` | Round-trip, migrations, corrupt-input handling                                            |
+| **Balance**        | Bot completes in 45–70 min, no gap > 5 min, every item bought, softlock table margins > 0 |
+
+Rendering and three.js code is kept thin and covered by manual playtests and the debug overlay. Asset builders
+get smoke tests: they return a geometry with a vertex count within budget and no NaN positions.
+
+## 9. Debug mode (`?debug`)
+
+- lil-gui panel: add coins, set owned tiers, unlock zones, time scale, teleport to zone, toggle LOD rings,
+  wireframe, show chunk borders.
+- three.js `Stats` (fps, ms, memory). Renderer info shows draw calls and triangles.
+- `window.__bot` exposes `state` and `treeStore` in the console.

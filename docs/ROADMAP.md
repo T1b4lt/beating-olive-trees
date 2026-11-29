@@ -1,0 +1,209 @@
+# Roadmap
+
+Implementation plan from an empty Vite template to a finished game. Phases are done **in order**, each on its own
+branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in `AGENTS.md`.
+
+**Status legend**: ⬜ Not started · 🟨 In progress · ✅ Done
+
+| Phase | Name                                  | Branch                          | Status |
+| ----- | ------------------------------------- | ------------------------------- | ------ |
+| 0     | Foundations                           | `feat/phase-0-foundations`      | ⬜     |
+| 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ⬜     |
+| 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ⬜     |
+| 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ⬜     |
+| 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ⬜     |
+| 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ⬜     |
+| 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ⬜     |
+| 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ⬜     |
+| 8     | Progression feel and the ending       | `feat/phase-8-ending`           | ⬜     |
+| 9     | Audio and juice                       | `feat/phase-9-audio-juice`      | ⬜     |
+| 10    | Balance, performance and release 1.0  | `feat/phase-10-release`         | ⬜     |
+
+Each phase's **definition of done** always includes: `just check` passes, the hooks pass, docs are updated, the
+items here are ticked, and the PR is approved by the supervisor.
+
+---
+
+## Phase 0 — Foundations
+
+Goal: a clean TypeScript + three.js project with every quality gate in place and a blank 3D canvas.
+
+- [ ] Remove the React template: `react`, `react-dom`, `@types/react*`, `@vitejs/plugin-react`, the
+      `eslint-plugin-react-*` plugins, `src/App.*`, `src/assets/*`, and the template CSS
+- [ ] `index.html` with `<canvas id="game">` + `<div id="ui">`, title "Beating Olive Trees", and an olive favicon
+- [ ] `src/main.ts` that creates a three.js renderer, scene and camera with a resize handler, plus a rotating
+      low-poly placeholder
+- [ ] Add `three` and `@types/three`
+- [ ] TypeScript: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no JSX. Clean up the
+      tsconfig project references
+- [ ] Prettier (`.prettierrc`, `.prettierignore`) + `eslint-config-prettier`
+- [ ] ESLint flat config for TS (typescript-eslint recommended type-checked), browser globals, and a scripts override
+- [ ] Vitest config (`environment: node`) + a first sample test, plus a coverage script
+- [ ] npm scripts: `dev`, `build`, `preview`, `format`, `format:check`, `lint`, `lint:fix`, `typecheck`, `test`,
+      `test:watch`, `coverage`, `simulate`
+- [ ] `justfile` with the recipes listed in `DEVELOPMENT.md`, including `just check`
+- [ ] Husky: `pre-commit` (lint-staged), `commit-msg` (commitlint conventional), `pre-push` (`just check`)
+- [ ] `.nvmrc`, `.editorconfig`
+- [ ] Create the folder scaffolding from `ARCHITECTURE.md` (`core/`, `config/`, `sim/`, `world/`, `render/`, `assets/`,
+      `player/`, `ui/`, `audio/`, `persistence/`, `scripts/`), each with an `index.ts` or a README line
+- [ ] GitHub Actions CI (`ci.yml`): `npm ci` → `just check` → `just build`
+- [ ] Rewrite the root `README.md` (pitch, quick start, link to `docs/`). Fill in "Project Structure" in `AGENTS.md`
+
+**Done when** `just check` and `just build` pass locally and in CI, a commit with a bad message is rejected, and the
+dev server shows the placeholder scene.
+
+## Phase 1 — Headless simulation and balance
+
+Goal: the whole economy works and is proven without any graphics.
+
+- [ ] `core/`: `rng.ts`, `format.ts` (full and short modes), `events.ts` (typed bus), `loop.ts` (fixed-step clock),
+      `math.ts`
+- [ ] `config/`: zones, tools, nets, carrying, movement, workers, value, land, and constants, typed from
+      `UPGRADES.md`
+- [ ] `sim/state.ts`: `GameState` + `createInitialState()`
+- [ ] `sim/economy.ts` + `sim/shop.ts`: prices, unlock rules, visible and next items, `buy()` with validation
+- [ ] `sim/harvest.ts`: rate split, net rule, capacity clamp, accumulators, owned-zone check (on a `TreeStore`
+      interface)
+- [ ] `sim/inventory.ts`: deposit, sell, auto-deposit (pipeline and pocket sack), auto-sell
+- [ ] `sim/workers.ts`: frontier harvesting against an in-memory `TreeStore` mock
+- [ ] `sim/progression.ts`: zone completion, milestones, end condition, time-of-day factor
+- [ ] Unit tests for every module above (see the test table in `ARCHITECTURE.md`)
+- [ ] `scripts/simulate.ts`: port of `docs/prototypes/balance-sim.mjs` onto the real config and sim functions
+- [ ] `balance.test.ts`: bot completes in 45–70 min, no purchase gap > 5 min, every item bought, softlock margins > 0
+- [ ] Fix the known tuning issues listed in `ECONOMY.md § 5` and update `UPGRADES.md` and `ECONOMY.md` with
+      the new timeline
+
+**Done when** `just simulate` prints a complete timeline within the targets and all sim tests pass.
+
+## Phase 2 — 3D world base and first-person player
+
+Goal: walk around the base courtyard in first person, in the right look.
+
+- [ ] `render/renderer.ts` (quality presets, pixel ratio), `scene.ts`, fog
+- [ ] `render/sky.ts`: gradient sky dome, sun with shadows, hemisphere light, time-of-day keyframes (driven by a
+      debug slider for now)
+- [ ] `assets/tree.ts`: seeded olive tree builder (near and mid LOD) + smoke tests
+- [ ] `assets/olive.ts`: olive geometry and colour variants
+- [ ] `assets/buildings.ts`: cortijo, hopper, shop, silo, props
+- [ ] `render/terrain.ts`: base clearing ground plus surrounding hills (first version, single chunk)
+- [ ] `render/base.ts`: place the base, Grandpa's Tree, and a few decorative Z1 trees
+- [ ] `player/input.ts`: keyboard, mouse, pointer lock, focus handling
+- [ ] `player/controller.ts`: walk, sprint, jump, gravity, collision with tree trunks and buildings
+- [ ] `render/viewmodel.ts`: overlay pass + hands viewmodel with idle bob
+- [ ] Debug mode: lil-gui + Stats behind `?debug`
+- [ ] Click-to-play start screen (pointer lock needs a user gesture)
+
+**Done when** you can walk around the courtyard at 60 fps, collide with things, and the base matches
+`ART_DIRECTION.md`.
+
+## Phase 3 — First playable loop (Zone 0)
+
+Goal: the full core loop works end to end on Grandpa's Tree.
+
+- [ ] Wire `sim` into the game loop (`game.ts` composition root)
+- [ ] Minimal `world/tree-store.ts` for Z0 + Z1, and a raycast tree target
+- [ ] Hand picking: hold LMB → harvest → representative olives pop off the tree
+- [ ] Carried load and capacity; "basket full" prompt
+- [ ] Hopper interaction (`E`) → deposit with a pour effect
+- [ ] Shop overlay: tabs, item cards, Sell all, Buy; locked and next items shown as "???"
+- [ ] HUD: remaining counter (full digits), zone progress, carried/capacity, coins, tool and rate, prompts, toasts
+- [ ] First items working: hand rake, wicker basket, espadrilles, Z1 land
+- [ ] Tool switching (`1`–`9`, mouse wheel) and auto-equip on purchase
+
+**Done when** a new player can empty Grandpa's Tree, buy the rake and the basket, and buy Zone 1 without help.
+
+## Phase 4 — The grove at scale
+
+Goal: all 3,158,421 trees exist, stream in smoothly and can be harvested.
+
+- [ ] `world/layout.ts` + `layout.worker.ts`: exact counts per zone, radial ids, chunk CSR index, loading screen
+- [ ] Full `TreeStore` with per-zone aggregates and dirty-chunk tracking
+- [ ] `world/spatial.ts`: ray, radius and cone queries with benchmarks (≤ 2 ms for the worst Z6 query)
+- [ ] `render/trees.ts`: near and mid LOD instancing, chunk streaming with a frame budget, instance tint by remaining
+      fraction
+- [ ] `render/olives.ts`: representative olives on the nearest 200 trees
+- [ ] `render/terrain.ts`: chunked terrain + canopy progress map shader (DataTexture, throttled updates)
+- [ ] `render/walls.ts`: ring walls, gates (open when the zone is owned), locked-zone prompt
+- [ ] Outposts for Z3+ (deposit points)
+- [ ] Grove map (`M`): top-down view of the canopy map with the player position, zones and outposts
+- [ ] Performance check against the `ART_DIRECTION.md` budget on the Medium preset
+
+**Done when** you can teleport (debug) anywhere in the 9 km grove, frame rate holds, and harvesting anywhere updates
+the counter, the tree visuals and the canopy map.
+
+## Phase 5 — Real-world upgrades (Z1–Z4)
+
+Goal: all real tools and gear are in the game, each with visuals.
+
+- [ ] Tools T3–T10: viewmodels, use animations, `single` and `cone` targeting, reach
+- [ ] Nets N1–N3: visuals under the worked tree, multiplier
+- [ ] Carrying C3–C9: visual followers (wheelbarrow, mule, trailer, truck, road train)
+- [ ] Movement M3–M7: speeds, viewmodel handlebars or cab, blink beacons at outposts and base
+- [ ] Workers A1–A4: representatives at the worker frontier (people, crews, tractors, convoys)
+- [ ] Value V1–V4 and the weighbridge auto-sell; the own-mill building appears at the base
+- [ ] Land Z1–Z4 purchasable, with zone-specific scenery (stone walls, chapel, terraces)
+- [ ] Shop flavour text for every item
+
+**Done when** a playthrough from start to the end of Z4 is possible without debug tools.
+
+## Phase 6 — Fantasy and sci-fi upgrades (Z5–Z6)
+
+Goal: the absurd second half of the game.
+
+- [ ] Tools T11–T15 with `area` and `zone` targeting, aim-point placement, and their effects (rings, spirals,
+      drones, orbital beam, ghost copies)
+- [ ] Jetpack flight (M8) with altitude limit and fuel-free hover
+- [ ] Pneumatic pipeline (C10) and pocket-dimension sack (C11) auto-deposit
+- [ ] Workers A5–A7: robots, drone hives, nanite mist
+- [ ] Value V5–V6 and land Z5–Z6
+- [ ] Zone 5 "Sea of Olives" look (overloaded trees) and Zone 6 "Elder Grove" (giant trees, glowing olives, silver
+      canopy)
+
+**Done when** the game can be completed from start to finish without debug tools.
+
+## Phase 7 — Persistence, menus and settings
+
+- [ ] `persistence/save.ts`: versioned schema, migrations, validation
+- [ ] `persistence/storage.ts`: localStorage + IndexedDB gzip tree blob
+- [ ] Autosave (15 s, on hide, after purchases) and a save indicator
+- [ ] Title screen: Continue, New Game (with confirmation), Settings, Credits
+- [ ] Pause menu (`Esc`): resume, settings, save, export, import, quit to title
+- [ ] Settings: sensitivity, invert Y, FOV, volumes, graphics preset, short-number mode, applied live and persisted
+- [ ] Round-trip and corrupt-save tests
+
+**Done when** reloading the page in any zone restores the exact state, and import/export works across browsers.
+
+## Phase 8 — Progression feel and the ending
+
+- [ ] Time of day driven by progress (dawn → golden sunset)
+- [ ] Milestone toasts and zone-completion celebrations
+- [ ] Statistics overlay (`Tab`) with fun conversions (kg, litres)
+- [ ] Ending sequence: the world goes quiet, the camera rises, the last olive on Grandpa's Tree, the final hand pick
+- [ ] Final statistics screen and credits; the save is marked completed
+
+**Done when** finishing the game triggers the full ending and shows correct statistics.
+
+## Phase 9 — Audio and juice
+
+- [ ] `audio/audio.ts`: WebAudio graph, master/SFX/music buses tied to settings
+- [ ] Procedural SFX: olive pop, rake scrape, pole thwack, comb buzz, shaker rumble, hopper pour, coins, purchase,
+      UI clicks, fantasy hums, the orbital beam
+- [ ] Ambient: wind in the leaves, birds (fade with progress), distant tractors (with workers), a simple generative
+      guitar or pad loop
+- [ ] Juice: tree shake on hit, screen shake for heavy tools, number pops, particle streams, purchase flourish
+- [ ] "Reduce motion" setting (disables screen shake and camera bob)
+
+**Done when** every interaction has audio-visual feedback and all volumes respect the settings.
+
+## Phase 10 — Balance, performance and release 1.0
+
+- [ ] At least 3 full blind playtests; record times per zone; target 80–110 min
+- [ ] Tune `config/` from the playtest data and the simulator; update `UPGRADES.md` and `ECONOMY.md`
+- [ ] Performance pass on Low, Medium and High presets; fix any frame drop above 25 ms
+- [ ] Browser compatibility check (Chrome, Firefox, Safari, Edge)
+- [ ] Accessibility pass: readable fonts, colour contrast, key rebinding for movement (optional)
+- [ ] Bug bash and polish of UI copy
+- [ ] GitHub Pages deploy workflow; set Vite `base`
+- [ ] Root README with screenshots; tag `v1.0.0`
+
+**Done when** the game is deployed, a blind tester finishes it in 1–2 hours, and no blocker bugs remain open.
