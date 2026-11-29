@@ -60,6 +60,60 @@ export function clampMouseDelta(value: number): number {
   return Math.min(Math.max(value, -MAX_MOUSE_DELTA_PX), MAX_MOUSE_DELTA_PX);
 }
 
+/** How long {@link requestPointerLock} waits for the browser's answer before checking the lock state, in ms. */
+export const POINTER_LOCK_TIMEOUT_MS = 1000;
+
+/** The part of `Document` that pointer locking needs (a fake one is used in tests). */
+export interface PointerLockDocument extends EventTarget {
+  readonly pointerLockElement: Element | null;
+}
+
+/** The part of an element that pointer locking needs. */
+export interface PointerLockTarget {
+  requestPointerLock(): Promise<void> | void;
+}
+
+/**
+ * Asks the browser to lock the pointer to `element` and resolves to whether it worked. Browsers that return a promise
+ * reject it on failure, but older ones return undefined and only fire `pointerlockerror`, so the answer comes from
+ * whichever happens first: the promise, `pointerlockchange`, `pointerlockerror`, or a timeout that checks
+ * `pointerLockElement`.
+ */
+export function requestPointerLock(
+  element: PointerLockTarget,
+  doc: PointerLockDocument,
+  timeoutMs = POINTER_LOCK_TIMEOUT_MS,
+): Promise<boolean> {
+  if (doc.pointerLockElement === element) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const isLocked = (): boolean => doc.pointerLockElement === element;
+    const settle = (locked: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      doc.removeEventListener('pointerlockchange', onChange);
+      doc.removeEventListener('pointerlockerror', onError);
+      resolve(locked);
+    };
+    const onChange = (): void => settle(isLocked());
+    const onError = (): void => settle(false);
+    const timer = setTimeout(() => settle(isLocked()), timeoutMs);
+    doc.addEventListener('pointerlockchange', onChange);
+    doc.addEventListener('pointerlockerror', onError);
+    try {
+      const result = element.requestPointerLock();
+      if (result)
+        result.then(
+          () => settle(isLocked()),
+          () => settle(false),
+        );
+    } catch {
+      settle(false);
+    }
+  });
+}
+
 /** Attaches input listeners to `win`, with `element` (the canvas) as the pointer-lock target. */
 export function createInput(element: HTMLElement, win: Window = window): Input {
   const doc = win.document;
@@ -126,15 +180,7 @@ export function createInput(element: HTMLElement, win: Window = window): Input {
       return delta;
     },
     moveIntent: () => intentFromKeys((code) => keys.has(code)),
-    requestLock: async () => {
-      try {
-        // Older browsers return undefined instead of a promise; `await` handles both.
-        await (element.requestPointerLock() as Promise<void> | undefined);
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    requestLock: () => requestPointerLock(element, doc),
     exitLock: () => {
       if (isLocked()) doc.exitPointerLock();
     },
