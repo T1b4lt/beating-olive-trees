@@ -38,25 +38,44 @@ describe('createOliveVisuals', () => {
   const left = new Map([
     [0, 500],
     [1, 3_000],
+    [2, 3_000],
   ]);
-  const visuals = createOliveVisuals({
-    trees: [
+  const trees = new Map(
+    [
       { id: 0, x: 0, y: 0, z: 0, angle: 0, scale: 1, geometry: tree.geometry, seed: 1 },
       { id: 1, x: 10, y: 0, z: 0, angle: 1, scale: 1.1, geometry: tree.geometry, seed: 2 },
-    ],
+      { id: 2, x: 20, y: 0, z: 0, angle: 2, scale: 1, geometry: tree.geometry, seed: 3 },
+    ].map((t) => [t.id, t]),
+  );
+  const visuals = createOliveVisuals({
+    treeOf: (id) => trees.get(id) ?? null,
     material: new MeshStandardMaterial(),
     initialOlives: (id) => (id === 0 ? 500 : 3_000),
     remaining: (id) => left.get(id) ?? 0,
+    capacity: 2,
+    fineCount: 1,
   });
+  visuals.setTrees([0, 1, 2]);
 
   it('starts with full trees and pops olives as they are harvested', () => {
     expect(visuals.shownCount(0)).toBe(OLIVES_PER_TREE);
+    expect(visuals.shownCount(2)).toBe(0); // beyond the capacity
     expect(visuals.update()).toEqual([]);
     left.set(0, 250);
     const popped = visuals.update();
     expect(popped).toHaveLength(OLIVES_PER_TREE / 2);
     expect(popped.every((p) => p.treeId === 0)).toBe(true);
     expect(visuals.shownCount(0)).toBe(OLIVES_PER_TREE / 2);
+  });
+
+  it('moves trees in and out of the pool without pops', () => {
+    visuals.setTrees([2, 0]);
+    expect(visuals.shownCount(1)).toBe(0);
+    expect(visuals.shownCount(2)).toBe(OLIVES_PER_TREE);
+    expect(visuals.shownCount(0)).toBe(OLIVES_PER_TREE / 2);
+    expect(visuals.update()).toEqual([]);
+    expect(visuals.visibleInstances()).toBe(OLIVES_PER_TREE * 1.5);
+    visuals.setTrees([0, 1]);
   });
 
   it('places olives around their own tree', () => {

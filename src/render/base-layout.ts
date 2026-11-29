@@ -7,8 +7,6 @@
  * the hopper facing west, and the silo behind the shop. The well sits on the west side.
  */
 import { HOPPER_TOP_Y, SHOP_COUNTER_Z } from '../assets/buildings.ts';
-import { BASE_CLEARING_RADIUS_M } from '../config/constants.ts';
-import { deriveSeed, mulberry32, randomRange } from '../core/rng.ts';
 
 /** A position on the ground and a rotation around Y (radians, three.js convention: local +Z → (sin a, cos a)). */
 export interface Placement {
@@ -82,35 +80,3 @@ export const BASE_PROPS: readonly PropPlacement[] = [
 
 /** Where the player starts: south of the courtyard, looking north at Grandpa's Tree and the cortijo. */
 export const SPAWN = { x: 0, z: 14, yaw: 0 } as const;
-
-/** Number of seeded near-LOD tree variants shared by the Zone 1 trees. */
-export const TREE_VARIANTS = 8;
-
-/** A tree in the Zone 1 ring. */
-export interface TreePlacement extends Placement {
-  /** Index of the shared variant geometry, in [0, TREE_VARIANTS). */
-  readonly variant: number;
-  readonly scale: number;
-}
-
-/**
- * The Zone 1 trees: a ring between 30 and 35 m from the centre, spaced about 7 m along the ring with a seeded jitter.
- * Phase 3 maps them to the Zone 1 tree ids in order; Phase 4 replaces them with the real world layout.
- */
-export function zone1Trees(seed: number, count = 20): TreePlacement[] {
-  const rng = mulberry32(deriveSeed(seed, 'z1-decor'));
-  const trees: TreePlacement[] = [];
-  const offset = randomRange(rng, 0, Math.PI * 2);
-  for (let i = 0; i < count; i++) {
-    const angle = offset + (i / count) * Math.PI * 2 + randomRange(rng, -0.05, 0.05);
-    const radius = randomRange(rng, BASE_CLEARING_RADIUS_M + 1, BASE_CLEARING_RADIUS_M + 4.5);
-    trees.push({
-      x: Math.cos(angle) * radius,
-      z: Math.sin(angle) * radius,
-      angle: randomRange(rng, 0, Math.PI * 2),
-      variant: i % TREE_VARIANTS,
-      scale: randomRange(rng, 0.9, 1.15),
-    });
-  }
-  return trees;
-}

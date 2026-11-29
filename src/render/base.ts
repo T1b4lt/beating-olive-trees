@@ -1,18 +1,14 @@
 /**
  * Builds the base courtyard (docs/GAME_DESIGN.md § 6): the cortijo, hopper, shop, silo and props merged into one
- * static mesh, the shop's chalkboard sign, Grandpa's Tree, and the Zone 1 trees as one InstancedMesh per
- * shared variant. Also returns every collider in world space for the controller.
+ * static mesh, the shop's chalkboard sign and Grandpa's Tree. Also returns every collider in world space for the
+ * controller. The grove's trees, Zone 1 included, come from the world layout (`trees.ts`).
  */
 import {
   CanvasTexture,
   Group,
-  InstancedMesh,
-  Matrix4,
   Mesh,
   MeshStandardMaterial,
-  Quaternion,
   SRGBColorSpace,
-  Vector3,
   type BufferGeometry,
   type Material,
   type Texture,
@@ -35,15 +31,7 @@ import { buildOliveTree } from '../assets/tree.ts';
 import { circleCollider, containsPoint, transformCollider, type Collider } from '../core/collision.ts';
 import type { Blocker } from '../world/spatial.ts';
 import { deriveSeed } from '../core/rng.ts';
-import {
-  BASE_BUILDINGS,
-  BASE_PROPS,
-  zone1Trees,
-  GRANDPAS_TREE,
-  TREE_VARIANTS,
-  type Placement,
-  type PropPlacement,
-} from './base-layout.ts';
+import { BASE_BUILDINGS, BASE_PROPS, GRANDPAS_TREE, type Placement, type PropPlacement } from './base-layout.ts';
 
 /** Options for {@link createBase}. */
 export interface BaseOptions {
@@ -56,9 +44,9 @@ export interface BaseOptions {
   readonly signTexture: Texture | null;
 }
 
-/** A harvestable tree of the base: Grandpa's Tree (zone 0) or one of the Zone 1 ring trees, in placement order. */
+/** The harvestable tree of the base: Grandpa's Tree (zone 0). */
 export interface BaseTree {
-  /** Zone of the tree (0 or 1). */
+  /** Zone of the tree (0). */
   readonly zone: number;
   /** Trunk position at ground level, in world space. */
   readonly x: number;
@@ -85,8 +73,8 @@ export interface Base {
   readonly colliders: readonly Collider[];
   /** The colliders of the buildings with their height: they block the aim (props are low and do not). */
   readonly blockers: readonly Blocker[];
-  /** The harvestable trees: Grandpa's Tree first, then the Zone 1 trees in `zone1Trees` order. */
-  readonly trees: readonly BaseTree[];
+  /** Grandpa's Tree. */
+  readonly grandpa: BaseTree;
   readonly dispose: () => void;
 }
 
@@ -131,7 +119,6 @@ export function createBase(options: BaseOptions): Base {
   group.name = 'base';
   const colliders: Collider[] = [];
   const blockers: Blocker[] = [];
-  const trees: BaseTree[] = [];
   const geometries: BufferGeometry[] = [];
   const materials: Material[] = [];
 
@@ -182,7 +169,7 @@ export function createBase(options: BaseOptions): Base {
   grandpaMesh.receiveShadow = true;
   group.add(grandpaMesh);
   colliders.push(circleCollider(GRANDPAS_TREE.x, GRANDPAS_TREE.z, grandpa.trunkRadius * 1.2));
-  trees.push({
+  const grandpaTree: BaseTree = {
     zone: 0,
     x: GRANDPAS_TREE.x,
     y: 0,
@@ -195,61 +182,17 @@ export function createBase(options: BaseOptions): Base {
     canopyBottom: grandpa.canopyBottom,
     trunkRadius: grandpa.trunkRadius,
     seed: grandpaSeed,
-  });
-
-  // Zone 1 trees: one InstancedMesh per variant.
-  const placements = zone1Trees(seed);
-  const z1Trees: (BaseTree | undefined)[] = placements.map(() => undefined);
-  const matrix = new Matrix4();
-  const rotation = new Quaternion();
-  const up = new Vector3(0, 1, 0);
-  for (let variant = 0; variant < TREE_VARIANTS; variant++) {
-    const variantTrees = placements.flatMap((t, i) => (t.variant === variant ? [{ ...t, index: i }] : []));
-    if (variantTrees.length === 0) continue;
-    const asset = buildOliveTree(deriveSeed(seed, `z1-variant-${variant}`));
-    geometries.push(asset.geometry);
-    const mesh = new InstancedMesh(asset.geometry, material, variantTrees.length);
-    mesh.name = `z1-trees-${variant}`;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    variantTrees.forEach((tree, i) => {
-      const y = options.heightAt(tree.x, tree.z);
-      rotation.setFromAxisAngle(up, tree.angle);
-      matrix.compose(new Vector3(tree.x, y, tree.z), rotation, new Vector3(tree.scale, tree.scale, tree.scale));
-      mesh.setMatrixAt(i, matrix);
-      colliders.push(circleCollider(tree.x, tree.z, asset.trunkRadius * tree.scale * 1.2));
-      z1Trees[tree.index] = {
-        zone: 1,
-        x: tree.x,
-        y,
-        z: tree.z,
-        angle: tree.angle,
-        scale: tree.scale,
-        geometry: asset.geometry,
-        height: asset.height * tree.scale,
-        canopyRadius: asset.canopyRadius * tree.scale,
-        canopyBottom: asset.canopyBottom * tree.scale,
-        trunkRadius: asset.trunkRadius * tree.scale,
-        seed: deriveSeed(seed, `z1-tree-${tree.index}`),
-      };
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-    group.add(mesh);
-  }
-
-  for (const tree of z1Trees) if (tree) trees.push(tree);
+  };
 
   return {
     group,
     colliders,
     blockers,
-    trees,
+    grandpa: grandpaTree,
     dispose: () => {
       group.removeFromParent();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
-      for (const child of group.children) if (child instanceof InstancedMesh) child.dispose();
     },
   };
 }

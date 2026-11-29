@@ -1,12 +1,24 @@
 /**
  * Representative olives on the trees near the player (docs/GAME_DESIGN.md § 7.1): up to
- * {@link OLIVES_PER_TREE} per tree, in one InstancedMesh, with a count proportional to the olives the tree has left.
- * When the count drops, the olives that disappear are reported so the effects layer can play a pop.
+ * {@link OLIVES_PER_TREE} per tree with a count proportional to the olives the tree has left. When the count drops,
+ * the olives that disappear are reported so the effects layer can play a pop.
  *
- * Phase 3 covers the 21 trees of the base. Each tree owns a fixed block of instances; hidden olives get a zero
- * scale, so updating a tree only rewrites its own block.
+ * The olives live on a pool of {@link OLIVE_TREES} trees, the nearest to the player (`setTrees`, nearest first).
+ * The nearest {@link FINE_OLIVE_TREES} use the detailed olive (80 triangles), the others an 8-triangle octahedron (a
+ * pixel or two on screen at that distance), so the olive layer stays within the triangle budget. Each pooled tree owns a fixed block of instances; hidden olives get
+ * a zero scale, so updating a tree only rewrites its own block. Trees entering or leaving the pool never pop.
  */
-import { Color, Euler, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
+import {
+  Color,
+  Euler,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+  type Material,
+} from 'three';
 import { buildOliveGeometry, OLIVE_COLORS, oliveMix, pickOliveVariant } from '../assets/olive.ts';
 import { cachedCanopyOliveSlots } from '../assets/olive-slots.ts';
 import { mulberry32, shuffled } from '../core/rng.ts';
@@ -20,6 +32,12 @@ const SLOT_SEED = 0x0b1e;
 
 /** Most representative olives shown on one tree (docs/ART_DIRECTION.md § 6). */
 export const OLIVES_PER_TREE = 60;
+
+/** Trees that carry representative olives (docs/ART_DIRECTION.md § 5). */
+export const OLIVE_TREES = 200;
+
+/** The nearest trees, whose olives use the detailed geometry. */
+export const FINE_OLIVE_TREES = 30;
 
 /**
  * How many representative olives a tree shows: proportional to the fraction left, rounded up so the last olive on
@@ -55,27 +73,40 @@ export interface PoppedOlive {
 
 /** Options for {@link createOliveVisuals}. */
 export interface OliveVisualsOptions {
-  readonly trees: readonly OliveTree[];
   /** Shared vertex-coloured material (instance colours tint the white olive geometry). Owned by the caller. */
   readonly material: Material;
+  /** How a tree is drawn (position, geometry, seed), or `null` for an unknown id. */
+  readonly treeOf: (treeId: number) => OliveTree | null;
   /** Olives the tree started with. */
   readonly initialOlives: (treeId: number) => number;
   /** Olives the tree has now. */
   readonly remaining: (treeId: number) => number;
+  /** Trees in the pool (default {@link OLIVE_TREES}). */
+  readonly capacity?: number;
+  /** Nearest trees with detailed olives (default {@link FINE_OLIVE_TREES}). */
+  readonly fineCount?: number;
 }
 
 /** The olive layer. */
 export interface OliveVisuals {
-  readonly mesh: InstancedMesh;
+  /** Both olive meshes (detailed and simple). */
+  readonly group: Group;
   /**
-   * Syncs every tree with the store. Returns the olives that disappeared since the last call (empty when nothing
-   * changed). Cheap enough to call every frame for the trees of the base.
+   * Sets the trees that carry olives, nearest first. Trees beyond the capacity are ignored; trees that leave or
+   * enter the pool (or move between the detailed and simple olives) neither pop nor flash.
+   */
+  readonly setTrees: (treeIds: ArrayLike<number>) => void;
+  /**
+   * Syncs every pooled tree with the store. Returns the olives that disappeared since the last call (empty when
+   * nothing changed). Cheap enough to call every frame.
    */
   readonly update: () => PoppedOlive[];
   /** A random visible olive of a tree (world space), or `null` when it shows none. `u` is uniform in [0, 1). */
   readonly visibleOlive: (treeId: number, u: number) => Vec3 | null;
-  /** How many olives a tree shows right now. */
+  /** How many olives a tree shows right now (0 outside the pool). */
   readonly shownCount: (treeId: number) => number;
+  /** Instances currently visible, for the performance report. */
+  readonly visibleInstances: () => number;
   readonly dispose: () => void;
 }
 
@@ -87,18 +118,42 @@ interface Slot {
   readonly color: Color;
 }
 
+/** A pooled tree. */
+interface PooledTree {
+  readonly fine: boolean;
+  readonly block: number;
+  readonly slots: Slot[];
+  shown: number;
+}
+
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 
-/** Creates the representative olives for `trees`, showing each tree's current count. */
+/** Creates the olive layer, with an empty pool. */
 export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
-  const geometry = buildOliveGeometry();
-  const mesh = new InstancedMesh(geometry, options.material, Math.max(1, options.trees.length * OLIVES_PER_TREE));
-  mesh.name = 'olives';
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
+  const capacity = options.capacity ?? OLIVE_TREES;
+  const fineCount = Math.min(options.fineCount ?? FINE_OLIVE_TREES, capacity);
+  const fineGeometry = buildOliveGeometry({ detail: 1 });
+  const coarseGeometry = buildOliveGeometry({ detail: 'far' });
+  const makeMesh = (geometry: BufferGeometry, trees: number, name: string): InstancedMesh => {
+    const mesh = new InstancedMesh(geometry, options.material, Math.max(1, trees * OLIVES_PER_TREE));
+    mesh.name = name;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    // Olives move with the pool, so the mesh is never culled as a whole.
+    mesh.frustumCulled = false;
+    for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, HIDDEN);
+    mesh.setColorAt(0, new Color());
+    return mesh;
+  };
+  const fineMesh = makeMesh(fineGeometry, fineCount, 'olives-fine');
+  const coarseMesh = makeMesh(coarseGeometry, capacity - fineCount, 'olives');
+  const group = new Group();
+  group.name = 'olives';
+  group.add(fineMesh, coarseMesh);
 
-  const slotsByTree = new Map<number, { readonly block: number; readonly slots: Slot[] }>();
-  const shown = new Map<number, number>();
+  const pooled = new Map<number, PooledTree>();
+  const freeFine = Array.from({ length: fineCount }, (_, i) => fineCount - 1 - i);
+  const freeCoarse = Array.from({ length: capacity - fineCount }, (_, i) => capacity - fineCount - 1 - i);
   const treeMatrix = new Matrix4();
   const treeRotation = new Quaternion();
   const up = new Vector3(0, 1, 0);
@@ -106,7 +161,10 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
   const euler = new Euler();
   const one = new Vector3(1, 1, 1);
 
-  options.trees.forEach((tree, block) => {
+  const meshOf = (fine: boolean): InstancedMesh => (fine ? fineMesh : coarseMesh);
+
+  /** The olive slots of a tree in world space, in its own shuffled order. */
+  const slotsOf = (tree: OliveTree): Slot[] => {
     treeRotation.setFromAxisAngle(up, tree.angle);
     treeMatrix.compose(
       new Vector3(tree.x, tree.y, tree.z),
@@ -116,7 +174,7 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
     const rng = mulberry32(tree.seed ^ 0x51f7);
     const mix = oliveMix(tree.seed);
     const shared = cachedCanopyOliveSlots(tree.geometry, OLIVES_PER_TREE, SLOT_SEED);
-    const slots = shuffled(shared, rng).map((s): Slot => {
+    return shuffled(shared, rng).map((s): Slot => {
       const position = new Vector3(s.x, s.y, s.z).applyMatrix4(treeMatrix);
       const normal = new Vector3(s.nx, s.ny, s.nz).applyQuaternion(treeRotation).normalize();
       // Olives hang: the long axis (local Z) points roughly down, with a seeded tilt.
@@ -126,19 +184,14 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
       const color = new Color(OLIVE_COLORS[pickOliveVariant(mix, rng())]);
       return { position, normal, matrix, color };
     });
-    slotsByTree.set(tree.id, { block, slots });
-    slots.forEach((slot, i) => mesh.setColorAt(block * OLIVES_PER_TREE + i, slot.color));
-    for (let i = 0; i < OLIVES_PER_TREE; i++) mesh.setMatrixAt(block * OLIVES_PER_TREE + i, HIDDEN);
-    shown.set(tree.id, 0);
-  });
+  };
 
-  /** Shows the first `count` olives of a tree; returns the ones that were hidden. */
-  const apply = (treeId: number, count: number): PoppedOlive[] => {
-    const entry = slotsByTree.get(treeId);
-    const before = shown.get(treeId) ?? 0;
-    if (!entry) return [];
+  /** Shows the first `count` olives of a pooled tree; returns the ones that were hidden (when `pop`). */
+  const apply = (treeId: number, entry: PooledTree, count: number, pop: boolean): PoppedOlive[] => {
     const target = Math.min(count, entry.slots.length);
+    const before = entry.shown;
     if (target === before) return [];
+    const mesh = meshOf(entry.fine);
     const popped: PoppedOlive[] = [];
     for (let i = Math.min(before, target); i < Math.max(before, target); i++) {
       const slot = entry.slots[i];
@@ -148,42 +201,73 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
         mesh.setMatrixAt(index, slot.matrix);
       } else {
         mesh.setMatrixAt(index, HIDDEN);
-        popped.push({ treeId, position: slot.position, normal: slot.normal, color: slot.color });
+        if (pop) popped.push({ treeId, position: slot.position, normal: slot.normal, color: slot.color });
       }
     }
-    shown.set(treeId, target);
+    entry.shown = target;
     mesh.instanceMatrix.needsUpdate = true;
     return popped;
   };
 
+  const release = (treeId: number, entry: PooledTree): void => {
+    apply(treeId, entry, 0, false);
+    pooled.delete(treeId);
+    (entry.fine ? freeFine : freeCoarse).push(entry.block);
+  };
+
+  const countFor = (treeId: number): number =>
+    visibleOliveCount(options.remaining(treeId), options.initialOlives(treeId));
+
+  const setTrees = (treeIds: ArrayLike<number>): void => {
+    const wanted = new Map<number, boolean>();
+    for (let i = 0; i < treeIds.length; i++) {
+      const id = treeIds[i] ?? -1;
+      if (wanted.size >= capacity) break;
+      if (!wanted.has(id)) wanted.set(id, wanted.size < fineCount);
+    }
+    for (const [id, entry] of pooled) if (wanted.get(id) !== entry.fine) release(id, entry);
+    for (const [id, fine] of wanted) {
+      if (pooled.has(id)) continue;
+      const block = (fine ? freeFine : freeCoarse).pop();
+      const tree = block === undefined ? null : options.treeOf(id);
+      if (block === undefined) continue;
+      if (!tree) {
+        (fine ? freeFine : freeCoarse).push(block);
+        continue;
+      }
+      const entry: PooledTree = { fine, block, slots: slotsOf(tree), shown: 0 };
+      const mesh = meshOf(fine);
+      entry.slots.forEach((slot, i) => mesh.setColorAt(block * OLIVES_PER_TREE + i, slot.color));
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      pooled.set(id, entry);
+      apply(id, entry, countFor(id), false);
+    }
+  };
+
   const update = (): PoppedOlive[] => {
     const popped: PoppedOlive[] = [];
-    for (const tree of options.trees) {
-      const count = visibleOliveCount(options.remaining(tree.id), options.initialOlives(tree.id));
-      popped.push(...apply(tree.id, count));
-    }
+    for (const [id, entry] of pooled) popped.push(...apply(id, entry, countFor(id), true));
     return popped;
   };
 
-  update(); // the first sync shows the starting olives; nothing pops
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.computeBoundingSphere();
-
   return {
-    mesh,
+    group,
+    setTrees,
     update,
     visibleOlive: (treeId, u) => {
-      const entry = slotsByTree.get(treeId);
-      const count = shown.get(treeId) ?? 0;
-      if (!entry || count === 0) return null;
-      const slot = entry.slots[Math.min(count - 1, Math.floor(u * count))];
+      const entry = pooled.get(treeId);
+      if (!entry || entry.shown === 0) return null;
+      const slot = entry.slots[Math.min(entry.shown - 1, Math.floor(u * entry.shown))];
       return slot ? slot.position : null;
     },
-    shownCount: (treeId) => shown.get(treeId) ?? 0,
+    shownCount: (treeId) => pooled.get(treeId)?.shown ?? 0,
+    visibleInstances: () => [...pooled.values()].reduce((sum, e) => sum + e.shown, 0),
     dispose: () => {
-      mesh.removeFromParent();
-      mesh.dispose();
-      geometry.dispose();
+      group.removeFromParent();
+      fineMesh.dispose();
+      coarseMesh.dispose();
+      fineGeometry.dispose();
+      coarseGeometry.dispose();
     },
   };
 }

@@ -48,12 +48,15 @@ describe('buildOliveTree (near)', () => {
 });
 
 describe('buildOliveTree (mid)', () => {
-  it('is about 60 triangles', () => {
-    for (const seed of SEEDS) {
-      const tris = triangleCount(buildOliveTree(seed, { lod: 'mid' }).geometry);
-      expect(tris).toBeGreaterThanOrEqual(40);
-      expect(tris).toBeLessThanOrEqual(80);
-    }
+  it('is 48 triangles (a four-sided trunk and two blobs)', () => {
+    for (const seed of SEEDS) expect(triangleCount(buildOliveTree(seed, { lod: 'mid' }).geometry)).toBe(48);
+  });
+
+  it('can widen the trunk without changing the proportions (Elder trees)', () => {
+    const plain = buildOliveTree(3);
+    const elder = buildOliveTree(3, { trunkWidth: 1.6 });
+    expect(elder.trunkRadius).toBeCloseTo(plain.trunkRadius * 1.6);
+    expect(elder.canopyRadius).toBe(plain.canopyRadius);
   });
 
   it('has no NaN positions and is deterministic', () => {
