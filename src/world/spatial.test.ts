@@ -5,6 +5,7 @@ import {
   canopyVolume,
   clearDistance,
   createGroveIndex,
+  insideCone,
   MIN_TRUNK_AIM_RADIUS_M,
   rayBlockerDistance,
   rayCanopyDistance,
@@ -233,6 +234,30 @@ describe('raycastTrees', () => {
   });
 });
 
+describe('insideCone', () => {
+  /** Reference: the angle between the axis (+x) and the point (`x`, `z`), compared with `half`. */
+  const reference = (x: number, z: number, half: number): boolean => Math.atan2(Math.abs(z), x) <= half + 1e-12;
+
+  it('matches the angle test for narrow and wide cones, in front and behind', () => {
+    for (const half of [0, Math.PI / 8, Math.PI / 2 - 0.01, Math.PI / 2 + 0.01, 0.75 * Math.PI, Math.PI - 0.01]) {
+      for (let a = -Math.PI; a < Math.PI; a += Math.PI / 37) {
+        for (const r of [1e-4, 1, 900]) {
+          const x = Math.cos(a) * r;
+          const z = Math.sin(a) * r;
+          expect(insideCone(x, x * x + z * z, Math.cos(half))).toBe(reference(x, z, half));
+        }
+      }
+    }
+  });
+
+  it('rejects everything behind the apex up to a quarter turn, and nothing in front beyond it', () => {
+    expect(insideCone(-1, 1, Math.cos(Math.PI / 2))).toBe(false);
+    expect(insideCone(0.001, 1, Math.cos(0.75 * Math.PI))).toBe(true);
+    expect(insideCone(-0.5, 1, Math.cos(0.75 * Math.PI))).toBe(true);
+    expect(insideCone(-0.9, 1, Math.cos(0.75 * Math.PI))).toBe(false);
+  });
+});
+
 describe('createGroveIndex', () => {
   const zones = [
     { trees: 1, spacingM: null },
@@ -248,7 +273,7 @@ describe('createGroveIndex', () => {
     layout,
     boundsOf,
     maxCanopyRadius: TREE.canopyRadius,
-    hasOlives: (id) => live.has(id),
+    olives: { hasOlives: (id) => live.has(id) },
   });
 
   /** Brute-force reference for the area queries. */
@@ -280,9 +305,38 @@ describe('createGroveIndex', () => {
   });
 
   it('skips chunks the store reports as empty', () => {
-    const empty = createGroveIndex({ layout, boundsOf, maxCanopyRadius: 2, chunkLiveTrees: () => 0 });
+    const empty = createGroveIndex({
+      layout,
+      boundsOf,
+      maxCanopyRadius: 2,
+      olives: { hasOlives: () => true, chunkLiveTrees: () => 0 },
+    });
     expect(empty.treesInRadius(0, 0, 500, { withOlives: true })).toHaveLength(0);
     expect(empty.treesInRadius(0, 0, 500).length).toBeGreaterThan(0);
+  });
+
+  it('refuses a withOlives query on an index without an olive lookup', () => {
+    const blind = createGroveIndex({ layout, boundsOf, maxCanopyRadius: 2 });
+    expect(blind.treesInRadius(0, 0, 50).length).toBeGreaterThan(0);
+    expect(() => blind.treesInRadius(0, 0, 50, { withOlives: true })).toThrow(/olives/);
+    expect(() => blind.treesInCone({ x: 0, y: 1.7, z: 0 }, dir(0, 0, -1), 0.5, 50, { withOlives: true })).toThrow(
+      /olives/,
+    );
+  });
+
+  it('filters trees without olives in a cone, using whole-chunk counts', () => {
+    for (let id = 0; id < layout.treeCount; id += 2) live.delete(id);
+    const counted = createGroveIndex({
+      layout,
+      boundsOf,
+      maxCanopyRadius: 2,
+      olives: { hasOlives: (id) => live.has(id), chunkLiveTrees: () => 1 },
+    });
+    const origin = { x: 0, y: 1.7, z: 30 };
+    const got = Array.from(counted.treesInCone(origin, dir(0, 0, -1), Math.PI / 4, 120, { withOlives: true }));
+    expect(got.length).toBeGreaterThan(0);
+    expect(got.every((id) => live.has(id))).toBe(true);
+    for (let id = 0; id < layout.treeCount; id++) live.add(id);
   });
 
   it('finds exactly the trees in a cone on the ground plane', () => {
@@ -298,6 +352,18 @@ describe('createGroveIndex', () => {
         return d <= 90 && (d === 0 || Math.acos(Math.min(1, -dz / d)) <= half + 1e-9);
       }),
     );
+    // A cone wider than a half-turn also takes the trees behind the origin within the half-angle.
+    const wide = Math.PI * 0.75;
+    const back = sorted(index.treesInCone(origin, dir(0, -0.2, -1), wide, 90));
+    expect(back).toEqual(
+      brute((tx, tz) => {
+        const dx = tx - origin.x;
+        const dz = tz - origin.z;
+        const d = Math.hypot(dx, dz);
+        return d <= 90 && (d === 0 || Math.acos(Math.max(-1, Math.min(1, -dz / d))) <= wide + 1e-9);
+      }),
+    );
+    expect(back.some((id) => treeZ(layout, id) > origin.z + 10)).toBe(true);
     // Looking straight down covers every direction.
     expect(index.treesInCone(origin, dir(0, -1, 0), half, 30).length).toBe(index.treesInRadius(10, 40, 30).length);
   });

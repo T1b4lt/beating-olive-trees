@@ -62,8 +62,7 @@ const index = createGroveIndex({
   layout,
   boundsOf: (id) => ({ ...bounds, id, x: layout.positions[id * 2] ?? 0, z: layout.positions[id * 2 + 1] ?? 0 }),
   maxCanopyRadius: 7,
-  chunkLiveTrees: store.chunkLiveTrees,
-  hasOlives: (id) => store.remaining(id) > 0,
+  olives: { chunkLiveTrees: store.chunkLiveTrees, hasOlives: (id) => store.remaining(id) > 0 },
 });
 
 const z6 = layout.rings[6];

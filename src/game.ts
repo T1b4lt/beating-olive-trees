@@ -276,8 +276,7 @@ export function createGame(options: GameOptions): Game {
     boundsOf: (id) => (id === 0 ? grandpaBounds : catalog.boundsOf(id)),
     maxCanopyRadius: catalog.maxCanopyRadius,
     occlusion: { blockers: base.blockers, heightAt },
-    chunkLiveTrees: store.chunkLiveTrees,
-    hasOlives: (id) => store.remaining(id) > 0,
+    olives: { chunkLiveTrees: store.chunkLiveTrees, hasOlives: (id) => store.remaining(id) > 0 },
   });
   const oliveTreeOf = (id: number): OliveTree | null => {
     if (id === 0) return { id, ...grandpa };

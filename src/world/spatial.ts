@@ -289,6 +289,18 @@ export function raycastTrees(
   return best;
 }
 
+/**
+ * Whether a point lies within a cone around a horizontal axis, without dividing by its distance: `along` is the
+ * point's projection on the unit axis, `d2` its squared distance from the apex (> 0) and `cosLimit` the cosine of the
+ * half-angle. Narrow cones (half-angle up to π/2) reject everything behind the apex; wider ones accept everything in
+ * front of it and the points behind it within the half-angle. Pure.
+ */
+export function insideCone(along: number, d2: number, cosLimit: number): boolean {
+  const limit2 = cosLimit * cosLimit * d2;
+  if (cosLimit >= 0) return along > 0 && along * along >= limit2;
+  return along >= 0 || along * along <= limit2;
+}
+
 /** Options for {@link createGroveIndex}. */
 export interface GroveIndexOptions {
   readonly layout: GroveLayout;
@@ -298,15 +310,27 @@ export interface GroveIndexOptions {
   readonly maxCanopyRadius: number;
   /** What blocks the aim ray (buildings, terrain). */
   readonly occlusion?: Occlusion;
-  /** Trees with olives left in a chunk (from the store), so `withOlives` queries skip empty chunks. */
+  /** Which trees still have olives (from the store). Needed by `withOlives` queries. */
+  readonly olives?: OliveLookup;
+}
+
+/** Where the index reads which trees still have olives, for `withOlives` queries. */
+export interface OliveLookup {
+  /** Whether a tree has olives left. */
+  readonly hasOlives: (id: number) => boolean;
+  /**
+   * Trees with olives left in a chunk, so queries skip empty chunks and copy full ones without testing each tree.
+   * Optional: without it every tree is tested with `hasOlives`.
+   */
   readonly chunkLiveTrees?: (chunk: number) => number;
-  /** Whether a tree has olives left (from the store), for `withOlives` queries. */
-  readonly hasOlives?: (id: number) => boolean;
 }
 
 /** Filters for the radius and cone queries. */
 export interface AreaQueryOptions {
-  /** Only trees that still have olives (needs `hasOlives`; uses `chunkLiveTrees` to skip whole chunks). */
+  /**
+   * Only trees that still have olives. Needs {@link GroveIndexOptions.olives}: a query with it set on an index built
+   * without one throws, rather than silently returning every tree.
+   */
   readonly withOlives?: boolean;
 }
 
@@ -341,8 +365,8 @@ export interface GroveIndex {
 export function createGroveIndex(options: GroveIndexOptions): GroveIndex {
   const { layout, boundsOf, maxCanopyRadius } = options;
   const { positions, chunkOffsets, chunkTreeIds, chunkGrid, chunkSize, chunkOrigin } = layout;
-  const hasOlives = options.hasOlives ?? (() => true);
-  const chunkLive = options.chunkLiveTrees;
+  const olives = options.olives;
+  const chunkLive = olives?.chunkLiveTrees;
   let buffer = new Uint32Array(4096);
 
   const push = (count: number, id: number): number => {
@@ -391,8 +415,16 @@ export function createGroveIndex(options: GroveIndexOptions): GroveIndex {
     }
   };
 
+  /** The `withOlives` filter of a query, or `null` when the query does not filter. Throws without a lookup. */
+  const oliveFilter = (query: AreaQueryOptions): ((id: number) => boolean) | null => {
+    if (query.withOlives !== true) return null;
+    if (!olives) throw new Error('A withOlives query needs createGroveIndex({ olives })');
+    return olives.hasOlives;
+  };
+
   const treesInRadius = (x: number, z: number, radius: number, query: AreaQueryOptions = {}): Uint32Array => {
-    const withOlives = query.withOlives === true;
+    const hasOlives = oliveFilter(query);
+    const withOlives = hasOlives !== null;
     const r2 = radius * radius;
     let count = 0;
     forChunksInCircle(x, z, radius, withOlives, (chunk, inside) => {
@@ -407,7 +439,7 @@ export function createGroveIndex(options: GroveIndexOptions): GroveIndex {
           const dz = (positions[id * 2 + 1] ?? 0) - z;
           if (dx * dx + dz * dz > r2) continue;
         }
-        if (!allLive && !hasOlives(id)) continue;
+        if (!allLive && hasOlives && !hasOlives(id)) continue;
         count = push(count, id);
       }
     });
@@ -426,7 +458,8 @@ export function createGroveIndex(options: GroveIndexOptions): GroveIndex {
     const ux = dir.x / flat;
     const uz = dir.z / flat;
     const cosLimit = Math.cos(Math.max(0, halfAngle));
-    const withOlives = query.withOlives === true;
+    const hasOlives = oliveFilter(query);
+    const withOlives = hasOlives !== null;
     const r2 = range * range;
     let count = 0;
     forChunksInCircle(origin.x, origin.z, range, withOlives, (chunk) => {
@@ -436,10 +469,8 @@ export function createGroveIndex(options: GroveIndexOptions): GroveIndex {
         const dz = (positions[id * 2 + 1] ?? 0) - origin.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > r2) continue;
-        // Inside the cone when the angle to the axis is small enough (the origin itself always is).
-        const along = dx * ux + dz * uz;
-        if (d2 > 1e-12 && (along <= 0 || along * along < cosLimit * cosLimit * d2)) continue;
-        if (withOlives && !hasOlives(id)) continue;
+        if (d2 > 1e-12 && !insideCone(dx * ux + dz * uz, d2, cosLimit)) continue;
+        if (hasOlives && !hasOlives(id)) continue;
         count = push(count, id);
       }
     });
