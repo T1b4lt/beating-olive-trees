@@ -11,6 +11,7 @@ import { AUTO_SELL, VALUES } from '../config/value.ts';
 import { WORKERS } from '../config/workers.ts';
 import { ZONES } from '../config/zones.ts';
 import { formatDuration, formatNumber } from '../core/format.ts';
+import { slotForTool } from '../player/bindings.ts';
 import { itemAt, pricePerOlive, toolRate } from '../sim/economy.ts';
 import { estimatedIncome, timeUntilAffordable } from '../sim/income.ts';
 import { SHOP_TABS, shopEntries, trackItems, type ItemStatus, type ShopItem, type ShopTab } from '../sim/shop.ts';
@@ -150,7 +151,8 @@ function ownedIndexFloor(item: ShopItem, state: GameState): number {
 function ownedNote(item: ShopItem, state: GameState): string {
   if (item.track !== 'tool') return 'Owned';
   if (item.index === state.owned.equippedTool) return 'Equipped';
-  return item.index < 9 ? `Owned · key ${item.index + 1}` : 'Owned';
+  const slot = slotForTool(item.index, state.owned.tool);
+  return slot === null ? 'Owned' : `Owned · key ${slot + 1}`;
 }
 
 /** The cards of a catalogue tab, in display order, at the given income (coins per second). */

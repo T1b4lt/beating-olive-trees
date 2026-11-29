@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionForKey, cycleTool, toolForSlot, wheelStep } from './bindings.ts';
+import { actionForKey, cycleTool, firstSlotTool, slotForTool, TOOL_SLOTS, toolForSlot, wheelStep } from './bindings.ts';
 
 describe('actionForKey', () => {
   it('maps E to interact and the digit row and numpad to tool slots', () => {
@@ -46,5 +46,35 @@ describe('toolForSlot', () => {
   it('shows the best nine tools when more are owned', () => {
     expect(toolForSlot(0, 14)).toBe(6);
     expect(toolForSlot(8, 14)).toBe(14);
+  });
+});
+
+describe('slotForTool', () => {
+  it('puts the first nine tools on keys 1-9 while nine or fewer are owned', () => {
+    expect(firstSlotTool(3)).toBe(0);
+    expect(slotForTool(0, 3)).toBe(0);
+    expect(slotForTool(3, 3)).toBe(3);
+    expect(slotForTool(4, 3)).toBeNull();
+    expect(slotForTool(-1, 3)).toBeNull();
+  });
+
+  it('slides with the best nine tools and drops the oldest ones', () => {
+    expect(firstSlotTool(14)).toBe(6);
+    expect(slotForTool(5, 14)).toBeNull();
+    expect(slotForTool(6, 14)).toBe(0);
+    expect(slotForTool(14, 14)).toBe(8);
+  });
+
+  it('is the inverse of toolForSlot', () => {
+    for (const highest of [0, 4, 8, 9, 14]) {
+      for (let slot = 0; slot < TOOL_SLOTS; slot++) {
+        const tool = toolForSlot(slot, highest);
+        if (tool !== null) expect(slotForTool(tool, highest)).toBe(slot);
+      }
+      for (let tool = 0; tool <= highest; tool++) {
+        const slot = slotForTool(tool, highest);
+        if (slot !== null) expect(toolForSlot(slot, highest)).toBe(tool);
+      }
+    }
   });
 });

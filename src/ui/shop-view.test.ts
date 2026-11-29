@@ -49,6 +49,19 @@ describe('shopCards', () => {
     expect(tools[2]).toMatchObject({ id: 'T3', status: 'upcoming', note: 'Needs Z1 The Backyard Orchard (Land)' });
   });
 
+  it('shows the key that really equips each owned tool once more than nine are owned', () => {
+    const { state } = createTestContext();
+    state.owned.tool = 10;
+    state.owned.equippedTool = 10;
+    const tools = shopCards('tools', state, 1);
+    // Keys 1-9 hold tools 2..10 (T3..T11): T1 and T2 have no key any more.
+    expect(tools[0]?.note).toBe('Owned');
+    expect(tools[1]?.note).toBe('Owned');
+    expect(tools[2]?.note).toBe('Owned · key 1');
+    expect(tools[9]?.note).toBe('Owned · key 8');
+    expect(tools[10]?.note).toBe('Equipped');
+  });
+
   it('lists land with its trees and olives', () => {
     const { state } = createTestContext();
     expect(shopCards('land', state, 1)[0]).toMatchObject({ id: 'Z1', stat: '20 trees · 60.0 K olives' });

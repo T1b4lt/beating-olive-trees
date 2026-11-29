@@ -32,12 +32,26 @@ export function cycleTool(current: number, highestOwned: number, step: number): 
 }
 
 /**
- * The tool on a number-key slot, or `null` when that tool is not owned. With more than nine tools owned, the slots
- * show the best nine, so the newest tools are always one key away.
+ * The first tool on the number keys. With more than nine tools owned, the slots show the best nine, so the newest
+ * tools are always one key away. The shop's key hints and {@link toolForSlot} both use this window.
  */
+export function firstSlotTool(highestOwned: number): number {
+  return Math.max(0, highestOwned + 1 - TOOL_SLOTS);
+}
+
+/** The tool on a number-key slot (0-based), or `null` when that tool is not owned. */
 export function toolForSlot(slot: number, highestOwned: number): number | null {
   if (!Number.isInteger(slot) || slot < 0 || slot >= TOOL_SLOTS) return null;
-  const first = Math.max(0, highestOwned + 1 - TOOL_SLOTS);
-  const tool = first + slot;
+  const tool = firstSlotTool(highestOwned) + slot;
   return tool <= highestOwned ? tool : null;
+}
+
+/**
+ * The number-key slot (0-based) that holds an owned tool, or `null` when the tool is not owned or has dropped out
+ * of the window of the best nine. The inverse of {@link toolForSlot}.
+ */
+export function slotForTool(tool: number, highestOwned: number): number | null {
+  if (!Number.isInteger(tool) || tool < 0 || tool > highestOwned) return null;
+  const slot = tool - firstSlotTool(highestOwned);
+  return slot >= 0 && slot < TOOL_SLOTS ? slot : null;
 }
