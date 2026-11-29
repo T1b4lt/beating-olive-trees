@@ -17,7 +17,7 @@
 - Use `vitest` for testing JavaScript code.
 - Use `prettier` for formatting JavaScript code.
 - Use `eslint` for linting JavaScript code.
-- Use `husky` for managing and maintaining consistent code quality checks for both backend and frontend code.
+- Use `husky` for managing and maintaining consistent code quality checks with git hooks.
 - Use `git` for version control
 - Use `just` for managing project-specific commands and tasks.
 - Use `three.js` for 3D low poly graphics and assets in JavaScript.
@@ -25,7 +25,7 @@
 ## Best Practices
 
 - Always check format and lint for both Python and JavaScript code.
-- Write tests for both backend and frontend code to ensure correctness and catch regressions early.
+- Write tests to ensure correctness and catch regressions early.
 - The documentation should be kept up-to-date and provide clear guidance on how to use and maintain the code. Always check and update the documentation as the code evolves.
 
 ## Project Structure
@@ -35,6 +35,7 @@ WIP
 ## Before pushing
 
 - Run `just check` (format, lint, type check, tests).
+- Ensure all tests and git hooks pass before pushing.
 
 ## Working on the Roadmap
 
