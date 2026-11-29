@@ -150,3 +150,26 @@ export function canopyOliveSlots(geometry: BufferGeometry, count: number, seed: 
     return { x, y, z, nx: normal.x, ny: normal.y, nz: normal.z };
   }
 }
+
+/** Slots already placed, per geometry, then per `count:seed`. Weak, so disposed geometries are forgotten. */
+const slotCache = new WeakMap<BufferGeometry, Map<string, readonly OliveSlot[]>>();
+
+/**
+ * {@link canopyOliveSlots}, computed once per geometry, count and seed and then reused. Trees that share a geometry
+ * (the Zone 1 variants) pass the same seed, so the ray tests against the leaf triangles run once per geometry
+ * instead of once per tree. The returned array is shared: do not change it.
+ */
+export function cachedCanopyOliveSlots(geometry: BufferGeometry, count: number, seed: number): readonly OliveSlot[] {
+  let byKey = slotCache.get(geometry);
+  if (!byKey) {
+    byKey = new Map();
+    slotCache.set(geometry, byKey);
+  }
+  const key = `${count}:${seed}`;
+  let slots = byKey.get(key);
+  if (!slots) {
+    slots = canopyOliveSlots(geometry, count, seed);
+    byKey.set(key, slots);
+  }
+  return slots;
+}

@@ -8,9 +8,15 @@
  */
 import { Color, Euler, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import { buildOliveGeometry, OLIVE_COLORS, oliveMix, pickOliveVariant } from '../assets/olive.ts';
-import { canopyOliveSlots } from '../assets/olive-slots.ts';
-import { mulberry32 } from '../core/rng.ts';
+import { cachedCanopyOliveSlots } from '../assets/olive-slots.ts';
+import { mulberry32, shuffled } from '../core/rng.ts';
 import type { Vec3 } from '../world/spatial.ts';
+
+/**
+ * Seed of the olive slots of a geometry. It is the same for every tree, so trees that share a geometry share its
+ * slots (computed once, see `cachedCanopyOliveSlots`); each tree then shuffles them with its own seed.
+ */
+const SLOT_SEED = 0x0b1e;
 
 /** Most representative olives shown on one tree (docs/ART_DIRECTION.md § 6). */
 export const OLIVES_PER_TREE = 60;
@@ -109,7 +115,8 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
     );
     const rng = mulberry32(tree.seed ^ 0x51f7);
     const mix = oliveMix(tree.seed);
-    const slots = canopyOliveSlots(tree.geometry, OLIVES_PER_TREE, tree.seed).map((s): Slot => {
+    const shared = cachedCanopyOliveSlots(tree.geometry, OLIVES_PER_TREE, SLOT_SEED);
+    const slots = shuffled(shared, rng).map((s): Slot => {
       const position = new Vector3(s.x, s.y, s.z).applyMatrix4(treeMatrix);
       const normal = new Vector3(s.nx, s.ny, s.nz).applyQuaternion(treeRotation).normalize();
       // Olives hang: the long axis (local Z) points roughly down, with a seeded tilt.

@@ -1,7 +1,7 @@
 import { BoxGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { part } from './geometry.ts';
-import { canopyOliveSlots, rayHitsAny } from './olive-slots.ts';
+import { cachedCanopyOliveSlots, canopyOliveSlots, rayHitsAny } from './olive-slots.ts';
 import { PALETTE } from './palette.ts';
 import { buildOliveTree } from './tree.ts';
 
@@ -67,5 +67,23 @@ describe('canopyOliveSlots visibility', () => {
       return !rayHitsAny(new Vector3(s.x, s.y, s.z).addScaledVector(n, 0.03), n, triangles);
     });
     expect(exposed.length).toBeGreaterThanOrEqual(54);
+  });
+});
+
+describe('cachedCanopyOliveSlots', () => {
+  it('computes the slots of a geometry once and reuses them', () => {
+    const tree = buildOliveTree(11);
+    const first = cachedCanopyOliveSlots(tree.geometry, 20, 3);
+    expect(first).toEqual(canopyOliveSlots(tree.geometry, 20, 3));
+    expect(cachedCanopyOliveSlots(tree.geometry, 20, 3)).toBe(first);
+  });
+
+  it('keeps separate entries per geometry, count and seed', () => {
+    const a = buildOliveTree(11);
+    const b = buildOliveTree(12);
+    const slots = cachedCanopyOliveSlots(a.geometry, 20, 3);
+    expect(cachedCanopyOliveSlots(b.geometry, 20, 3)).not.toBe(slots);
+    expect(cachedCanopyOliveSlots(a.geometry, 10, 3)).toHaveLength(10);
+    expect(cachedCanopyOliveSlots(a.geometry, 20, 4)).not.toEqual(slots);
   });
 });

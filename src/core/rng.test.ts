@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { deriveSeed, hash2, hashInt, hashString, hashToUnit, mulberry32, randomInt, randomRange } from './rng.ts';
+import {
+  deriveSeed,
+  hash2,
+  hashInt,
+  hashString,
+  hashToUnit,
+  mulberry32,
+  randomInt,
+  randomRange,
+  shuffled,
+} from './rng.ts';
 
 describe('mulberry32', () => {
   it('is deterministic per seed', () => {
@@ -68,5 +78,18 @@ describe('randomRange and randomInt', () => {
 
   it('randomInt rejects an empty range', () => {
     expect(() => randomInt(mulberry32(1), 3, 3)).toThrow(RangeError);
+  });
+});
+
+describe('shuffled', () => {
+  it('returns a seeded permutation and leaves the input alone', () => {
+    const items = Array.from({ length: 20 }, (_, i) => i);
+    const a = shuffled(items, mulberry32(1));
+    expect(a).not.toEqual(items);
+    expect([...a].sort((x, y) => x - y)).toEqual(items);
+    expect(shuffled(items, mulberry32(1))).toEqual(a);
+    expect(shuffled(items, mulberry32(2))).not.toEqual(a);
+    expect(items[0]).toBe(0);
+    expect(shuffled([], mulberry32(1))).toEqual([]);
   });
 });

@@ -273,7 +273,8 @@ layout for the rest.
   so the HUD prompts ("Zone locked", "Basket full", "This tree is bare") use the same rules as the harvest.
 - Representative olives (`render/olives.ts`): up to 60 per tree, `ceil(60 · remaining / initial)`, so the last olive
   stays until the tree is truly empty. Their positions come from `assets/olive-slots.ts`, which samples the tree's leaf
-  faces and rejects points buried inside other canopy blobs. Olives that disappear pop off as particles
+  faces and rejects points buried inside other canopy blobs. The slots are cached per geometry, so trees that share a
+  variant are sampled once and each tree shuffles them with its own seed. Olives that disappear pop off as particles
   (`render/effects.ts`, one pooled InstancedMesh for pops, picks and the hopper pour).
 
 ## 7. Persistence
