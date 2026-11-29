@@ -19,14 +19,7 @@ export function workersStep(ctx: SimContext, dtS: number): number {
   const desired = rate * dtS + state.accumulators.workers;
   const whole = floorWithTolerance(desired);
   const end = store.zoneRange(Math.min(state.owned.zones, store.zoneCount - 1)).end;
-  let frontier = state.workerFrontier;
-  let left = whole;
-  while (frontier < end && (left > 0 || store.remaining(frontier) === 0)) {
-    left -= store.take(frontier, left);
-    if (store.remaining(frontier) > 0) break;
-    frontier++;
-  }
-  const taken = whole - left;
+  const { taken, frontier } = store.takeFromFrontier(state.workerFrontier, end, whole);
   state.workerFrontier = frontier;
   state.accumulators.workers = taken === whole ? Math.max(0, desired - whole) : 0;
   state.storage += taken;

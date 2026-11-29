@@ -4,6 +4,7 @@ import {
   CANOPY_STRETCH,
   canopyVolume,
   clearDistance,
+  createGroveIndex,
   MIN_TRUNK_AIM_RADIUS_M,
   rayBlockerDistance,
   rayCanopyDistance,
@@ -17,6 +18,7 @@ import {
   type TreeBounds,
   type VerticalCylinder,
 } from './spatial.ts';
+import { buildLayout, treeX, treeZ } from './layout.ts';
 
 const CYLINDER: VerticalCylinder = { x: 0, z: 0, baseY: 0, height: 4, radius: 2 };
 
@@ -228,5 +230,104 @@ describe('raycastTrees', () => {
 
   it('misses when looking at the ground near the trunk', () => {
     expect(raycastTrees([TREE], eye, towards(eye, { x: 1, y: 0, z: 1 }), 10, { heightAt: () => 0 })).toBeNull();
+  });
+});
+
+describe('createGroveIndex', () => {
+  const zones = [
+    { trees: 1, spacingM: null },
+    { trees: 20, spacingM: 7 },
+    { trees: 400, spacingM: 7 },
+    { trees: 3_000, spacingM: 7 },
+    { trees: 2_000, spacingM: 10 },
+  ];
+  const layout = buildLayout({ seed: 3, zones });
+  const boundsOf = (id: number): TreeBounds => ({ ...TREE, id, x: treeX(layout, id), z: treeZ(layout, id) });
+  const live = new Set<number>(Array.from({ length: layout.treeCount }, (_, id) => id));
+  const index = createGroveIndex({
+    layout,
+    boundsOf,
+    maxCanopyRadius: TREE.canopyRadius,
+    hasOlives: (id) => live.has(id),
+  });
+
+  /** Brute-force reference for the area queries. */
+  const brute = (accept: (x: number, z: number, id: number) => boolean): number[] => {
+    const ids: number[] = [];
+    for (let id = 0; id < layout.treeCount; id++) if (accept(treeX(layout, id), treeZ(layout, id), id)) ids.push(id);
+    return ids;
+  };
+  const sorted = (ids: Uint32Array): number[] => Array.from(ids).sort((a, b) => a - b);
+
+  it('finds exactly the trees in a radius', () => {
+    for (const [x, z, r] of [
+      [0, 0, 50],
+      [120, -40, 75],
+      [-300, 200, 260],
+      [0, 0, 5_000],
+      [9_999, 9_999, 10],
+    ] as const) {
+      expect(sorted(index.treesInRadius(x, z, r))).toEqual(brute((tx, tz) => Math.hypot(tx - x, tz - z) <= r));
+    }
+  });
+
+  it('filters trees without olives', () => {
+    for (let id = 0; id < layout.treeCount; id += 3) live.delete(id);
+    expect(sorted(index.treesInRadius(50, 50, 120, { withOlives: true }))).toEqual(
+      brute((tx, tz, id) => Math.hypot(tx - 50, tz - 50) <= 120 && live.has(id)),
+    );
+    for (let id = 0; id < layout.treeCount; id++) live.add(id);
+  });
+
+  it('skips chunks the store reports as empty', () => {
+    const empty = createGroveIndex({ layout, boundsOf, maxCanopyRadius: 2, chunkLiveTrees: () => 0 });
+    expect(empty.treesInRadius(0, 0, 500, { withOlives: true })).toHaveLength(0);
+    expect(empty.treesInRadius(0, 0, 500).length).toBeGreaterThan(0);
+  });
+
+  it('finds exactly the trees in a cone on the ground plane', () => {
+    const origin = { x: 10, y: 1.7, z: 40 };
+    const half = Math.PI / 8;
+    const got = sorted(index.treesInCone(origin, dir(0, -0.2, -1), half, 90));
+    expect(got.length).toBeGreaterThan(10);
+    expect(got).toEqual(
+      brute((tx, tz) => {
+        const dx = tx - origin.x;
+        const dz = tz - origin.z;
+        const d = Math.hypot(dx, dz);
+        return d <= 90 && (d === 0 || Math.acos(Math.min(1, -dz / d)) <= half + 1e-9);
+      }),
+    );
+    // Looking straight down covers every direction.
+    expect(index.treesInCone(origin, dir(0, -1, 0), half, 30).length).toBe(index.treesInRadius(10, 40, 30).length);
+  });
+
+  it('returns the nearest trees, nearest first', () => {
+    const near = Array.from(index.nearestTrees(0, 60, 25, 400));
+    expect(near).toHaveLength(25);
+    const d = near.map((id) => Math.hypot(treeX(layout, id), treeZ(layout, id) - 60));
+    for (let i = 1; i < d.length; i++) expect(d[i]).toBeGreaterThanOrEqual(d[i - 1] ?? 0);
+    const all = brute(() => true)
+      .map((id) => Math.hypot(treeX(layout, id), treeZ(layout, id) - 60))
+      .sort((a, b) => a - b);
+    expect(d[24]).toBeCloseTo(all[24] ?? 0, 6);
+  });
+
+  it('raycasts like the brute-force list, and stops at blockers', () => {
+    const trees = brute(() => true).map(boundsOf);
+    for (let i = 0; i < 60; i++) {
+      const id = 1 + i * 37;
+      const t = boundsOf(id);
+      const origin = { x: t.x + 4, y: EYE_Y, z: t.z + 3 };
+      const d = towards(origin, { x: t.x, y: 2.5, z: t.z });
+      expect(index.raycast(origin, d, 10)).toEqual(raycastTrees(trees, origin, d, 10));
+    }
+    const target = boundsOf(30);
+    const origin = { x: target.x + 5, y: EYE_Y, z: target.z };
+    const wall: Blocker = { collider: boxCollider(target.x + 3, target.z, 0.5, 4), bottom: 0, top: 3 };
+    const blocked = createGroveIndex({ layout, boundsOf, maxCanopyRadius: 2, occlusion: { blockers: [wall] } });
+    const aim = towards(origin, { x: target.x, y: 2.5, z: target.z });
+    expect(index.raycast(origin, aim, 10)?.id).toBe(30);
+    expect(blocked.raycast(origin, aim, 10)).toBeNull();
   });
 });

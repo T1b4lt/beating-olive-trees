@@ -56,5 +56,9 @@ coverage:
 simulate *args:
     npm run simulate -- {{args}}
 
+# Benchmark the grove: layout build, world-data memory, spatial queries, streaming costs
+bench:
+    npm run bench
+
 # Full quality gate: format, lint, type check and tests (run before every push)
 check: format-check lint typecheck test
