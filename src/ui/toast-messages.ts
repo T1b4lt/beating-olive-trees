@@ -5,6 +5,7 @@
 import { MILESTONES } from '../config/milestones.ts';
 import { ZONES } from '../config/zones.ts';
 import { findItem } from '../sim/shop.ts';
+import { OUT_OF_OLIVES_HINT } from './shop-view.ts';
 import type { SimEvents } from '../sim/events.ts';
 
 /** How a toast is styled. */
@@ -21,7 +22,9 @@ export type ToastEvent =
   | { readonly type: 'purchase'; readonly payload: SimEvents['purchase'] }
   | { readonly type: 'zoneCompleted'; readonly payload: SimEvents['zoneCompleted'] }
   | { readonly type: 'milestone'; readonly payload: SimEvents['milestone'] }
-  | { readonly type: 'gameCompleted'; readonly payload: SimEvents['gameCompleted'] };
+  | { readonly type: 'gameCompleted'; readonly payload: SimEvents['gameCompleted'] }
+  /** The owned zones are empty and the next land is out of reach, but workers can be sold back. */
+  | { readonly type: 'outOfOlives' };
 
 /** The toast for an event, or `null` for unknown items or milestones. */
 export function toastFor(event: ToastEvent): ToastMessage | null {
@@ -46,5 +49,7 @@ export function toastFor(event: ToastEvent): ToastMessage | null {
     }
     case 'gameCompleted':
       return { text: 'The last olive is in. The whole grove is harvested!', tone: 'milestone' };
+    case 'outOfOlives':
+      return { text: OUT_OF_OLIVES_HINT, tone: 'info' };
   }
 }

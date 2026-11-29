@@ -26,4 +26,11 @@ describe('toastFor', () => {
     expect(toastFor({ type: 'milestone', payload: { id: 'nope' } })).toBeNull();
     expect(toastFor({ type: 'gameCompleted', payload: { timeS: 10 } })?.tone).toBe('milestone');
   });
+
+  it('points at worker sell-back when the player is out of olives', () => {
+    expect(toastFor({ type: 'outOfOlives' })).toEqual({
+      text: 'Out of olives? Sell workers back in the Workers tab',
+      tone: 'info',
+    });
+  });
 });

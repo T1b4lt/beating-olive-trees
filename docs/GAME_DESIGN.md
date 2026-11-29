@@ -177,6 +177,13 @@ The base is a whitewashed **cortijo** courtyard with:
     ("click to take the controls back"), because browsers only lock the pointer after a click or a key other than
     `Esc`.
   - The Sell tab reminds the player when olives are still in the carried load (deposit them first).
+- Added in Phase 4 (after a playtest softlock before Z6):
+  - Each hired worker type shows a small outline **Sell 1 (+X coins)** button next to **Buy**. It sells one unit
+    back for half the price paid for the last unit (docs/UPGRADES.md § 5); the shop confirms "Sold 1 … for X
+    coins".
+  - When the owned zones are empty and the coins plus unsold olives do not cover the next land, the Land card's note
+    says "Out of olives? Sell workers back in the Workers tab", a toast says the same once, and the Workers tab gets
+    its dot. Nothing shows when no worker is hired.
 
 ## 7. Harvesting rules
 

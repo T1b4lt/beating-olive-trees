@@ -707,3 +707,22 @@ body {
 .loading__text {
   opacity: 0.75;
 }
+
+/* Worker sell-back: a quiet outline button next to Buy. */
+.shop-card__sell {
+  margin-left: auto;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid rgb(242 238 228 / 35%);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.78rem;
+  opacity: 0.8;
+  cursor: pointer;
+}
+
+.shop-card__sell:hover {
+  border-color: rgb(242 238 228 / 70%);
+  opacity: 1;
+}

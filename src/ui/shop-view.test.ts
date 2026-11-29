@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { estimatedIncome } from '../sim/income.ts';
 import { buy } from '../sim/shop.ts';
 import { createTestContext } from '../sim/test-utils.ts';
-import { keyStat, SHOP_TAB_IDS, sellView, shopCards } from './shop-view.ts';
+import { landShortfall } from '../sim/softlock.ts';
+import { keyStat, OUT_OF_OLIVES_HINT, outOfOlivesHint, SHOP_TAB_IDS, sellView, shopCards } from './shop-view.ts';
 import { findItem } from '../sim/shop.ts';
 
 /** Looks up an item that must exist. */
@@ -78,6 +79,34 @@ describe('shopCards', () => {
   it('lists land with its trees and olives', () => {
     const { state } = createTestContext();
     expect(shopCards('land', state, 1)[0]).toMatchObject({ id: 'Z1', stat: '20 trees · 60.0 K olives' });
+  });
+});
+
+describe('worker sell-back', () => {
+  it('offers Sell 1 on hired worker types only, for half the price of the last unit', () => {
+    const ctx = createTestContext();
+    ctx.state.owned.zones = 1;
+    expect(shopCards('workers', ctx.state, 0)[0]?.sellBack).toBeNull();
+    ctx.state.coins = 1_000;
+    buy(ctx, 'A1');
+    expect(shopCards('workers', ctx.state, 0)[0]?.sellBack).toEqual({ workerIndex: 0, label: 'Sell 1 (+75 coins)' });
+    buy(ctx, 'A1');
+    expect(shopCards('workers', ctx.state, 0)[0]?.sellBack?.label).toBe('Sell 1 (+86 coins)');
+    expect(shopCards('workers', ctx.state, 0)[1]?.sellBack).toBeNull();
+    expect(shopCards('tools', ctx.state, 0).every((c) => c.sellBack === null)).toBe(true);
+  });
+
+  it('points the Land card at sell-back when the owned zones are empty and the land is out of reach', () => {
+    const ctx = createTestContext();
+    ctx.store.take(0, ctx.store.remaining(0));
+    ctx.state.coins = 100;
+    expect(outOfOlivesHint(landShortfall(ctx.state, ctx.store))).toBe(''); // no worker to sell
+    ctx.state.owned.workers[0] = 1;
+    const shortfall = landShortfall(ctx.state, ctx.store);
+    expect(outOfOlivesHint(shortfall)).toBe(OUT_OF_OLIVES_HINT);
+    expect(shopCards('land', ctx.state, 0, shortfall)[0]).toMatchObject({ id: 'Z1', note: OUT_OF_OLIVES_HINT });
+    expect(shopCards('land', ctx.state, 0)[0]?.note).toBe('Not affordable yet');
+    expect(outOfOlivesHint(null)).toBe('');
   });
 });
 

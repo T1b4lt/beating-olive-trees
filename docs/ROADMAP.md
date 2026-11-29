@@ -137,6 +137,9 @@ Goal: all 3,158,421 trees exist, stream in smoothly and can be harvested.
 - [x] Performance check against the `ART_DIRECTION.md` budget on the Medium preset (headless measurements in
       `ART_DIRECTION.md` § 5; frame rate on a real GPU still to be confirmed by hand)
 - [x] Debug teleport to every zone and outpost, hover height (`debug-targets.ts`, debug panel)
+- [x] Review fixes: worker sell-back with an out-of-olives hint, so stacking workers cannot soft-lock the economy
+      (`sellWorker`, `landShortfall`, worker-spammer balance bot); the canopy map keeps up with fast worker sweeps
+      (`render/canopy-refresh.ts`)
 
 **Done when** you can teleport (debug) anywhere in the 9 km grove, frame rate holds, and harvesting anywhere updates
 the counter, the tree visuals and the canopy map.

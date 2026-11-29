@@ -62,7 +62,8 @@ import { carryCapacity, itemAt, movementSpeed } from './sim/economy.ts';
 import { harvestBlock } from './sim/harvest.ts';
 import { estimatedIncome } from './sim/income.ts';
 import { deposit, sellAll } from './sim/inventory.ts';
-import { buy, equip } from './sim/shop.ts';
+import { buy, equip, sellWorker } from './sim/shop.ts';
+import { landShortfall } from './sim/softlock.ts';
 import { createInitialState, type GameState } from './sim/state.ts';
 import { addDistance } from './sim/stats.ts';
 import { simTick } from './sim/tick.ts';
@@ -73,6 +74,7 @@ import { createHud } from './ui/hud.ts';
 import { hudView } from './ui/hud-view.ts';
 import { createOverlay } from './ui/overlay.ts';
 import { createShop } from './ui/shop.ts';
+import { outOfOlivesHint } from './ui/shop-view.ts';
 import { toastFor, type ToastEvent } from './ui/toast-messages.ts';
 import { createToasts } from './ui/toasts.ts';
 import { chunkOfTree, zoneAtPoint, zoneOfTree, type GroveLayout } from './world/layout.ts';
@@ -389,6 +391,8 @@ export function createGame(options: GameOptions): Game {
     getIncome: () => estimatedIncome(state, store),
     buy: (itemId) => buy(ctx, itemId),
     sellAll: () => sellAll(ctx),
+    sellWorker: (workerIndex) => sellWorker(ctx, workerIndex),
+    getShortfall: () => landShortfall(state, store),
     requestClose: () => closeShop(),
   });
   const openShop = (): void => {
@@ -518,6 +522,7 @@ export function createGame(options: GameOptions): Game {
   let running = false;
   let hudTimerS = HUD_INTERVAL_S;
   let canopyTimerS = 0;
+  let outOfOlivesShown = false;
   let oliveTimerS = OLIVE_REPICK_S;
   let olivePickedAt = { x: Infinity, z: Infinity };
   let cpuAverageMs = 0;
@@ -699,6 +704,10 @@ export function createGame(options: GameOptions): Game {
         });
       }
       hud.update(hudView({ state, store, prompt }));
+      // Out of olives and short of the next land: point at worker sell-back once, when it starts.
+      const outOfOlives = outOfOlivesHint(landShortfall(state, store)) !== '';
+      if (outOfOlives && !outOfOlivesShown) showToast({ type: 'outOfOlives' });
+      outOfOlivesShown = outOfOlives;
       hud.setCrosshairActive(mode === 'playing' && ((hit !== null && aimBlock === null) || spot !== null));
       shop.update();
     }

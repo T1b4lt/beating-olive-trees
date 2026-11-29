@@ -1,17 +1,26 @@
 /**
- * The shop overlay, La Tienda de la Cooperativa (docs/GAME_DESIGN.md § 6.1): tabs, item cards with Buy buttons, and
- * the Sell tab. Everything it shows comes from `shop-view.ts`, and every button calls back into the simulation
+ * The shop overlay, La Tienda de la Cooperativa (docs/GAME_DESIGN.md § 6.1): tabs, item cards with Buy buttons
+ * (and a small "Sell 1" button on hired worker types), and the Sell tab. Everything it shows comes from `shop-view.ts`, and every button calls back into the simulation
  * through {@link ShopHandlers}; the overlay never changes the game state itself.
  *
  * While it is open the simulation keeps running, so `update()` is called a few times per second. Cards are patched
  * in place when only their texts change, so buttons do not flicker or lose hover under the mouse. Items further
  * ahead than the next two of a tab show as a row of "???" chips.
  */
-import type { BuyResult } from '../sim/shop.ts';
+import type { BuyResult, SellWorkerResult } from '../sim/shop.ts';
+import type { LandShortfall } from '../sim/softlock.ts';
 import type { GameState } from '../sim/state.ts';
 import { formatNumber } from '../core/format.ts';
 import { el, setText } from './dom.ts';
-import { SHOP_TAB_IDS, SHOP_TAB_LABELS, sellView, shopCards, type ShopCardView, type ShopTabId } from './shop-view.ts';
+import {
+  SHOP_TAB_IDS,
+  SHOP_TAB_LABELS,
+  outOfOlivesHint,
+  sellView,
+  shopCards,
+  type ShopCardView,
+  type ShopTabId,
+} from './shop-view.ts';
 
 /** What the shop reads and calls. */
 export interface ShopHandlers {
@@ -22,6 +31,10 @@ export interface ShopHandlers {
   readonly buy: (itemId: string) => BuyResult;
   /** Sells all storage through the simulation; returns the coins earned. */
   readonly sellAll: () => number;
+  /** Sells back one unit of a worker type through the simulation. */
+  readonly sellWorker: (workerIndex: number) => SellWorkerResult;
+  /** Whether the player is out of olives and short of the next land (`landShortfall` from `sim/softlock.ts`). */
+  readonly getShortfall: () => LandShortfall | null;
   /** The player asked to close the shop (`E`, `Esc` or the close button). */
   readonly requestClose: () => void;
 }
@@ -48,6 +61,7 @@ interface CardElements {
   readonly price: HTMLElement;
   readonly note: HTMLElement;
   readonly button: HTMLButtonElement | null;
+  readonly sellButton: HTMLButtonElement | null;
 }
 
 /** Messages for refused purchases (normally the Buy button is disabled before that can happen). */
@@ -126,6 +140,14 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     const price = el(doc, 'span', 'shop-card__price', card.price);
     row.append(price);
     let button: HTMLButtonElement | null = null;
+    let sellButton: HTMLButtonElement | null = null;
+    if (card.sellBack) {
+      sellButton = el(doc, 'button', 'shop-card__sell', card.sellBack.label);
+      sellButton.type = 'button';
+      sellButton.dataset.sellWorker = String(card.sellBack.workerIndex);
+      sellButton.title = 'Sell one unit back for half the price paid for it';
+      row.append(sellButton);
+    }
     if (card.status === 'available') {
       button = el(doc, 'button', 'shop-card__buy', 'Buy');
       button.type = 'button';
@@ -134,7 +156,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     }
     const note = el(doc, 'p', 'shop-card__note', card.note);
     rootCard.append(flavour, stat, row, note);
-    return { root: rootCard, stat, price, note, button };
+    return { root: rootCard, stat, price, note, button, sellButton };
   };
 
   /** Applies the dynamic parts of a card. */
@@ -144,6 +166,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     setText(parts.note, card.note);
     parts.root.classList.toggle('shop-card--dimmed', card.dimmed);
     if (parts.button) parts.button.disabled = !card.canBuy;
+    if (parts.sellButton && card.sellBack) setText(parts.sellButton, card.sellBack.label);
   };
 
   const renderSell = (state: GameState): void => {
@@ -180,9 +203,14 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     sellParts.button.disabled = !view.canSell;
   };
 
-  const renderCatalogue = (state: GameState, current: Exclude<ShopTabId, 'sell'>, income: number): void => {
-    const views = shopCards(current, state, income);
-    const next = `${current}|${views.map((c) => `${c.id}:${c.status}`).join(',')}`;
+  const renderCatalogue = (
+    state: GameState,
+    current: Exclude<ShopTabId, 'sell'>,
+    income: number,
+    shortfall: LandShortfall | null,
+  ): void => {
+    const views = shopCards(current, state, income, shortfall);
+    const next = `${current}|${views.map((c) => `${c.id}:${c.status}:${c.sellBack ? 'sb' : ''}`).join(',')}`;
     if (next !== signature) {
       sellParts = null;
       body.replaceChildren();
@@ -209,15 +237,16 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     }
   };
 
-  /** Marks tabs that have something affordable to buy. */
-  const updateTabs = (state: GameState, income: number): void => {
+  /** Marks tabs that have something affordable to buy (and Workers when selling some back is the way out). */
+  const updateTabs = (state: GameState, income: number, shortfall: LandShortfall | null): void => {
     for (const [id, button] of tabButtons) {
       button.classList.toggle('shop__tab--active', id === tab);
       button.setAttribute('aria-pressed', String(id === tab));
       const ready =
         id === 'sell'
           ? state.storage > 0
-          : shopCards(id, state, income).some((card) => card.status === 'available' && card.canBuy);
+          : (id === 'workers' && outOfOlivesHint(shortfall) !== '') ||
+            shopCards(id, state, income).some((card) => card.status === 'available' && card.canBuy);
       button.classList.toggle('shop__tab--ready', ready);
     }
   };
@@ -227,9 +256,10 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     const state = handlers.getState();
     setText(coins, `${formatNumber(state.coins)} coins`);
     const income = handlers.getIncome();
-    updateTabs(state, income);
+    const shortfall = handlers.getShortfall();
+    updateTabs(state, income, shortfall);
     if (tab === 'sell') renderSell(state);
-    else renderCatalogue(state, tab, income);
+    else renderCatalogue(state, tab, income, shortfall);
   };
 
   const selectTab = (next: ShopTabId): void => {
@@ -253,6 +283,17 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     if (buyButton?.dataset.buy) {
       const result = handlers.buy(buyButton.dataset.buy);
       flash(result.ok ? `Bought ${result.item.config.name}.` : BUY_FAILURES[result.reason]);
+      update();
+      return;
+    }
+    const sellWorkerButton = target.closest<HTMLButtonElement>('[data-sell-worker]');
+    if (sellWorkerButton?.dataset.sellWorker) {
+      const result = handlers.sellWorker(Number(sellWorkerButton.dataset.sellWorker));
+      flash(
+        result.ok
+          ? `Sold 1 ${result.item.config.name} for ${formatNumber(result.refund)} coins.`
+          : 'No worker of that kind to sell.',
+      );
       update();
       return;
     }
