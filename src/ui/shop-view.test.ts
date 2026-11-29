@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { buy } from '../sim/shop.ts';
+import { createTestContext } from '../sim/test-utils.ts';
+import { keyStat, SHOP_TAB_IDS, sellView, shopCards } from './shop-view.ts';
+import { findItem } from '../sim/shop.ts';
+
+/** Looks up an item that must exist. */
+function item(id: string) {
+  const found = findItem(id);
+  if (!found) throw new Error(`missing ${id}`);
+  return found;
+}
+
+describe('shop tabs', () => {
+  it('lists Sell first, then every catalogue tab', () => {
+    expect(SHOP_TAB_IDS).toEqual(['sell', 'tools', 'nets', 'carrying', 'movement', 'workers', 'value', 'land']);
+  });
+});
+
+describe('shopCards', () => {
+  it('shows the next two items and hides the rest as ???', () => {
+    const { state } = createTestContext();
+    const cards = shopCards('tools', state, 1);
+    expect(cards[0]).toMatchObject({ id: 'T1', status: 'owned', note: 'Equipped' });
+    expect(cards[1]).toMatchObject({ id: 'T2', status: 'available', name: 'Hand rake', price: '40 coins' });
+    expect(cards[2]).toMatchObject({ id: 'T3', status: 'upcoming', canBuy: false, note: 'After Hand rake' });
+    expect(cards.slice(3).every((c) => c.status === 'hidden' && c.name === '???' && c.price === '')).toBe(true);
+  });
+
+  it('dims unaffordable items and says when they become affordable', () => {
+    const { state } = createTestContext();
+    state.coins = 10;
+    const rake = shopCards('tools', state, 2)[1];
+    expect(rake).toMatchObject({ canBuy: false, dimmed: true, note: 'Affordable in ~15s' });
+    expect(shopCards('tools', state, 0)[1]?.note).toBe('Not affordable yet');
+    state.coins = 40;
+    expect(shopCards('tools', state, 2)[1]).toMatchObject({ canBuy: true, dimmed: false, note: '' });
+  });
+
+  it('explains zone locks and follows purchases', () => {
+    const ctx = createTestContext();
+    ctx.state.coins = 1_000;
+    const nets = shopCards('nets', ctx.state, 1);
+    expect(nets[0]).toMatchObject({ status: 'upcoming', note: 'Needs Z1 The Backyard Orchard (Land)' });
+    expect(buy(ctx, 'T2').ok).toBe(true);
+    const tools = shopCards('tools', ctx.state, 1);
+    expect(tools[0]?.note).toBe('Owned · key 1');
+    expect(tools[1]?.note).toBe('Equipped');
+    expect(tools[2]).toMatchObject({ id: 'T3', status: 'upcoming', note: 'Needs Z1 The Backyard Orchard (Land)' });
+  });
+
+  it('lists land with its trees and olives', () => {
+    const { state } = createTestContext();
+    expect(shopCards('land', state, 1)[0]).toMatchObject({ id: 'Z1', stat: '20 trees · 60.0 K olives' });
+  });
+});
+
+describe('keyStat', () => {
+  it('describes every kind of item', () => {
+    const { state } = createTestContext();
+    expect(keyStat(item('T2'), state)).toBe('10 olives/s · reach 2.5 m');
+    expect(keyStat(item('T3'), state)).toBe('60 olives/s · reach 4 m · uses nets');
+    expect(keyStat(item('T11'), state)).toContain('around you');
+    expect(keyStat(item('N1'), state)).toBe('×1.5 rate for tools that use nets');
+    expect(keyStat(item('C2'), state)).toBe('Holds 600 olives');
+    expect(keyStat(item('C11'), state)).toBe('Unlimited · auto-deposit');
+    expect(keyStat(item('M2'), state)).toBe('5 m/s');
+    expect(keyStat(item('M7'), state)).toBe('35 m/s · fast travel');
+    expect(keyStat(item('M8'), state)).toBe('70 m/s · flight');
+    expect(keyStat(item('A1'), state)).toBe('+4 olives/s each · 0 hired');
+    expect(keyStat(item('V1'), state)).toBe('×1.5 price per olive');
+    expect(keyStat(item('W1'), state)).toMatch(/^Sells storage every \d+ s$/);
+  });
+});
+
+describe('sellView', () => {
+  it('shows storage, price, sale value and earnings', () => {
+    const { state } = createTestContext();
+    expect(sellView(state)).toMatchObject({ storage: '0 olives', canSell: false, carriedNote: '' });
+    state.storage = 412;
+    state.carried = 3;
+    state.owned.value = 1;
+    state.stats.earned = 1_284;
+    expect(sellView(state)).toEqual({
+      storage: '412 olives',
+      pricePerOlive: '1.50 coins',
+      saleValue: '618 coins',
+      canSell: true,
+      earned: '1,284 coins',
+      carriedNote: '3 olives still in your load: deposit them first',
+    });
+  });
+});
