@@ -30,7 +30,7 @@ export const WORKERS: readonly WorkerConfig[] = [
     name: 'Mechanised team',
     description: 'A tractor with a trunk shaker, plus a trailer.',
     rate: 4e3,
-    price: 3e6,
+    price: 7.5e5,
     unlockZone: 3,
   },
   {
@@ -38,7 +38,7 @@ export const WORKERS: readonly WorkerConfig[] = [
     name: 'Cooperative contract',
     description: 'Convoys of tractors and straddle harvesters.',
     rate: 1.2e5,
-    price: 2e8,
+    price: 2e7,
     unlockZone: 4,
   },
   {
@@ -46,7 +46,7 @@ export const WORKERS: readonly WorkerConfig[] = [
     name: 'Harvest robot',
     description: 'A six-legged walker with comb arms.',
     rate: 4e6,
-    price: 1e10,
+    price: 4e9,
     unlockZone: 5,
   },
   {
@@ -54,14 +54,14 @@ export const WORKERS: readonly WorkerConfig[] = [
     name: 'Drone hive',
     description: 'A hexagonal hive tower and a cloud of drones.',
     rate: 1.2e8,
-    price: 3e11,
+    price: 1.2e11,
     unlockZone: 5,
   },
   {
     id: 'A7',
     name: 'Nanite bloom',
     description: 'A shimmering silver mist that flows across the canopy.',
-    rate: 2e9,
+    rate: 5e8,
     price: 1e13,
     unlockZone: 6,
   },

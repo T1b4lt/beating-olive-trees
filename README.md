@@ -1,7 +1,7 @@
 # Beating Olive Trees
 
 A first-person, low-poly incremental game about harvesting **every olive** in a grove of over three million olive
-trees: 3,207,705,060,500 olives. You start by picking one olive at a time by hand and end with orbital shakers and
+trees: 6,207,705,060,500 olives. You start by picking one olive at a time by hand and end with orbital shakers and
 time-looping poles. A playthrough takes about 1–2 hours.
 
 Built with TypeScript, Vite and three.js. All assets are generated procedurally in code.

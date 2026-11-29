@@ -38,7 +38,7 @@ export const VALUES: readonly ValueConfig[] = [
     name: 'Own oil mill: cold-extracted EVOO',
     description: 'A mill building appears next to the cortijo.',
     multiplier: 2.5,
-    price: 1e10,
+    price: 5e9,
     unlockZone: 4,
   },
   {
@@ -54,7 +54,7 @@ export const VALUES: readonly ValueConfig[] = [
     name: 'Interplanetary olive exchange',
     description: 'Martian colonies pay a premium for Earth-grown oil.',
     multiplier: 3,
-    price: 3e13,
+    price: 1e13,
     unlockZone: 6,
   },
 ];

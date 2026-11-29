@@ -6,7 +6,7 @@ describe('formatNumber (full)', () => {
     expect(formatNumber(0, 'full')).toBe('0');
     expect(formatNumber(999, 'full')).toBe('999');
     expect(formatNumber(1000, 'full')).toBe('1,000');
-    expect(formatNumber(3_207_705_060_500, 'full')).toBe('3,207,705,060,500');
+    expect(formatNumber(6_207_705_060_500, 'full')).toBe('6,207,705,060,500');
   });
 
   it('truncates fractions and keeps the sign', () => {

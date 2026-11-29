@@ -47,7 +47,7 @@ function shortForm(value: number): string {
 /**
  * Formats a number for display.
  *
- * - `full`: `3,207,705,060,500`.
+ * - `full`: `6,207,705,060,500`.
  * - `short`: `1.25 K`, `3.40 M`, `12.0 B`, `999 T`, `2.00 Qa`; plain integers below 10,000; scientific notation
  *   above 999 Qa.
  *

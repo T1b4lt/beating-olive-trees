@@ -24,7 +24,7 @@ export const ZONES: readonly ZoneConfig[] = [
   { id: 'Z3', index: 3, name: 'The Cortijo Estate', trees: 8_000, olivesPerTree: 25_000, spacingM: 7 },
   { id: 'Z4', index: 4, name: 'The Valley Terraces', trees: 150_000, olivesPerTree: 50_000, spacingM: 7 },
   { id: 'Z5', index: 5, name: 'The Sea of Olives', trees: 1_000_000, olivesPerTree: 200_000, spacingM: 7 },
-  { id: 'Z6', index: 6, name: 'The Elder Grove', trees: 2_000_000, olivesPerTree: 1_500_000, spacingM: 10 },
+  { id: 'Z6', index: 6, name: 'The Elder Grove', trees: 2_000_000, olivesPerTree: 3_000_000, spacingM: 10 },
 ];
 
 /** Olives in a zone at the start of the game. */

@@ -14,7 +14,7 @@ const sequences = { TOOLS, NETS, CARRYING, MOVEMENT, VALUES, LAND, WORKERS };
 describe('zones', () => {
   it('match the totals in the design document', () => {
     expect(TOTAL_TREES).toBe(3_158_421);
-    expect(TOTAL_OLIVES).toBe(3_207_705_060_500);
+    expect(TOTAL_OLIVES).toBe(6_207_705_060_500);
     ZONES.forEach((zone, i) => {
       expect(zone.index).toBe(i);
       expect(zone.id).toBe(`Z${i}`);
