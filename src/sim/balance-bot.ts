@@ -178,7 +178,6 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
   };
 
   while (ctx.store.totalRemaining() > 0 && state.timePlayedS < maxTimeS) {
-    const ratePerS = toolRate(state) * efficiency + workerRate(state);
     const harvest = harvestStep(ctx, harvestTargets(ctx), stepS * efficiency);
     if (harvest.blocked === 'full') capacityLimitedS += stepS;
     deposit(ctx);
@@ -188,6 +187,8 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     progressionStep(ctx);
 
     for (;;) {
+      // Recomputed on every pass: a purchase earlier in this loop may have raised the rate.
+      const ratePerS = toolRate(state) * efficiency + workerRate(state);
       const zone = zoneCandidate(ctx, ratePerS, lookaheadS);
       const best = zone ?? rateCandidates(ctx, efficiency).sort((a, b) => a.payback - b.payback)[0];
       if (best && best.price <= state.coins) {

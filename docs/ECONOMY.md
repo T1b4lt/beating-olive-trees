@@ -46,7 +46,7 @@ workerPrice(i, n) = basePrice_i × 1.15ⁿ                              // n = u
 | Z1 bought                  | 1:55           | 2–4 min        |
 | Z2 bought                  | 8:58           | 10–15 min      |
 | Z3 bought                  | 19:15          | 22–30 min      |
-| Z4 bought                  | 31:28          | 35–45 min      |
+| Z4 bought                  | 31:27          | 35–45 min      |
 | Z5 bought (fantasy starts) | 40:15          | 50–60 min      |
 | Z6 bought                  | 49:02          | 65–80 min      |
 | Chrono-vara (last tool)    | 52:10          | 75–100 min     |
@@ -134,7 +134,7 @@ The bot parameters are in `src/config/balance.ts`.
  29m 31s  value Mill contract (24 h delivery)  [100 M]
  30m 16s  carry Tipper truck  [150 M]
  31m 17s  nets  Mechanical net rollers  [200 M]
- 31m 28s  ZONE  Z4  [100 M]
+ 31m 27s  ZONE  Z4  [100 M]
  31m 30s  work  Cooperative contract  [20.0 M]
  31m 36s  move  Off-road pickup  [20.0 M]
  35m 25s  tool  Umbrella trunk shaker  [3.00 B]
