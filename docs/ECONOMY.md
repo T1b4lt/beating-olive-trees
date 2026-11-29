@@ -58,7 +58,8 @@ choices. A factor of **1.5–2×** over the bot gives the 1–2 hour target.
 
 Rules of thumb that the balance tests must keep:
 
-1. **No dead air**: the gap between two purchases the bot can make is **under 5 minutes**.
+1. **No dead air**: the gap between two purchases the bot can make is **under 5 minutes**. This includes the wait
+   from the start to the first purchase and from the last purchase to the end of the game.
 2. **Bot completion** stays between **45 and 70 minutes**.
 3. **No softlock** (see § 6).
 4. **Every item gets bought** by the bot before the end. Items it never buys are dead content and must be
@@ -76,8 +77,9 @@ The numbers behind these rules live in `src/config/balance.ts` (`BALANCE_TARGETS
    `sim/` functions (`buy`, `harvestStep`, `workersStep`, `deposit`, `sellAll`, `progressionStep`). It is a port of
    the original prototype [`docs/prototypes/balance-sim.mjs`](prototypes/balance-sim.mjs), which is kept for
    reference only.
-3. `just simulate` prints the purchase timeline (`just simulate --all` also lists every worker unit), the longest gap, and the
-   softlock table. `src/sim/balance.test.ts` asserts the rules in § 3 on every `just check`.
+3. `just simulate` prints the purchase timeline (`just simulate --all` also lists every worker unit), the longest gap
+   (including the tail from the last purchase to the end), and the softlock table. `src/sim/balance.test.ts`
+   asserts the rules in § 3 on every `just check`.
 4. Tuning loop: change config → `just simulate` → check the timeline → playtest → repeat. Any change to a table
    must also update `UPGRADES.md`.
 
@@ -182,8 +184,8 @@ These changes fixed the issues listed in the design:
 | V6 Interplanetary exchange price        | 30 T → 10 T                                   | Same reason; bought 2 minutes into Z6.                                             |
 | A7 Nanite bloom rate                    | 2 B → 500 M olives/s                          | Late workers pay back in seconds at ×112.5 and would end the game before T15.      |
 
-Result: completed at **56:57**, longest gap 4:38, every item bought, and the **chrono-vara arrives 4:47 before the
-end**.
+Result: completed at **56:57**, longest gap 4:38 (the tail after the last purchase is 4:30), every item bought,
+and the **chrono-vara arrives 4:47 before the end**.
 
 Why the endgame needed rates, not only prices: the greedy player reinvests every coin. Workers become very cheap at
 the late price multipliers (at ×112.5 the first drone hive pays for itself in about 9 s), so the rate keeps growing

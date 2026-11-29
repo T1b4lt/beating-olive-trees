@@ -213,3 +213,17 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     state,
   };
 }
+
+/**
+ * Gaps in seconds between consecutive purchases of a run, counting from the start (0) and up to the end of the run
+ * (`timeS`), so the wait after the last purchase is included. A run without purchases has one gap: its whole length.
+ */
+export function purchaseGaps(result: Pick<BotResult, 'purchases' | 'timeS'>): number[] {
+  const times = [0, ...result.purchases.map((p) => p.timeS), result.timeS];
+  return times.slice(1).map((t, i) => t - (times[i] ?? 0));
+}
+
+/** The longest gap of {@link purchaseGaps} (0 for an empty run). */
+export function longestPurchaseGap(result: Pick<BotResult, 'purchases' | 'timeS'>): number {
+  return Math.max(0, ...purchaseGaps(result));
+}

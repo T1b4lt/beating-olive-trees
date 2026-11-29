@@ -4,7 +4,7 @@
  */
 import { formatNumber } from '../src/core/format.ts';
 import type { BotPurchase } from '../src/sim/balance-bot.ts';
-import { runBalanceBot } from '../src/sim/balance-bot.ts';
+import { longestPurchaseGap, runBalanceBot } from '../src/sim/balance-bot.ts';
 import type { ItemTrack } from '../src/sim/shop.ts';
 import { softlockTable } from '../src/sim/softlock.ts';
 
@@ -44,8 +44,7 @@ console.log(
 );
 console.log(`Workers owned: ${result.workersOwned.map((w) => `${w.name} ${w.owned}`).join(', ')}`);
 
-const times = [0, ...result.purchases.map((p) => p.timeS)];
-const longestGap = Math.max(...times.slice(1).map((t, i) => t - (times[i] ?? 0)));
+const longestGap = longestPurchaseGap(result); // includes the tail from the last purchase to the end
 console.log(`Purchases: ${result.purchases.length}, longest gap: ${clock(longestGap).trim()}`);
 console.log(`Capacity-limited seconds: ${result.capacityLimitedS}`);
 

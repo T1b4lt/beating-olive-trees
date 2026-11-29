@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE_TARGETS } from '../config/balance.ts';
 import type { BotResult } from './balance-bot.ts';
-import { runBalanceBot } from './balance-bot.ts';
+import { longestPurchaseGap, purchaseGaps, runBalanceBot } from './balance-bot.ts';
 import { CATALOGUE } from './shop.ts';
 import { softlockTable } from './softlock.ts';
 
@@ -25,11 +25,8 @@ describe('balance bot', () => {
     expect(result.timeS).toBeLessThanOrEqual(BALANCE_TARGETS.maxCompletionS);
   });
 
-  it('never waits more than 5 minutes between purchases', () => {
-    const times = [0, ...result.purchases.map((p) => p.timeS)];
-    for (let i = 1; i < times.length; i++) {
-      expect((times[i] ?? 0) - (times[i - 1] ?? 0)).toBeLessThanOrEqual(BALANCE_TARGETS.maxPurchaseGapS);
-    }
+  it('never waits more than 5 minutes between purchases, including the tail to the end', () => {
+    expect(longestPurchaseGap(result)).toBeLessThanOrEqual(BALANCE_TARGETS.maxPurchaseGapS);
   });
 
   it('buys every item in the catalogue (no dead content)', () => {
@@ -59,6 +56,28 @@ describe('balance bot', () => {
     const again = runBalanceBot();
     expect(again.timeS).toBe(result.timeS);
     expect(again.purchases.length).toBe(result.purchases.length);
+  });
+});
+
+describe('purchaseGaps', () => {
+  const at = (timeS: number): BotResult['purchases'][number] => ({
+    timeS,
+    itemId: 'T2',
+    name: 'Vara',
+    track: 'tool',
+    price: 1,
+    first: true,
+  });
+
+  it('counts the wait from the last purchase to the end of the run', () => {
+    const run = { purchases: [at(10), at(30)], timeS: 400 };
+    expect(purchaseGaps(run)).toEqual([10, 20, 370]);
+    expect(longestPurchaseGap(run)).toBe(370);
+  });
+
+  it('treats a run without purchases as one gap', () => {
+    expect(purchaseGaps({ purchases: [], timeS: 90 })).toEqual([90]);
+    expect(longestPurchaseGap({ purchases: [], timeS: 0 })).toBe(0);
   });
 });
 
