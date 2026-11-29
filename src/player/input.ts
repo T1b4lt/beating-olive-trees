@@ -1,0 +1,159 @@
+/**
+ * Keyboard and mouse state with pointer lock (see docs/GAME_DESIGN.md § 4).
+ *
+ * Keys are tracked by `KeyboardEvent.code` (physical position), so WASD works on AZERTY and other layouts. Mouse
+ * movement is accumulated between frames and only counts while the pointer is locked. Losing focus clears every key,
+ * so the player never keeps walking after an alt-tab.
+ */
+import type { MoveIntent } from './controller.ts';
+
+/** Largest mouse movement taken from a single event, in pixels. Some browsers report spikes when locking. */
+const MAX_MOUSE_DELTA_PX = 300;
+
+/** Keys whose default browser action (scrolling, focus moves) is suppressed while playing. */
+const GAME_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
+
+/** Live input state. Create one with {@link createInput}. */
+export interface Input {
+  /** True while the pointer is locked to the canvas (the game has the mouse). */
+  readonly isLocked: () => boolean;
+  /** True while the key with this `KeyboardEvent.code` is held. */
+  readonly isDown: (code: string) => boolean;
+  /** True while a mouse button (0 = left) is held. */
+  readonly isButtonDown: (button: number) => boolean;
+  /** Returns the mouse movement since the last call, in pixels, and resets it. */
+  readonly consumeMouseDelta: () => { dx: number; dy: number };
+  /** The movement intent from the keys currently held. */
+  readonly moveIntent: () => MoveIntent;
+  /**
+   * Asks the browser to lock the pointer. Must be called from a user gesture (a click). Resolves to false when the
+   * browser refuses (for example right after the player pressed Esc).
+   */
+  readonly requestLock: () => Promise<boolean>;
+  /** Releases the pointer lock. */
+  readonly exitLock: () => void;
+  /** Registers a callback for pointer lock changes. Returns an unsubscribe function. */
+  readonly onLockChange: (listener: (locked: boolean) => void) => () => void;
+  /** Forgets every held key and button and any pending mouse movement. */
+  readonly clear: () => void;
+  /** Removes every event listener. */
+  readonly dispose: () => void;
+}
+
+/**
+ * Decodes WASD / arrows, Shift and Space into a {@link MoveIntent}. Opposite keys cancel out. Pure, so it is easy to
+ * test and reuse.
+ */
+export function intentFromKeys(isDown: (code: string) => boolean): MoveIntent {
+  const axis = (positive: boolean, negative: boolean): number => (positive ? 1 : 0) - (negative ? 1 : 0);
+  return {
+    forward: axis(isDown('KeyW') || isDown('ArrowUp'), isDown('KeyS') || isDown('ArrowDown')),
+    right: axis(isDown('KeyD') || isDown('ArrowRight'), isDown('KeyA') || isDown('ArrowLeft')),
+    sprint: isDown('ShiftLeft') || isDown('ShiftRight'),
+    jump: isDown('Space'),
+  };
+}
+
+/** Clamps one mouse movement sample to ±{@link MAX_MOUSE_DELTA_PX}. */
+export function clampMouseDelta(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(Math.max(value, -MAX_MOUSE_DELTA_PX), MAX_MOUSE_DELTA_PX);
+}
+
+/** Attaches input listeners to `win`, with `element` (the canvas) as the pointer-lock target. */
+export function createInput(element: HTMLElement, win: Window = window): Input {
+  const doc = win.document;
+  const keys = new Set<string>();
+  const buttons = new Set<number>();
+  const lockListeners = new Set<(locked: boolean) => void>();
+  let dx = 0;
+  let dy = 0;
+
+  const isLocked = (): boolean => doc.pointerLockElement === element;
+
+  const clear = (): void => {
+    keys.clear();
+    buttons.clear();
+    dx = 0;
+    dy = 0;
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!isLocked()) return;
+    if (GAME_KEYS.has(event.code)) event.preventDefault();
+    keys.add(event.code);
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    keys.delete(event.code);
+  };
+  const onMouseMove = (event: MouseEvent): void => {
+    if (!isLocked()) return;
+    dx += clampMouseDelta(event.movementX);
+    dy += clampMouseDelta(event.movementY);
+  };
+  const onMouseDown = (event: MouseEvent): void => {
+    if (isLocked()) buttons.add(event.button);
+  };
+  const onMouseUp = (event: MouseEvent): void => {
+    buttons.delete(event.button);
+  };
+  const onLockChange = (): void => {
+    const locked = isLocked();
+    if (!locked) clear();
+    for (const listener of lockListeners) listener(locked);
+  };
+  const onVisibility = (): void => {
+    if (doc.hidden) clear();
+  };
+
+  win.addEventListener('keydown', onKeyDown);
+  win.addEventListener('keyup', onKeyUp);
+  win.addEventListener('mousemove', onMouseMove);
+  win.addEventListener('mousedown', onMouseDown);
+  win.addEventListener('mouseup', onMouseUp);
+  win.addEventListener('blur', clear);
+  doc.addEventListener('visibilitychange', onVisibility);
+  doc.addEventListener('pointerlockchange', onLockChange);
+
+  return {
+    isLocked,
+    isDown: (code) => keys.has(code),
+    isButtonDown: (button) => buttons.has(button),
+    consumeMouseDelta: () => {
+      const delta = { dx, dy };
+      dx = 0;
+      dy = 0;
+      return delta;
+    },
+    moveIntent: () => intentFromKeys((code) => keys.has(code)),
+    requestLock: async () => {
+      try {
+        // Older browsers return undefined instead of a promise; `await` handles both.
+        await (element.requestPointerLock() as Promise<void> | undefined);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    exitLock: () => {
+      if (isLocked()) doc.exitPointerLock();
+    },
+    onLockChange: (listener) => {
+      lockListeners.add(listener);
+      return () => lockListeners.delete(listener);
+    },
+    clear,
+    dispose: () => {
+      win.removeEventListener('keydown', onKeyDown);
+      win.removeEventListener('keyup', onKeyUp);
+      win.removeEventListener('mousemove', onMouseMove);
+      win.removeEventListener('mousedown', onMouseDown);
+      win.removeEventListener('mouseup', onMouseUp);
+      win.removeEventListener('blur', clear);
+      doc.removeEventListener('visibilitychange', onVisibility);
+      doc.removeEventListener('pointerlockchange', onLockChange);
+      lockListeners.clear();
+      clear();
+    },
+  };
+}
