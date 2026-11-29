@@ -39,6 +39,10 @@ export interface CanopyMap {
   readonly rebuild: () => void;
   /** Recomputes the texels touched by the trees of these chunks. */
   readonly refreshChunks: (chunks: Iterable<number>) => void;
+  /** The texels the trees of a chunk can touch. */
+  readonly chunkRect: (chunk: number) => TexelRect;
+  /** Recomputes a rectangle of texels from every tree that splats into it. */
+  readonly refreshRect: (rect: TexelRect) => void;
   /** The rectangles written since the last call (for partial texture uploads), and clears them. */
   readonly takeDirty: () => TexelRect[];
   /** The remaining fraction at a world point, or `null` where there is no canopy (for the grove map). */
@@ -138,19 +142,21 @@ export function createCanopyMap(options: CanopyMapOptions): CanopyMap {
     dirty = [{ i0: 0, j0: 0, i1: size - 1, j1: size - 1 }];
   };
 
+  const chunkRect = (chunk: number): TexelRect => {
+    const cx = chunk % chunkGrid;
+    const cz = Math.floor(chunk / chunkGrid);
+    const minX = chunkOrigin + cx * chunkSize;
+    const minZ = chunkOrigin + cz * chunkSize;
+    return {
+      i0: clampTexel(Math.floor((minX - origin) / texel - 0.5)),
+      j0: clampTexel(Math.floor((minZ - origin) / texel - 0.5)),
+      i1: clampTexel(Math.floor((minX + chunkSize - origin) / texel - 0.5) + 1),
+      j1: clampTexel(Math.floor((minZ + chunkSize - origin) / texel - 0.5) + 1),
+    };
+  };
+
   const refreshChunks = (chunks: Iterable<number>): void => {
-    for (const chunk of chunks) {
-      const cx = chunk % chunkGrid;
-      const cz = Math.floor(chunk / chunkGrid);
-      const minX = chunkOrigin + cx * chunkSize;
-      const minZ = chunkOrigin + cz * chunkSize;
-      recompute({
-        i0: clampTexel(Math.floor((minX - origin) / texel - 0.5)),
-        j0: clampTexel(Math.floor((minZ - origin) / texel - 0.5)),
-        i1: clampTexel(Math.floor((minX + chunkSize - origin) / texel - 0.5) + 1),
-        j1: clampTexel(Math.floor((minZ + chunkSize - origin) / texel - 0.5) + 1),
-      });
-    }
+    for (const chunk of chunks) recompute(chunkRect(chunk));
   };
 
   return {
@@ -160,6 +166,9 @@ export function createCanopyMap(options: CanopyMapOptions): CanopyMap {
     data,
     rebuild,
     refreshChunks,
+    chunkRect,
+    refreshRect: (rect) =>
+      recompute({ i0: clampTexel(rect.i0), j0: clampTexel(rect.j0), i1: clampTexel(rect.i1), j1: clampTexel(rect.j1) }),
     takeDirty: () => {
       const taken = dirty;
       dirty = [];
@@ -184,4 +193,27 @@ export function merge(rects: readonly TexelRect[]): TexelRect {
     i1: Math.max(a.i1, b.i1),
     j1: Math.max(a.j1, b.j1),
   }));
+}
+
+/**
+ * How many texels differ between two maps' data (either byte of a texel). Debug and tests use it to compare the live
+ * map with one rebuilt from scratch: 0 means the live map matches the store.
+ */
+export function countMismatchedTexels(a: Uint8Array, b: Uint8Array): number {
+  if (a.length !== b.length) throw new RangeError('Canopy maps of different sizes');
+  let count = 0;
+  for (let at = 0; at < a.length; at += 2) if (a[at] !== b[at] || a[at + 1] !== b[at + 1]) count++;
+  return count;
+}
+
+/** Share of the map above which one full texture upload is cheaper than a row-by-row partial one. */
+export const FULL_UPLOAD_SHARE = 0.25;
+
+/**
+ * How to upload the dirty rectangles: `'full'` when they cover at least `FULL_UPLOAD_SHARE` of the map (one
+ * `texSubImage2D` instead of one per row), else the rectangles themselves.
+ */
+export function uploadPlan(rects: readonly TexelRect[], size: number): 'full' | readonly TexelRect[] {
+  const area = rects.reduce((sum, r) => sum + (r.i1 - r.i0 + 1) * (r.j1 - r.j0 + 1), 0);
+  return area >= size * size * FULL_UPLOAD_SHARE ? 'full' : rects;
 }

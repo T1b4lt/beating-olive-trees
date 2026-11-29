@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLayout, chunkOfTree, treeX, treeZ } from '../world/layout.ts';
-import { createCanopyMap, merge } from './canopy-map.ts';
+import { countMismatchedTexels, createCanopyMap, merge, uploadPlan } from './canopy-map.ts';
 
 const layout = buildLayout({
   seed: 9,
@@ -57,5 +57,32 @@ describe('createCanopyMap', () => {
         { i0: 0, j0: 7, i1: 3, j1: 12 },
       ]),
     ).toEqual({ i0: 0, j0: 5, i1: 4, j1: 12 });
+  });
+
+  it('refreshes a chunk rectangle like refreshChunks, and clamps rectangles to the map', () => {
+    const chunk = chunkOfTree(layout, 30);
+    const rect = map.chunkRect(chunk);
+    expect(rect.i0).toBeLessThanOrEqual(rect.i1);
+    expect(rect.j0).toBeLessThanOrEqual(rect.j1);
+    map.takeDirty();
+    map.refreshRect({ i0: -5, j0: -5, i1: 500, j1: 2 });
+    expect(map.takeDirty()).toEqual([{ i0: 0, j0: 0, i1: 127, j1: 2 }]);
+  });
+});
+
+describe('countMismatchedTexels', () => {
+  it('counts texels where either byte differs', () => {
+    expect(countMismatchedTexels(new Uint8Array([1, 2, 3, 4, 5, 6]), new Uint8Array([1, 2, 0, 4, 5, 0]))).toBe(2);
+    expect(countMismatchedTexels(new Uint8Array(4), new Uint8Array(4))).toBe(0);
+    expect(() => countMismatchedTexels(new Uint8Array(2), new Uint8Array(4))).toThrow(RangeError);
+  });
+});
+
+describe('uploadPlan', () => {
+  it('keeps small rectangles partial and uploads a large share of the map whole', () => {
+    const small = [{ i0: 0, j0: 0, i1: 9, j1: 9 }];
+    expect(uploadPlan(small, 100)).toBe(small);
+    expect(uploadPlan([{ i0: 0, j0: 0, i1: 49, j1: 49 }], 100)).toBe('full');
+    expect(uploadPlan([], 100)).toEqual([]);
   });
 });

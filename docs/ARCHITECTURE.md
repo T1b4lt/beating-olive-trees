@@ -86,6 +86,7 @@ src/
 │   ├── time-of-day.ts      # Pure keyframe blend: sun, sky, fog and hemisphere colours from 0..1
 │   ├── terrain.ts          # Quadtree ground tiles + canopy progress map shader
 │   ├── canopy-map.ts       # The canopy progress map data (2048² RG bytes), refreshed per dirty chunk
+│   ├── canopy-refresh.ts   # Budgeted catch-up of the canopy map: dirty chunks grouped by block
 │   ├── tree-catalog.ts     # Shared tree variants (grove + Elder, near + mid) and per-tree placement
 │   ├── trees.ts            # Near/mid LOD InstancedMeshes, chunk streaming, remaining-fraction tint
 │   ├── olives.ts           # Representative olive instances on the nearest 200 trees
@@ -311,7 +312,15 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 - **Canopy map** (`render/canopy-map.ts`): two bytes per texel, `G` = canopy cover and `R` = `G` × remaining
   fraction (premultiplied, so linear filtering is right at the grove's edges). Every tree is splatted bilinearly onto
   the four texels around it. The full map takes about 0.2 s at startup; a dirty chunk recomputes only its texels
-  (about 0.01 ms each). Refreshes and texture uploads (partial, row by row) run at most **4 times a second**.
+  (about 0.01 ms each). **Refresh** (`render/canopy-refresh.ts`): dirty chunks are queued by 64 × 64-texel block
+  (576 m); each block is one unit of work, refreshed chunk by chunk or, when that scans fewer trees, as the bounding
+  rectangle of its dirty chunks in one pass. A block dirtied again while queued keeps its place, so the backlog never
+  exceeds one full map, however fast the workers sweep. Blocks run in queue order within a **1.5 ms** frame budget
+  (at least one per frame): emptying all of Z6 at once queues 692 blocks, caught up in about 55 frames (83 ms of
+  CPU in total). A completed zone, the completed game and opening the grove map flush the whole queue at once.
+  Texture **uploads** run at most **4 times a second**: partial, row by row, or the whole texture in one call when
+  the dirty rectangles cover a quarter of it or more. (Before, a fixed 256 chunks per refresh, 1,024 chunks a
+  second, fell tens of seconds behind a fast Zone 6 sweep at the debug time scale.)
 - **Fog** (`render/scene.ts`): density 0.0013 on the ground, thinning to a third at 300 m up; the camera's far plane
   and the terrain's range follow it.
 - **Walls** (`render/walls.ts`): segments within 700 m of the camera, refilled every 40 m of movement; all 24 gates and

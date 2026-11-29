@@ -43,7 +43,8 @@ import {
 } from './player/interaction.ts';
 import { createBase, createChalkboardTexture } from './render/base.ts';
 import { HOPPER_MOUTH, INTERACTION_SPOTS, SPAWN } from './render/base-layout.ts';
-import { createCanopyMap } from './render/canopy-map.ts';
+import { countMismatchedTexels, createCanopyMap } from './render/canopy-map.ts';
+import { createCanopyRefresher } from './render/canopy-refresh.ts';
 import { createEffects } from './render/effects.ts';
 import { createOliveVisuals, OLIVE_TREES, type OliveTree } from './render/olives.ts';
 import { createRenderer, QUALITY_NAMES, QUALITY_PRESETS, type QualityName } from './render/renderer.ts';
@@ -95,11 +96,11 @@ const MAX_POPS_PER_FRAME = 12;
 /** Largest debug time scale. */
 const MAX_TIME_SCALE = 100;
 
-/** Canopy-map refreshes per second at most (docs/ARCHITECTURE.md § 5.4: uploads ≤ 4 Hz). */
+/** Canopy-map texture uploads per second at most (docs/ARCHITECTURE.md § 5.4). */
 const CANOPY_HZ = 4;
 
-/** Most dirty chunks folded into the canopy map per refresh (the rest wait for the next one). */
-const CANOPY_CHUNKS_PER_REFRESH = 256;
+/** Frame budget, in milliseconds, for recomputing dirty canopy-map blocks (`render/canopy-refresh.ts`). */
+const CANOPY_BUDGET_MS = 1.5;
 
 /** How often the olive pool is re-picked, and how far the player moves before it is re-picked sooner. */
 const OLIVE_REPICK_S = 0.25;
@@ -180,6 +181,8 @@ export interface BotDebugHandle {
   readonly unlockAllZones: () => void;
   /** Draw calls, triangles, frame times and streaming counters. */
   readonly perf: () => PerfSample;
+  /** Canopy texels that disagree with the store (rebuilds a reference map, about 150 ms), and the queued work. */
+  readonly canopyCheck: () => { readonly staleTexels: number; readonly pending: number };
 }
 
 declare global {
@@ -239,6 +242,9 @@ export function createGame(options: GameOptions): Game {
   const canopy = createCanopyMap({ layout, fraction });
   canopy.rebuild();
   const canopyMs = performance.now() - canopyStart;
+  const canopyRefresher = createCanopyRefresher({ canopy, layout, texel: canopy.texel, origin: canopy.origin });
+  /** Set when the whole map must catch up at once (a zone or the game completed, or the grove map opened). */
+  let canopyFlush = false;
   const terrain = createTerrain({
     seed,
     canopy,
@@ -257,6 +263,13 @@ export function createGame(options: GameOptions): Game {
   const catalog = createTreeCatalog(layout, heightAt);
   const treeMaterial = createTreeMaterial();
   const trees = createTreeLayer({ layout, catalog, material: treeMaterial, fraction });
+  /** Passes the chunks the store changed to the tree tints (at once) and the canopy refresher (queued). */
+  const syncChangedTrees = (): void => {
+    const dirty = store.drainDirtyChunks();
+    if (dirty.length === 0) return;
+    trees.refreshChunks(dirty);
+    canopyRefresher.markChunks(dirty);
+  };
   scene.add(trees.group);
   const walls = createWalls({ layout, seed, material, heightAt });
   scene.add(walls.group);
@@ -411,7 +424,11 @@ export function createGame(options: GameOptions): Game {
       return;
     }
     setMode('open-map');
-    if (currentMode() === 'map') groveMap.open();
+    if (currentMode() === 'map') {
+      syncChangedTrees();
+      canopyRefresher.flush();
+      groveMap.open();
+    }
   };
   const unsubscribeLock = input.onLockChange((locked) => {
     if (locked) botDriven = false;
@@ -447,9 +464,15 @@ export function createGame(options: GameOptions): Game {
     }),
     ctx.events.on('equipped', ({ toolIndex }) => viewmodel.setTool(toolIndex)),
     ctx.events.on('purchase', (payload) => showToast({ type: 'purchase', payload })),
-    ctx.events.on('zoneCompleted', (payload) => showToast({ type: 'zoneCompleted', payload })),
+    ctx.events.on('zoneCompleted', (payload) => {
+      canopyFlush = true;
+      showToast({ type: 'zoneCompleted', payload });
+    }),
     ctx.events.on('milestone', (payload) => showToast({ type: 'milestone', payload })),
-    ctx.events.on('gameCompleted', (payload) => showToast({ type: 'gameCompleted', payload })),
+    ctx.events.on('gameCompleted', (payload) => {
+      canopyFlush = true;
+      showToast({ type: 'gameCompleted', payload });
+    }),
   ];
 
   // Time of day.
@@ -497,7 +520,6 @@ export function createGame(options: GameOptions): Game {
   let canopyTimerS = 0;
   let oliveTimerS = OLIVE_REPICK_S;
   let olivePickedAt = { x: Infinity, z: Infinity };
-  const pendingCanopy = new Set<number>();
   let cpuAverageMs = 0;
   let frameAverageMs = 16;
 
@@ -622,18 +644,19 @@ export function createGame(options: GameOptions): Game {
     trees.update(camera, TREE_BUDGET_MS);
     walls.update(player.x, player.z);
 
-    // Changed trees: tints at once, the canopy map at most 4 times a second.
-    const dirty = store.drainDirtyChunks();
-    if (dirty.length > 0) {
-      trees.refreshChunks(dirty);
-      for (const chunk of dirty) pendingCanopy.add(chunk);
-    }
+    // Changed trees: tints at once; the canopy map within its frame budget (all at once after a completion), uploaded
+    // at most 4 times a second.
+    syncChangedTrees();
     canopyTimerS += dtS;
-    if (canopyTimerS >= 1 / CANOPY_HZ && pendingCanopy.size > 0) {
+    if (canopyFlush) {
+      canopyFlush = false;
+      canopyRefresher.flush();
+      canopyTimerS = 1 / CANOPY_HZ; // upload it this frame
+    } else if (canopyRefresher.pendingBlocks() > 0) {
+      canopyRefresher.step(CANOPY_BUDGET_MS);
+    }
+    if (canopyTimerS >= 1 / CANOPY_HZ) {
       canopyTimerS = 0;
-      const batch = [...pendingCanopy].slice(0, CANOPY_CHUNKS_PER_REFRESH);
-      for (const chunk of batch) pendingCanopy.delete(chunk);
-      canopy.refreshChunks(batch);
       terrain.uploadCanopy();
     }
 
@@ -819,6 +842,14 @@ export function createGame(options: GameOptions): Game {
       hover,
       unlockAllZones,
       perf,
+      canopyCheck: () => {
+        const reference = createCanopyMap({ layout, fraction });
+        reference.rebuild();
+        return {
+          staleTexels: countMismatchedTexels(canopy.data, reference.data),
+          pending: canopyRefresher.pendingBlocks(),
+        };
+      },
     };
     // Loaded on demand so lil-gui and Stats are not in the main bundle.
     void import('./ui/debug-panel.ts').then(({ createDebugPanel }) => {

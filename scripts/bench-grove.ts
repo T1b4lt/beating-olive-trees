@@ -9,6 +9,7 @@ import { chunkOfTree, buildLayout, layoutBytes, type GroveLayout } from '../src/
 import { createMemoryTreeStore } from '../src/world/memory-tree-store.ts';
 import { createGroveIndex, type TreeBounds } from '../src/world/spatial.ts';
 import { createCanopyMap } from '../src/render/canopy-map.ts';
+import { createCanopyRefresher } from '../src/render/canopy-refresh.ts';
 import { buildTerrainTile, createHeightField } from '../src/render/terrain.ts';
 import { createTreeCatalog } from '../src/render/tree-catalog.ts';
 import { writeTreeMatrix } from '../src/render/trees.ts';
@@ -146,4 +147,24 @@ report(
   },
   'chunks',
 );
+// A worst-case backlog: every chunk of Z6 emptied at once, then caught up in 1.5 ms frame steps (as in the game).
+const refresher = createCanopyRefresher({ canopy, layout, texel: canopy.texel, origin: canopy.origin });
+const z6Start = layout.zoneStarts[6] ?? 0;
+canopyStore.takeFromFrontier(z6Start, canopyStore.treeCount, canopyStore.zoneRemaining(6));
+refresher.markChunks(canopyStore.drainDirtyChunks());
+const backlog = refresher.pendingBlocks();
+let frames = 0;
+let worstStep = 0;
+const backlogStart = performance.now();
+while (refresher.pendingBlocks() > 0) {
+  const start = performance.now();
+  refresher.step(1.5);
+  worstStep = Math.max(worstStep, performance.now() - start);
+  frames++;
+}
+console.log(
+  `Canopy backlog, all of Z6 emptied: ${backlog} blocks in ${frames} frame steps of 1.5 ms ` +
+    `(${ms(performance.now() - backlogStart)} total, worst step ${ms(worstStep)})`,
+);
+canopy.takeDirty();
 catalog.dispose();

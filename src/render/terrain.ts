@@ -34,6 +34,7 @@ import { deriveSeed, hash2, hashToUnit } from '../core/rng.ts';
 import { mix } from '../assets/geometry.ts';
 import { PALETTE } from '../assets/palette.ts';
 import type { CanopyMap } from './canopy-map.ts';
+import { uploadPlan } from './canopy-map.ts';
 
 /** Radius of the perfectly flat area: the base clearing plus the Zone 1 ring and a margin. */
 export const FLAT_RADIUS_M = 42;
@@ -478,7 +479,13 @@ export function createTerrain(options: TerrainOptions): Terrain {
   const uploadCanopy = (): void => {
     const rects = canopy.takeDirty();
     if (rects.length === 0) return;
-    for (const rect of rects) {
+    const plan = uploadPlan(rects, canopy.size);
+    if (plan === 'full') {
+      texture.clearUpdateRanges(); // no update ranges: the whole map in one call
+      texture.needsUpdate = true;
+      return;
+    }
+    for (const rect of plan) {
       // three's partial upload counts four components per texel; ranges in those units map to whole texels.
       for (let j = rect.j0; j <= rect.j1; j++)
         texture.addUpdateRange((j * canopy.size + rect.i0) * 4, (rect.i1 - rect.i0 + 1) * 4);
