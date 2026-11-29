@@ -29,6 +29,7 @@ decision can be revisited for the menus only.
 src/
 ├── main.ts                 # Bootstrap: create Game, attach to #app, start loop
 ├── game.ts                 # Composition root: wires systems, world, renderer, UI
+├── game-mode.ts            # Screens (start, playing, shop, resuming, paused) and what each allows
 ├── launch-options.ts       # URL options: ?debug, ?seed, ?quality, ?tod
 ├── core/                   # Generic, engine-agnostic utilities (no three.js)
 │   ├── loop.ts             # Fixed-timestep simulation clock + FrameTimer (clamped rAF deltas)
@@ -58,13 +59,15 @@ src/
 │   ├── events.ts           # SimEvents payload types + createSimEventBus()
 │   ├── economy.ts          # price per olive, rates, capacity, workerPrice, canAfford
 │   ├── shop.ts             # Catalogue, unlock rules, visible/next items, buy() and equip()
-│   ├── harvest.ts          # Apply tool rate to targets, capacity, accumulators
+│   ├── harvest.ts          # Apply tool rate to targets, capacity, accumulators, harvestBlock() for prompts
+│   ├── income.ts           # Estimated income and "time until affordable" for the shop
 │   ├── workers.ts          # Worker frontier harvesting
 │   ├── inventory.ts        # carried / storage / deposit / sell / auto-deposit / auto-sell
 │   ├── progression.ts      # Zone completion, milestones, end condition, time-of-day factor
 │   ├── tick.ts             # simTick(): one fixed step in the order of § 3
 │   ├── softlock.ts         # The no-softlock table of ECONOMY.md § 6, from config
-│   ├── stats.ts            # Statistics conversions (kg, litres)
+│   ├── stats.ts            # Statistics conversions (kg, litres), walked distance
+│   ├── debug.ts            # Debug commands (?debug): grant coins, unlock the next zone
 │   └── balance-bot.ts      # Greedy balance bot used by scripts/simulate.ts and balance.test.ts
 ├── world/                  # The grove as data (no rendering)
 │   ├── layout.ts           # Deterministic tree positions, zone id ranges, chunk index
@@ -72,7 +75,8 @@ src/
 │   ├── tree-store.ts       # TreeStore interface (what sim/ depends on)
 │   ├── memory-tree-store.ts    # Uint32Array of remaining olives per tree + per-zone aggregates
 │   ├── aggregate-tree-store.ts # One virtual tree per zone, for the balance simulator
-│   └── spatial.ts          # Queries: trees in radius / cone, nearest tree on a ray
+│   ├── tree-registry.ts    # Phase 3: the trees placed around the base (Z0 + Z1) mapped to store ids
+│   └── spatial.ts          # Queries: nearest tree on a ray (Phase 3); trees in radius / cone (Phase 4)
 ├── render/                 # Everything three.js
 │   ├── renderer.ts         # WebGLRenderer, resize, quality presets
 │   ├── scene.ts            # Scene graph root, fog
@@ -82,7 +86,7 @@ src/
 │   ├── trees.ts            # Near/mid LOD InstancedMeshes, chunk streaming
 │   ├── olives.ts           # Representative olive instances on near trees
 │   ├── base.ts             # Cortijo, hopper, shop, silo, props, Grandpa's Tree (merged / instanced)
-│   ├── base-layout.ts      # Pure placement data: buildings, props, spawn, decorative Z1 ring
+│   ├── base-layout.ts      # Pure placement data: buildings, props, spawn, Z1 ring, interaction spots
 │   ├── walls.ts            # Ring walls, gates, outposts
 │   ├── viewmodel.ts        # First-person tool layer (separate pass)
 │   ├── workers.ts          # Representative worker/robot/drone actors
@@ -90,16 +94,22 @@ src/
 ├── assets/                 # Procedural geometry builders (seeded, pure functions → geometry)
 │   ├── geometry.ts         # Shared helpers: non-indexed coloured parts, jitter, merge, smoke-test checks
 │   ├── palette.ts          # ART_DIRECTION palette + supporting tones
+│   ├── olive-slots.ts      # Seeded points on a tree's canopy for the representative olives
 │   ├── tree.ts  olive.ts  buildings.ts  hands.ts  tools.ts  vehicles.ts  characters.ts
 ├── player/
 │   ├── input.ts            # Keyboard/mouse state, pointer lock
 │   ├── controller.ts       # Movement, sprint, jump, jetpack, simple collision
-│   └── interaction.ts      # Raycast/aim → targets, interact prompts
+│   ├── bindings.ts         # E, 1–9 and wheel → actions; tool cycling
+│   └── interaction.ts      # Look ray, nearest interaction spot, which prompt to show
 ├── ui/
 │   ├── overlay.ts          # Click-to-play start screen and pause overlay (Phase 2, minimal)
 │   ├── debug-panel.ts      # lil-gui + Stats, loaded with a dynamic import() only with ?debug
-│   ├── hud.ts  shop.ts  menus.ts  toasts.ts  stats-overlay.ts  ending.ts
-│   └── styles.css
+│   ├── hud.ts  hud-view.ts # HUD DOM + its pure view model (formatting, levels, prompt texts)
+│   ├── shop.ts  shop-view.ts   # Shop overlay DOM + its pure view model (cards, key stats, Sell tab)
+│   ├── toasts.ts  toast-messages.ts # Toast stack DOM + event → message mapping
+│   ├── dom.ts              # Tiny DOM helpers
+│   ├── menus.ts  stats-overlay.ts  ending.ts
+│   └── styles.css          # (today: src/style.css)
 ├── audio/
 │   └── audio.ts            # WebAudio: procedural SFX and ambient layers
 └── persistence/
@@ -139,6 +149,11 @@ requestAnimationFrame(frame)
 - While the shop is open or the game is paused, input to the world stops. The simulation keeps running in the shop
   but **stops in the pause menu**.
 - When the tab is hidden, the loop stops (rAF stops) and there is no offline catch-up, by design.
+- The screens live in `game-mode.ts`: `start` → `playing` ⇄ `paused`, and `playing` → `shop` → `resuming` →
+  `playing`. Opening the shop releases the pointer lock on purpose (it does not pause); closing it with `E` or the
+  close button takes the lock back (a key press or click is a user gesture). `Esc` is not a gesture for pointer lock,
+  so closing with `Esc` lands on the pause screen, which asks for a click. Losing the lock while `resuming` (for
+  example the shop's own release landing late) also pauses, so the game never waits in `resuming` without input.
 - A debug **time scale** (×1 … ×100) multiplies `dtFrame` for the simulation.
 
 ## 4. Game state
@@ -210,6 +225,11 @@ Memory: positions (`Float32Array`, 2 × 3.16 M) ≈ 25 MB, chunk index ≈ 13 MB
 below, without chunks) used by the tests, and a zone-level store with one virtual tree per zone used by the balance
 simulator, where tracking 3.16 M individual trees would add nothing.
 
+Phase 3 runs the game on the per-tree memory store over **all** zones (3.16 M entries, about 16 MB), so the main
+counter, the zone aggregates and the end condition are right from the first frame. Only Grandpa's Tree and the 20
+Backyard Orchard trees exist in the 3D world (`world/tree-registry.ts` gives them ids 0 and 1–20); Phase 4 adds the
+layout for the rest.
+
 - `remaining: Uint32Array` holds olives per tree. Z6's 3 M per tree fits easily.
 - Per-zone aggregates (`zoneRemaining: Float64Array`) are updated on every change. The global `remaining` is their
   sum. Aggregates are never recomputed by scanning, except in tests and save validation.
@@ -247,6 +267,17 @@ simulator, where tracking 3.16 M individual trees would add nothing.
   [ECONOMY.md](ECONOMY.md): it splits the rate across targets, clamps to capacity, takes from `TreeStore`, and adds
   to `carried`.
 - Feedback (particles, olive pops, tree shake) comes from `harvested` events carrying `{treeIds, amount}`.
+- **Phase 3**: every tool aims with the single ray (`world/spatial.ts`) against a canopy-shaped volume per tree: an
+  ellipsoid as wide as the canopy, cut flat at the lowest leaves and at the top (a rounded barrel), plus a thin trunk
+  cylinder (at least 0.3 m), so the bare ground around a tree is not a hit. The ray stops at the buildings (their colliders, as tall as the
+  geometry above them, from `render/base.ts`) and at the terrain, within the tool's reach (6 m for "self" tools). Cone, area and zone targeting arrive
+  with the spatial index in Phase 4 and the tools themselves in Phase 5–6. `sim/harvest.ts` exports `harvestBlock()`,
+  so the HUD prompts ("Zone locked", "Basket full", "This tree is bare") use the same rules as the harvest.
+- Representative olives (`render/olives.ts`): up to 60 per tree, `ceil(60 · remaining / initial)`, so the last olive
+  stays until the tree is truly empty. Their positions come from `assets/olive-slots.ts`, which samples the tree's leaf
+  faces and rejects points buried inside other canopy blobs. The slots are cached per geometry, so trees that share a
+  variant are sampled once and each tree shuffles them with its own seed. Olives that disappear pop off as particles
+  (`render/effects.ts`, one pooled InstancedMesh for pops, picks and the hopper pour).
 
 ## 7. Persistence
 
@@ -289,10 +320,12 @@ get smoke tests: they return a geometry with a vertex count within budget and no
 - three.js `Stats` (fps, ms, memory). Renderer info shows draw calls and triangles.
 - `window.__bot` exposes handles in the console (only with `?debug`). Phase 2: `game`, `renderer`, `scene`,
   `camera`, `player` (live snapshot), `setTimeOfDay(f)`, `setQuality(name)` and `teleport(x, z, yaw?)`. Phase 3 adds
-  `state` and `treeStore`.
+  `state`, `treeStore`, `ctx`, `trees` (the tree registry), `mode`, and the scripted-run helpers `play()` (play without
+  pointer lock), `useTool(on)`, `press(code)`, `lookAt(x, y, z)` and `setTimeScale(n)`.
 - `ui/debug-panel.ts` is loaded with a dynamic `import()`, so lil-gui and Stats live in their own chunk.
-- Phase 2 panel: time-of-day slider, quality preset, fog density, teleport to the base, player position, renderer
-  info. The economy controls (coins, tiers, time scale, zones) arrive with Phase 3.
+- Panel: time-of-day slider, quality preset, fog density, teleport to the base, player position, renderer info, and
+  (Phase 3) an Economy folder: time scale ×1…×100, +100 / +10 K / +1 M coins, unlock the next zone, and a coins /
+  load / storage read-out. Economy cheats go through `sim/debug.ts`. Setting owned tiers directly is left for later.
 
 ## 10. Rendering notes (Phase 2)
 

@@ -51,6 +51,10 @@ export const SILO_SIZE = { radius: 1.8, height: 6.5 } as const;
 export const SHOP_SIGN_SIZE = { width: 3.2, height: 0.62 } as const;
 /** Hopper pad footprint (including the ramp). */
 export const HOPPER_SIZE = { width: 4.6, depth: 7.6 } as const;
+/** Height of the hopper's open top (the grate), where deposited olives pour in. */
+export const HOPPER_TOP_Y = 2.5;
+/** Distance from the shop's centre to the middle of its counter, along the front (+Z) axis. */
+export const SHOP_COUNTER_Z = SHOP_SIZE.depth / 2 + 0.45;
 
 // --- Small helpers -----------------------------------------------------------------------------------------------
 
@@ -235,7 +239,7 @@ export function buildHopper(seed: number): BuildingAsset {
   const rng = mulberry32(seed);
   const parts: BufferGeometry[] = [];
   const legHeight = 1.1;
-  const bodyHeight = 1.4;
+  const bodyHeight = HOPPER_TOP_Y - legHeight;
   const topRadius = 1.75; // corner radius of the 4-sided cylinder, so the top is about 2.5 m square
   const topY = legHeight + bodyHeight;
   const steel = tint(SUPPORT_COLORS.steel, rng, 0.04);
@@ -354,7 +358,7 @@ export function buildShop(seed: number): ShopAsset {
   }
 
   // Counter and crates of olives.
-  const counterZ = front + 0.45;
+  const counterZ = SHOP_COUNTER_Z;
   parts.push(box([3.0, 1.0, 0.6], SUPPORT_COLORS.wood, { position: [0, 0.5, counterZ] }));
   parts.push(box([3.1, 0.06, 0.7], SUPPORT_COLORS.woodLight, { position: [0, 1.03, counterZ] }));
   const crateSpots: readonly (readonly [number, number, number])[] = [

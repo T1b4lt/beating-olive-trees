@@ -1,0 +1,305 @@
+/**
+ * The shop overlay, La Tienda de la Cooperativa (docs/GAME_DESIGN.md § 6.1): tabs, item cards with Buy buttons, and
+ * the Sell tab. Everything it shows comes from `shop-view.ts`, and every button calls back into the simulation
+ * through {@link ShopHandlers}; the overlay never changes the game state itself.
+ *
+ * While it is open the simulation keeps running, so `update()` is called a few times per second. Cards are patched
+ * in place when only their texts change, so buttons do not flicker or lose hover under the mouse. Items further
+ * ahead than the next two of a tab show as a row of "???" chips.
+ */
+import type { BuyResult } from '../sim/shop.ts';
+import type { GameState } from '../sim/state.ts';
+import { formatNumber } from '../core/format.ts';
+import { el, setText } from './dom.ts';
+import { SHOP_TAB_IDS, SHOP_TAB_LABELS, sellView, shopCards, type ShopCardView, type ShopTabId } from './shop-view.ts';
+
+/** What the shop reads and calls. */
+export interface ShopHandlers {
+  readonly getState: () => GameState;
+  /** The estimated income in coins per second, for "Affordable in ~…" (`estimatedIncome` from `sim/income.ts`). */
+  readonly getIncome: () => number;
+  /** Buys an item through the simulation. */
+  readonly buy: (itemId: string) => BuyResult;
+  /** Sells all storage through the simulation; returns the coins earned. */
+  readonly sellAll: () => number;
+  /** The player asked to close the shop (`E`, `Esc` or the close button). */
+  readonly requestClose: () => void;
+}
+
+/** Handle returned by {@link createShop}. */
+export interface Shop {
+  readonly element: HTMLElement;
+  readonly open: () => void;
+  /** Hides the overlay (the caller handles the pointer lock). */
+  readonly close: () => void;
+  readonly isOpen: () => boolean;
+  /** The tab shown. */
+  readonly tab: () => ShopTabId;
+  readonly selectTab: (tab: ShopTabId) => void;
+  /** Re-reads the state and refreshes the open tab. */
+  readonly update: () => void;
+  readonly dispose: () => void;
+}
+
+/** The DOM of one card, kept to patch it in place. */
+interface CardElements {
+  readonly root: HTMLElement;
+  readonly stat: HTMLElement;
+  readonly price: HTMLElement;
+  readonly note: HTMLElement;
+  readonly button: HTMLButtonElement | null;
+}
+
+/** Messages for refused purchases (normally the Buy button is disabled before that can happen). */
+const BUY_FAILURES: Readonly<Record<Exclude<BuyResult, { ok: true }>['reason'], string>> = {
+  'unknown-item': 'Unknown item.',
+  'already-owned': 'You already own it.',
+  'out-of-order': 'Buy the previous item first.',
+  locked: 'Buy the land first.',
+  unaffordable: 'Not enough coins yet.',
+};
+
+/** Creates the (hidden) shop inside `root`. */
+export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
+  const doc = root.ownerDocument;
+  const win = doc.defaultView ?? window;
+
+  const element = el(doc, 'div', 'shop');
+  element.hidden = true;
+  element.setAttribute('role', 'dialog');
+  element.setAttribute('aria-label', 'Shop');
+  const panel = el(doc, 'div', 'shop__panel');
+  const header = el(doc, 'header', 'shop__header');
+  const title = el(doc, 'h2', 'shop__title', 'La Tienda de la Cooperativa');
+  const coins = el(doc, 'div', 'shop__coins');
+  const closeButton = el(doc, 'button', 'shop__close', '×');
+  closeButton.type = 'button';
+  closeButton.title = 'Close (E or Esc)';
+  closeButton.setAttribute('aria-label', 'Close the shop');
+  header.append(title, coins, closeButton);
+
+  const nav = el(doc, 'nav', 'shop__tabs');
+  const tabButtons = new Map<ShopTabId, HTMLButtonElement>();
+  for (const id of SHOP_TAB_IDS) {
+    const button = el(doc, 'button', 'shop__tab', SHOP_TAB_LABELS[id]);
+    button.type = 'button';
+    button.dataset.tab = id;
+    tabButtons.set(id, button);
+    nav.append(button);
+  }
+  const body = el(doc, 'div', 'shop__body');
+  const message = el(doc, 'div', 'shop__message');
+  const footer = el(doc, 'footer', 'shop__footer', 'E or Esc: close · the grove keeps working while you shop');
+  panel.append(header, nav, body, message, footer);
+  element.append(panel);
+  root.append(element);
+
+  let open = false;
+  let tab: ShopTabId = 'sell';
+  let signature = '';
+  let cards = new Map<string, CardElements>();
+  let sellParts: {
+    storage: HTMLElement;
+    price: HTMLElement;
+    value: HTMLElement;
+    earned: HTMLElement;
+    carried: HTMLElement;
+    button: HTMLButtonElement;
+  } | null = null;
+  let messageTimer = 0;
+
+  const flash = (text: string): void => {
+    setText(message, text);
+    win.clearTimeout(messageTimer);
+    messageTimer = win.setTimeout(() => setText(message, ''), 2_500);
+  };
+
+  /** Builds one card. */
+  const buildCard = (card: ShopCardView): CardElements => {
+    const rootCard = el(doc, 'article', `shop-card shop-card--${card.status}`);
+    rootCard.dataset.item = card.id;
+    const name = el(doc, 'h3', 'shop-card__name', card.name);
+    rootCard.append(name);
+    const flavour = el(doc, 'p', 'shop-card__flavour', card.flavour);
+    const stat = el(doc, 'p', 'shop-card__stat', card.stat);
+    const row = el(doc, 'div', 'shop-card__row');
+    const price = el(doc, 'span', 'shop-card__price', card.price);
+    row.append(price);
+    let button: HTMLButtonElement | null = null;
+    if (card.status === 'available') {
+      button = el(doc, 'button', 'shop-card__buy', 'Buy');
+      button.type = 'button';
+      button.dataset.buy = card.id;
+      row.append(button);
+    }
+    const note = el(doc, 'p', 'shop-card__note', card.note);
+    rootCard.append(flavour, stat, row, note);
+    return { root: rootCard, stat, price, note, button };
+  };
+
+  /** Applies the dynamic parts of a card. */
+  const patchCard = (parts: CardElements, card: ShopCardView): void => {
+    setText(parts.stat, card.stat);
+    setText(parts.price, card.price);
+    setText(parts.note, card.note);
+    parts.root.classList.toggle('shop-card--dimmed', card.dimmed);
+    if (parts.button) parts.button.disabled = !card.canBuy;
+  };
+
+  const renderSell = (state: GameState): void => {
+    const view = sellView(state);
+    if (!sellParts || signature !== 'sell') {
+      body.replaceChildren();
+      cards = new Map();
+      const sell = el(doc, 'section', 'shop-sell');
+      const line = (label: string): HTMLElement => {
+        const value = el(doc, 'span', 'shop-sell__value');
+        const row = el(doc, 'div', 'shop-sell__row');
+        row.append(el(doc, 'span', 'shop-sell__label', label), value);
+        sell.append(row);
+        return value;
+      };
+      const storage = line('In storage');
+      const price = line('Price per olive');
+      const value = line('Sale value');
+      const button = el(doc, 'button', 'shop-sell__button', 'Sell all');
+      button.type = 'button';
+      button.dataset.sell = '';
+      const carried = el(doc, 'p', 'shop-sell__note');
+      sell.append(button, carried);
+      const earned = line('Lifetime earnings');
+      body.append(sell);
+      sellParts = { storage, price, value, earned, carried, button };
+      signature = 'sell';
+    }
+    setText(sellParts.storage, view.storage);
+    setText(sellParts.price, view.pricePerOlive);
+    setText(sellParts.value, view.saleValue);
+    setText(sellParts.earned, view.earned);
+    setText(sellParts.carried, view.carriedNote);
+    sellParts.button.disabled = !view.canSell;
+  };
+
+  const renderCatalogue = (state: GameState, current: Exclude<ShopTabId, 'sell'>, income: number): void => {
+    const views = shopCards(current, state, income);
+    const next = `${current}|${views.map((c) => `${c.id}:${c.status}`).join(',')}`;
+    if (next !== signature) {
+      sellParts = null;
+      body.replaceChildren();
+      const grid = el(doc, 'div', 'shop__grid');
+      cards = new Map();
+      for (const view of views.filter((v) => v.status !== 'hidden')) {
+        const parts = buildCard(view);
+        cards.set(view.id, parts);
+        grid.append(parts.root);
+      }
+      body.append(grid);
+      // Items further ahead stay a mystery: one small "???" chip each.
+      const hidden = views.filter((v) => v.status === 'hidden').length;
+      if (hidden > 0) {
+        const later = el(doc, 'div', 'shop__later', 'Later: ');
+        for (let i = 0; i < hidden; i++) later.append(el(doc, 'span', 'shop__mystery', '???'));
+        body.append(later);
+      }
+      signature = next;
+    }
+    for (const view of views) {
+      const parts = cards.get(view.id);
+      if (parts) patchCard(parts, view);
+    }
+  };
+
+  /** Marks tabs that have something affordable to buy. */
+  const updateTabs = (state: GameState, income: number): void => {
+    for (const [id, button] of tabButtons) {
+      button.classList.toggle('shop__tab--active', id === tab);
+      button.setAttribute('aria-pressed', String(id === tab));
+      const ready =
+        id === 'sell'
+          ? state.storage > 0
+          : shopCards(id, state, income).some((card) => card.status === 'available' && card.canBuy);
+      button.classList.toggle('shop__tab--ready', ready);
+    }
+  };
+
+  const update = (): void => {
+    if (!open) return;
+    const state = handlers.getState();
+    setText(coins, `${formatNumber(state.coins)} coins`);
+    const income = handlers.getIncome();
+    updateTabs(state, income);
+    if (tab === 'sell') renderSell(state);
+    else renderCatalogue(state, tab, income);
+  };
+
+  const selectTab = (next: ShopTabId): void => {
+    if (next === tab) return;
+    tab = next;
+    signature = '';
+    sellParts = null;
+    setText(message, '');
+    update();
+  };
+
+  const onClick = (event: MouseEvent): void => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const tabButton = target.closest<HTMLElement>('[data-tab]');
+    if (tabButton?.dataset.tab) {
+      selectTab(tabButton.dataset.tab as ShopTabId);
+      return;
+    }
+    const buyButton = target.closest<HTMLButtonElement>('[data-buy]');
+    if (buyButton?.dataset.buy) {
+      const result = handlers.buy(buyButton.dataset.buy);
+      flash(result.ok ? `Bought ${result.item.config.name}.` : BUY_FAILURES[result.reason]);
+      update();
+      return;
+    }
+    if (target.closest('[data-sell]')) {
+      const earned = handlers.sellAll();
+      flash(earned > 0 ? `Sold for ${formatNumber(earned)} coins.` : 'Nothing to sell yet.');
+      update();
+      return;
+    }
+    if (target === closeButton) handlers.requestClose();
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!open || event.repeat) return;
+    if (event.code === 'Escape' || event.code === 'KeyE') {
+      event.preventDefault();
+      handlers.requestClose();
+    }
+  };
+
+  element.addEventListener('click', onClick);
+  win.addEventListener('keydown', onKeyDown);
+
+  return {
+    element,
+    open: () => {
+      if (open) return;
+      open = true;
+      element.hidden = false;
+      signature = '';
+      sellParts = null;
+      setText(message, '');
+      update();
+    },
+    close: () => {
+      open = false;
+      element.hidden = true;
+    },
+    isOpen: () => open,
+    tab: () => tab,
+    selectTab,
+    update,
+    dispose: () => {
+      win.clearTimeout(messageTimer);
+      element.removeEventListener('click', onClick);
+      win.removeEventListener('keydown', onKeyDown);
+      element.remove();
+    },
+  };
+}

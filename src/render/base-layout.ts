@@ -6,6 +6,7 @@
  * Tree stands near the centre, the hopper just east of it with its ramp towards the player's spawn, the shop east of
  * the hopper facing west, and the silo behind the shop. The well sits on the west side.
  */
+import { HOPPER_TOP_Y, SHOP_COUNTER_Z } from '../assets/buildings.ts';
 import { BASE_CLEARING_RADIUS_M } from '../config/constants.ts';
 import { deriveSeed, mulberry32, randomRange } from '../core/rng.ts';
 
@@ -34,6 +35,35 @@ export const BASE_BUILDINGS = {
   silo: { x: 13, z: -8.5, angle: facing(13, -8.5, 0, 0) },
 } as const satisfies Record<string, Placement>;
 
+/** Where deposited olives fall into the hopper: the centre of its open top, in world space. */
+export const HOPPER_MOUTH = { x: BASE_BUILDINGS.hopper.x, y: HOPPER_TOP_Y, z: BASE_BUILDINGS.hopper.z } as const;
+
+/** The middle of the shop counter, in world space (the counter faces the shop's local +Z). */
+export const SHOP_COUNTER = {
+  x: BASE_BUILDINGS.shop.x + Math.sin(BASE_BUILDINGS.shop.angle) * SHOP_COUNTER_Z,
+  z: BASE_BUILDINGS.shop.z + Math.cos(BASE_BUILDINGS.shop.angle) * SHOP_COUNTER_Z,
+} as const;
+
+/** A spot where `E` works within `radius` metres: the hopper (deposit) and the shop counter (open the shop). */
+export interface InteractionSpot {
+  readonly kind: 'hopper' | 'shop';
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
+
+/**
+ * The interaction spots. The hopper has two: one around its 2.5 m square top, so the player can deposit from any
+ * side, and one at the foot of its ramp (towards the spawn), where a player walking up from the courtyard arrives.
+ * The shop's covers the area in front of the counter. None overlaps the spot by Grandpa's Tree where the player
+ * harvests.
+ */
+export const INTERACTION_SPOTS: readonly InteractionSpot[] = [
+  { kind: 'hopper', x: BASE_BUILDINGS.hopper.x, z: BASE_BUILDINGS.hopper.z, radius: 3.2 },
+  { kind: 'hopper', x: BASE_BUILDINGS.hopper.x, z: BASE_BUILDINGS.hopper.z + 5.3, radius: 1.8 },
+  { kind: 'shop', x: SHOP_COUNTER.x, z: SHOP_COUNTER.z, radius: 2.8 },
+];
+
 /** Grandpa's Tree (Zone 0): a young, gnarled tree right next to the hopper. */
 export const GRANDPAS_TREE = { x: -0.5, z: 0.5, angle: 0.6, scale: 0.85 } as const;
 
@@ -53,10 +83,10 @@ export const BASE_PROPS: readonly PropPlacement[] = [
 /** Where the player starts: south of the courtyard, looking north at Grandpa's Tree and the cortijo. */
 export const SPAWN = { x: 0, z: 14, yaw: 0 } as const;
 
-/** Number of seeded near-LOD tree variants shared by the decorative trees. */
+/** Number of seeded near-LOD tree variants shared by the Zone 1 trees. */
 export const TREE_VARIANTS = 8;
 
-/** A decorative tree in the Zone 1 ring. */
+/** A tree in the Zone 1 ring. */
 export interface TreePlacement extends Placement {
   /** Index of the shared variant geometry, in [0, TREE_VARIANTS). */
   readonly variant: number;
@@ -64,10 +94,10 @@ export interface TreePlacement extends Placement {
 }
 
 /**
- * A ring of decorative Zone 1 trees between 30 and 35 m from the centre (Phase 2 only; Phase 3 replaces them with
- * the real world layout). Spacing is about 7 m along the ring with a seeded jitter.
+ * The Zone 1 trees: a ring between 30 and 35 m from the centre, spaced about 7 m along the ring with a seeded jitter.
+ * Phase 3 maps them to the Zone 1 tree ids in order; Phase 4 replaces them with the real world layout.
  */
-export function decorativeZ1Trees(seed: number, count = 20): TreePlacement[] {
+export function zone1Trees(seed: number, count = 20): TreePlacement[] {
   const rng = mulberry32(deriveSeed(seed, 'z1-decor'));
   const trees: TreePlacement[] = [];
   const offset = randomRange(rng, 0, Math.PI * 2);

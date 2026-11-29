@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   boxCollider,
   circleCollider,
+  containsPoint,
   overlapsAny,
   pushOutOfCollider,
+  rayColliderInterval,
   resolveCollisions,
   transformCollider,
 } from './collision.ts';
@@ -83,5 +85,37 @@ describe('resolveCollisions', () => {
   it('returns the input when free', () => {
     const point = { x: 5, z: 5 };
     expect(resolveCollisions(point, 0.5, [circleCollider(0, 0, 1)])).toBe(point);
+  });
+});
+
+describe('containsPoint', () => {
+  it('tests circles and rotated boxes', () => {
+    expect(containsPoint(circleCollider(0, 0, 1), { x: 0.5, z: 0.5 })).toBe(true);
+    expect(containsPoint(circleCollider(0, 0, 1), { x: 1, z: 1 })).toBe(false);
+    const box = boxCollider(0, 0, 4, 1, Math.PI / 2); // 4 m long along world Z once rotated
+    expect(containsPoint(box, { x: 0, z: 1.8 })).toBe(true);
+    expect(containsPoint(box, { x: 1.8, z: 0 })).toBe(false);
+  });
+});
+
+describe('rayColliderInterval', () => {
+  it('finds where a ray crosses a circle', () => {
+    expect(rayColliderInterval({ x: 0, z: 5 }, { x: 0, z: -1 }, circleCollider(0, 0, 1))).toEqual({ min: 4, max: 6 });
+    expect(rayColliderInterval({ x: 2, z: 5 }, { x: 0, z: -1 }, circleCollider(0, 0, 1))).toBeNull();
+  });
+
+  it('handles vertical rays inside and outside', () => {
+    expect(rayColliderInterval({ x: 0, z: 0 }, { x: 0, z: 0 }, circleCollider(0, 0, 1))?.min).toBe(-Infinity);
+    expect(rayColliderInterval({ x: 3, z: 0 }, { x: 0, z: 0 }, circleCollider(0, 0, 1))).toBeNull();
+    expect(rayColliderInterval({ x: 0, z: 0 }, { x: 0, z: 0 }, boxCollider(0, 0, 2, 2))?.max).toBe(Infinity);
+    expect(rayColliderInterval({ x: 3, z: 0 }, { x: 0, z: 0 }, boxCollider(0, 0, 2, 2))).toBeNull();
+  });
+
+  it('finds where a ray crosses a rotated box', () => {
+    const box = boxCollider(0, 0, 4, 1, Math.PI / 2);
+    const through = rayColliderInterval({ x: 0, z: 5 }, { x: 0, z: -1 }, box);
+    expect(through?.min).toBeCloseTo(3);
+    expect(through?.max).toBeCloseTo(7);
+    expect(rayColliderInterval({ x: 1, z: 5 }, { x: 0, z: -1 }, box)).toBeNull();
   });
 });

@@ -6,9 +6,11 @@
  */
 export * from './balance-bot.ts';
 export * from './context.ts';
+export * from './debug.ts';
 export * from './economy.ts';
 export * from './events.ts';
 export * from './harvest.ts';
+export * from './income.ts';
 export * from './inventory.ts';
 export * from './progression.ts';
 export * from './shop.ts';

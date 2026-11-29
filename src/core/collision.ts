@@ -140,3 +140,63 @@ export function resolveCollisions(point: Point2, radius: number, colliders: read
 export function overlapsAny(point: Point2, radius: number, colliders: readonly Collider[]): boolean {
   return colliders.some((collider) => pushOutOfCollider(point, radius, collider) !== null);
 }
+
+/** True when `point` is inside a collider (on the XZ plane; the boundary counts as inside). */
+export function containsPoint(collider: Collider, point: Point2): boolean {
+  const dx = point.x - collider.x;
+  const dz = point.z - collider.z;
+  if (collider.kind === 'circle') return dx * dx + dz * dz <= collider.radius * collider.radius;
+  const cos = Math.cos(collider.angle);
+  const sin = Math.sin(collider.angle);
+  return Math.abs(dx * cos - dz * sin) <= collider.halfX && Math.abs(dx * sin + dz * cos) <= collider.halfZ;
+}
+
+/** A parameter interval `[min, max]` along a ray. */
+export interface RayInterval {
+  readonly min: number;
+  readonly max: number;
+}
+
+/**
+ * Where a ray `origin + t · dir` (only its X and Z are used; `dir` need not be normalised) is inside a collider seen
+ * from above, as an interval of `t` (unbounded for a vertical ray inside the shape), or `null` when it never is.
+ * Negative values are behind the origin; callers clip them.
+ */
+export function rayColliderInterval(
+  origin: Point2,
+  dir: { readonly x: number; readonly z: number },
+  collider: Collider,
+): RayInterval | null {
+  const ox = origin.x - collider.x;
+  const oz = origin.z - collider.z;
+  if (collider.kind === 'circle') {
+    const a = dir.x * dir.x + dir.z * dir.z;
+    const c = ox * ox + oz * oz - collider.radius * collider.radius;
+    if (a < 1e-12) return c <= 0 ? { min: -Infinity, max: Infinity } : null;
+    const b = ox * dir.x + oz * dir.z;
+    const disc = b * b - a * c;
+    if (disc < 0) return null;
+    const root = Math.sqrt(disc);
+    return { min: (-b - root) / a, max: (-b + root) / a };
+  }
+  // Into the box's local frame (same inverse rotation as `pushOutOfCollider`), then a slab test per axis.
+  const cos = Math.cos(collider.angle);
+  const sin = Math.sin(collider.angle);
+  let min = -Infinity;
+  let max = Infinity;
+  const axes: readonly (readonly [number, number, number])[] = [
+    [ox * cos - oz * sin, dir.x * cos - dir.z * sin, collider.halfX],
+    [ox * sin + oz * cos, dir.x * sin + dir.z * cos, collider.halfZ],
+  ];
+  for (const [o, d, half] of axes) {
+    if (Math.abs(d) < 1e-12) {
+      if (Math.abs(o) > half) return null;
+      continue;
+    }
+    const t1 = (-half - o) / d;
+    const t2 = (half - o) / d;
+    min = Math.max(min, Math.min(t1, t2));
+    max = Math.min(max, Math.max(t1, t2));
+  }
+  return max >= min ? { min, max } : null;
+}

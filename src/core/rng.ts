@@ -64,3 +64,15 @@ export function randomInt(rng: Rng, min: number, maxExclusive: number): number {
   if (maxExclusive <= min) throw new RangeError('randomInt: maxExclusive must be greater than min');
   return min + Math.floor((maxExclusive - min) * rng());
 }
+
+/** A seeded shuffle of `items` (Fisher–Yates) into a new array, for example so trees that share olive slots drop them in a different order. */
+export function shuffled<T>(items: readonly T[], rng: Rng): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = randomInt(rng, 0, i + 1);
+    const a = result[i] as T;
+    result[i] = result[j] as T;
+    result[j] = a;
+  }
+  return result;
+}

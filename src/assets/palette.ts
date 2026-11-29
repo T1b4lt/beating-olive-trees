@@ -46,4 +46,6 @@ export const SUPPORT_COLORS = {
   /** Skin and sleeve of the first-person hands. */
   skin: '#D9A27A',
   sleeve: '#5B6E8C',
+  /** Coloured plastic of the hand rake's comb. */
+  rakePlastic: '#C2412D',
 } as const;

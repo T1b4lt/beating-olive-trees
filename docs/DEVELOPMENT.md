@@ -79,14 +79,19 @@ set to `/beating-olive-trees/`.
 
 ## 7. Debugging tips
 
-- Use `?debug` to open lil-gui and the Stats meter. From Phase 3, time scale ×100 plus "add coins" lets you reach any
-  zone in seconds.
+- Use `?debug` to open lil-gui and the Stats meter. The Economy folder has a time scale (×1…×100), "+coins" buttons and
+  "Unlock next zone", which together reach any zone in seconds.
 - Use `?seed=1234` to try a different world layout. The default seed is fixed.
 - Use `?quality=low|medium|high` to pick the renderer preset. Antialiasing only changes on reload; the debug panel
   writes the choice into the URL so a reload keeps it.
 - Use `?tod=0..1` to start at a time of day (0 dawn, 0.5 noon, 1 golden hour).
 - With `?debug`, `window.__bot` holds console handles: `__bot.teleport(x, z, yaw)`, `__bot.setTimeOfDay(0.9)`,
-  `__bot.player`, `__bot.renderer.renderer.info`. From Phase 3, `window.__bot.state` gives the live game state.
+  `__bot.player`, `__bot.renderer.renderer.info`. `__bot.state` is the live game state and `__bot.treeStore` the
+  olives per tree; change them through `__bot.ctx` and the `sim/` commands, not by hand.
+- Scripted runs (for example headless Chrome over the DevTools protocol, where pointer lock is not available):
+  `__bot.play()` starts playing without the lock, `__bot.lookAt(x, y, z)` aims, `__bot.useTool(true)` holds the tool,
+  `__bot.press('KeyE')` interacts, `__bot.setTimeScale(100)` speeds the simulation up, and `__bot.mode` tells the
+  screen. The shop's buttons can be clicked through the DOM (`[data-buy=T2]`, `[data-sell]`, `[data-tab=land]`).
 - The game starts behind a "Click to play" screen because pointer lock needs a user gesture. After pressing Esc,
   Chrome refuses a new lock for about a second; the pause screen asks you to click again.
 - To profile, Chrome Performance panel plus `renderer.info` (in the debug panel). Check draw calls first.

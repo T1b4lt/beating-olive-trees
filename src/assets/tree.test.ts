@@ -34,6 +34,16 @@ describe('buildOliveTree (near)', () => {
 
   it('scales', () => {
     expect(buildOliveTree(7, { scale: 2 }).height).toBeCloseTo(buildOliveTree(7).height * 2, 0);
+    expect(buildOliveTree(7, { scale: 2 }).canopyBottom).toBeCloseTo(buildOliveTree(7).canopyBottom * 2, 0);
+  });
+
+  it('reports where the canopy starts: above head height on the trunk, below the top', () => {
+    for (const seed of SEEDS.slice(0, 10)) {
+      const tree = buildOliveTree(seed);
+      expect(tree.canopyBottom).toBeGreaterThan(0.5);
+      expect(tree.canopyBottom).toBeLessThan(tree.height - 1);
+    }
+    expect(buildOliveTree(3, { lod: 'mid' }).canopyBottom).toBeGreaterThan(0.5);
   });
 });
 

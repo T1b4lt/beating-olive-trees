@@ -22,6 +22,9 @@ const CONTROLS: readonly (readonly [string, string])[] = [
   ['W A S D', 'Move'],
   ['Shift', 'Sprint'],
   ['Space', 'Jump'],
+  ['Left mouse', 'Harvest (hold)'],
+  ['E', 'Deposit at the hopper, open the shop'],
+  ['1–9 / wheel', 'Switch tools'],
   ['Esc', 'Pause'],
 ];
 
