@@ -13,7 +13,7 @@ import { ZONES } from '../config/zones.ts';
 import { formatDuration, formatNumber } from '../core/format.ts';
 import { slotForTool } from '../player/bindings.ts';
 import { itemAt, pricePerOlive, toolRate } from '../sim/economy.ts';
-import { estimatedIncome, timeUntilAffordable } from '../sim/income.ts';
+import { timeUntilAffordable } from '../sim/income.ts';
 import { SHOP_TABS, shopEntries, trackItems, type ItemStatus, type ShopItem, type ShopTab } from '../sim/shop.ts';
 import type { GameState } from '../sim/state.ts';
 
@@ -155,8 +155,18 @@ function ownedNote(item: ShopItem, state: GameState): string {
   return slot === null ? 'Owned' : `Owned · key ${slot + 1}`;
 }
 
-/** The cards of a catalogue tab, in display order, at the given income (coins per second). */
-export function shopCards(tab: ShopTab, state: GameState, income: number = estimatedIncome(state)): ShopCardView[] {
+/** The note under the price of an available item, from the time until affordable (see `timeUntilAffordable`). */
+function priceNote(affordable: boolean, wait: number): string {
+  if (affordable) return '';
+  if (wait <= 0) return 'Affordable after selling'; // the unsold olives cover the rest
+  return Number.isFinite(wait) ? `Affordable in ~${formatDuration(wait)}` : 'Not affordable yet';
+}
+
+/**
+ * The cards of a catalogue tab, in display order, at the given income (coins per second, usually
+ * `estimatedIncome` from `sim/income.ts`).
+ */
+export function shopCards(tab: ShopTab, state: GameState, income: number): ShopCardView[] {
   return shopEntries(tab, state).map((entry): ShopCardView => {
     const { item, status, price, affordable } = entry;
     if (status === 'hidden') {
@@ -180,12 +190,14 @@ export function shopCards(tab: ShopTab, state: GameState, income: number = estim
       return { ...details, stat, price: coins(price), canBuy: false, dimmed: true, note: upcomingNote(item, state) };
     }
     const wait = timeUntilAffordable(state, price, income);
-    const note = affordable
-      ? ''
-      : Number.isFinite(wait)
-        ? `Affordable in ~${formatDuration(wait)}`
-        : 'Not affordable yet';
-    return { ...details, stat, price: coins(price), canBuy: affordable, dimmed: !affordable, note };
+    return {
+      ...details,
+      stat,
+      price: coins(price),
+      canBuy: affordable,
+      dimmed: !affordable,
+      note: priceNote(affordable, wait),
+    };
   });
 }
 

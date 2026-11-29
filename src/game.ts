@@ -45,6 +45,7 @@ import { createSimContext, type SimContext } from './sim/context.ts';
 import { grantCoins, unlockNextZone } from './sim/debug.ts';
 import { carryCapacity, itemAt, movementSpeed } from './sim/economy.ts';
 import { harvestBlock } from './sim/harvest.ts';
+import { estimatedIncome } from './sim/income.ts';
 import { deposit, sellAll } from './sim/inventory.ts';
 import { buy, equip } from './sim/shop.ts';
 import { createInitialState, type GameState } from './sim/state.ts';
@@ -212,6 +213,7 @@ export function createGame(options: GameOptions): Game {
   };
   const shop = createShop(uiRoot, {
     getState: () => state,
+    getIncome: () => estimatedIncome(state, store),
     buy: (itemId) => buy(ctx, itemId),
     sellAll: () => sellAll(ctx),
     requestClose: () => closeShop(),

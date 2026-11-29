@@ -16,6 +16,8 @@ import { SHOP_TAB_IDS, SHOP_TAB_LABELS, sellView, shopCards, type ShopCardView, 
 /** What the shop reads and calls. */
 export interface ShopHandlers {
   readonly getState: () => GameState;
+  /** The estimated income in coins per second, for "Affordable in ~…" (`estimatedIncome` from `sim/income.ts`). */
+  readonly getIncome: () => number;
   /** Buys an item through the simulation. */
   readonly buy: (itemId: string) => BuyResult;
   /** Sells all storage through the simulation; returns the coins earned. */
@@ -178,8 +180,8 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     sellParts.button.disabled = !view.canSell;
   };
 
-  const renderCatalogue = (state: GameState, current: Exclude<ShopTabId, 'sell'>): void => {
-    const views = shopCards(current, state);
+  const renderCatalogue = (state: GameState, current: Exclude<ShopTabId, 'sell'>, income: number): void => {
+    const views = shopCards(current, state, income);
     const next = `${current}|${views.map((c) => `${c.id}:${c.status}`).join(',')}`;
     if (next !== signature) {
       sellParts = null;
@@ -208,14 +210,14 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
   };
 
   /** Marks tabs that have something affordable to buy. */
-  const updateTabs = (state: GameState): void => {
+  const updateTabs = (state: GameState, income: number): void => {
     for (const [id, button] of tabButtons) {
       button.classList.toggle('shop__tab--active', id === tab);
       button.setAttribute('aria-pressed', String(id === tab));
       const ready =
         id === 'sell'
           ? state.storage > 0
-          : shopCards(id, state).some((card) => card.status === 'available' && card.canBuy);
+          : shopCards(id, state, income).some((card) => card.status === 'available' && card.canBuy);
       button.classList.toggle('shop__tab--ready', ready);
     }
   };
@@ -224,9 +226,10 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     if (!open) return;
     const state = handlers.getState();
     setText(coins, `${formatNumber(state.coins)} coins`);
-    updateTabs(state);
+    const income = handlers.getIncome();
+    updateTabs(state, income);
     if (tab === 'sell') renderSell(state);
-    else renderCatalogue(state, tab);
+    else renderCatalogue(state, tab, income);
   };
 
   const selectTab = (next: ShopTabId): void => {

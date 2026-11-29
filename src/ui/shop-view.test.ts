@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { estimatedIncome } from '../sim/income.ts';
 import { buy } from '../sim/shop.ts';
 import { createTestContext } from '../sim/test-utils.ts';
 import { keyStat, SHOP_TAB_IDS, sellView, shopCards } from './shop-view.ts';
@@ -35,6 +36,18 @@ describe('shopCards', () => {
     expect(shopCards('tools', state, 0)[1]?.note).toBe('Not affordable yet');
     state.coins = 40;
     expect(shopCards('tools', state, 2)[1]).toMatchObject({ canBuy: true, dimmed: false, note: '' });
+  });
+
+  it('counts unsold olives and stops promising a wait once the owned trees are empty', () => {
+    const ctx = createTestContext();
+    const { state, store } = ctx;
+    state.coins = 10;
+    state.storage = 30;
+    expect(shopCards('tools', state, 2)[1]?.note).toBe('Affordable after selling');
+    state.storage = 10;
+    expect(shopCards('tools', state, estimatedIncome(state, store))[1]?.note).toMatch(/^Affordable in ~/);
+    store.take(0, store.remaining(0)); // Grandpa's Tree, the only owned tree, is bare
+    expect(shopCards('tools', state, estimatedIncome(state, store))[1]?.note).toBe('Not affordable yet');
   });
 
   it('explains zone locks and follows purchases', () => {

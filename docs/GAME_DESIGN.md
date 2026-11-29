@@ -147,8 +147,9 @@ The base is a whitewashed **cortijo** courtyard with:
     their number key for tools); the next item shows a **Buy** button, the one after it explains what it waits for
     ("After Hand rake", "Needs Z1 The Backyard Orchard (Land)"), and the rest are a row of "???" chips.
   - "Time until affordable" uses an **estimated income**: the equipped tool's rate for 60 % of the time (the rest is
-    walking and depositing, as in the balance bot) plus every worker, at the current price per olive. Coins only;
-    unsold storage is not counted.
+    walking and depositing, as in the balance bot) plus every worker, at the current price per olive. The income is
+    0 once the owned zones have no olives left ("Not affordable yet"). Unsold olives (carried and in storage) count
+    as coins to come; when they cover the rest of the price, the card says "Affordable after selling".
   - A dot on a tab marks something affordable in it (or olives to sell in the Sell tab).
   - Close with `E`, `Esc` or the × button. `E` and × give the controls straight back; `Esc` shows the pause screen
     ("click to take the controls back"), because browsers only lock the pointer after a click or a key other than
