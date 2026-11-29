@@ -41,6 +41,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "lil-gui": "^0.21.0",
     "three": "^0.187.0"
   },
   "description": "A first-person low-poly incremental game about harvesting every olive in an endless grove.",
