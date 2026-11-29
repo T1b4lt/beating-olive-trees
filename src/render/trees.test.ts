@@ -2,6 +2,8 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   chunkLodFor,
+  drawsNear,
+  type ChunkLod,
   keepFraction,
   keptCount,
   MID_RADIUS_M,
@@ -56,5 +58,51 @@ describe('writeTreeMatrix', () => {
       new Vector3(2.5, 2.5, 2.5),
     );
     expected.elements.forEach((v, i) => expect(out[16 + i]).toBeCloseTo(v, 5));
+  });
+});
+
+describe('drawsNear', () => {
+  const lods: readonly ChunkLod[] = ['near', 'mid', null];
+
+  /** Which groups draw a chunk this frame: the near meshes per `drawsNear`, the mid ones as rebuilt or as they were. */
+  const drawnBy = (wanted: ChunkLod, drawn: ChunkLod, midRebuilt: boolean): string[] => {
+    const groups: string[] = [];
+    if (drawsNear(wanted, drawn, midRebuilt)) groups.push('near');
+    if (midRebuilt ? wanted === 'mid' : drawn === 'mid') groups.push('mid');
+    return groups;
+  };
+
+  it('moves a chunk outward without a hole while the mid meshes wait for their rate limit', () => {
+    // Was near, now wanted mid, mid not rebuilt yet: it stays in the near meshes.
+    expect(drawnBy('mid', 'near', false)).toEqual(['near']);
+    // The mid rebuild takes it over in the same frame as the near meshes drop it.
+    expect(drawnBy('mid', 'near', true)).toEqual(['mid']);
+  });
+
+  it('moves a chunk inward without a double copy while the mid meshes wait for their rate limit', () => {
+    // Was mid, now wanted near, mid not rebuilt yet: it stays in the mid meshes only.
+    expect(drawnBy('near', 'mid', false)).toEqual(['mid']);
+    // The mid rebuild drops it in the same frame as the near meshes take it.
+    expect(drawnBy('near', 'mid', true)).toEqual(['near']);
+  });
+
+  it('draws every drawn or near chunk with exactly one group, in every case', () => {
+    for (const wanted of lods) {
+      for (const drawn of lods) {
+        for (const midRebuilt of [false, true]) {
+          const by = drawnBy(wanted, drawn, midRebuilt);
+          expect(by.length).toBeLessThanOrEqual(1);
+          // A chunk that was on screen, and is still wanted, never disappears.
+          if (drawn !== null && wanted !== null) expect(by).toHaveLength(1);
+          // A near chunk is drawn at once, unless the mid meshes still hold it.
+          if (wanted === 'near') expect(by).toEqual([drawn === 'mid' && !midRebuilt ? 'mid' : 'near']);
+        }
+      }
+    }
+  });
+
+  it('drops chunks beyond the mid radius from the near meshes', () => {
+    expect(drawsNear(null, 'near', false)).toBe(false);
+    expect(drawsNear(null, 'near', true)).toBe(false);
   });
 });

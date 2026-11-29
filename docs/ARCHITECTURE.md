@@ -293,7 +293,9 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
   nearest first within a **2 ms** budget per frame (about 0.05 ms for a 87-tree Z5 chunk); after a teleport the near
   chunks are built at once. Each frame the cached chunks are sorted into near and mid by distance and copied into one
   `InstancedMesh` per variant and group ("compaction"): the near trees whenever the camera moves 1 m or turns about
-  1°, the mid chunks at most 10 times a second. 12 variants (8 grove, 4 Elder) × 3 groups = 36 meshes; empty ones
+  1°, the mid chunks at most 10 times a second. A chunk crossing the 150 m line keeps its old LOD until the mid
+  meshes have been rebuilt (`drawsNear`), so it is never missing or drawn twice in between, and no extra mid
+  rebuild is needed: the held chunk only stays in the cheap near sort for up to 0.1 s. 12 variants (8 grove, 4 Elder) × 3 groups = 36 meshes; empty ones
   cost nothing.
 - **Tint**: the instance colour's red channel carries the remaining fraction; `createTreeMaterial` patches the
   vertex colour so leaves go from dark, slightly purple green (loaded) to plain silver-green (harvested). A dirty

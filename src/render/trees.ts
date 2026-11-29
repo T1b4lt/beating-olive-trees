@@ -10,7 +10,8 @@
  *   thousand matrices to copy.
  * - Chunks within {@link MID_RADIUS_M} use the **mid** LOD, thinned beyond {@link THIN_START_M} so the instance
  *   count stays within budget (the canopy map on the terrain fills the ground in between). Whole chunks in a widened
- *   frustum are copied, at most {@link MID_COMPACT_HZ} times a second.
+ *   frustum are copied, at most {@link MID_COMPACT_HZ} times a second. A chunk crossing the near/mid line keeps its
+ *   old LOD until the mid meshes have been rebuilt ({@link drawsNear}), so it is never missing or drawn twice.
  * - The instance colour carries the tree's remaining fraction; the tree material turns harvested canopies
  *   silver-green and keeps loaded ones dark (docs/GAME_DESIGN.md § 7.1). Dirty chunks from the store rewrite only
  *   their own slice.
@@ -65,6 +66,25 @@ export function chunkLodFor(d: number): 'near' | 'mid' | null {
   if (d < NEAR_RADIUS_M) return 'near';
   if (d < MID_RADIUS_M) return 'mid';
   return null;
+}
+
+/** The LOD a chunk is wanted at, or drawn with right now (`null`: not drawn). */
+export type ChunkLod = 'near' | 'mid' | null;
+
+/**
+ * Whether a chunk goes into the near meshes this frame, given the LOD it is `wanted` at, the one it is `drawn` with
+ * now, and whether the mid meshes are rebuilt this frame. Pure.
+ *
+ * The near meshes are rebuilt whenever their chunk set changes, the mid meshes at most {@link MID_COMPACT_HZ} times
+ * a second. So a chunk crossing the near/mid line keeps its old LOD until the mid side catches up: moving outward it
+ * stays near until the mid meshes hold it (no hole), moving inward it stays mid until the mid meshes drop it (no
+ * double copy). Either way it is drawn by exactly one group, and the frame budget is unchanged: no extra mid
+ * rebuilds, and at most a few chunks stay in the cheap near sort for up to 1 / {@link MID_COMPACT_HZ} s.
+ */
+export function drawsNear(wanted: ChunkLod, drawn: ChunkLod, midRebuilt: boolean): boolean {
+  if (midRebuilt) return wanted === 'near';
+  if (wanted === 'near') return drawn !== 'mid';
+  return wanted === 'mid' && drawn === 'near';
 }
 
 /** Camera movement, in metres, or turn, in radians, after which the near trees are sorted again. */
@@ -195,7 +215,9 @@ interface ChunkEntry {
   readonly placedAt: Int32Array;
   readonly placedCount: Uint32Array;
   /** The LOD the chunk is drawn with right now. */
-  group: 'near' | 'mid' | null;
+  group: ChunkLod;
+  /** The LOD the chunk is wanted at for the current camera (its distance only). */
+  wanted: ChunkLod;
   distance: number;
 }
 
@@ -320,6 +342,7 @@ export function createTreeLayer(options: TreeLayerOptions): TreeLayer {
       placedAt: new Int32Array(TREE_VARIANT_COUNT).fill(-1),
       placedCount: new Uint32Array(TREE_VARIANT_COUNT),
       group: null,
+      wanted: null,
       distance: Infinity,
     };
   };
@@ -375,11 +398,11 @@ export function createTreeLayer(options: TreeLayerOptions): TreeLayer {
   const compact = (g: MeshGroup, entries: ChunkEntry[]): void => {
     const keep = new Set(entries);
     for (const entry of g.entries) {
-      if (entry.group === 'mid' && !keep.has(entry)) {
-        entry.group = null;
-        entry.placedAt.fill(-1);
-        entry.placedCount.fill(0);
-      }
+      if (keep.has(entry)) continue;
+      // A chunk that moved to the near LOD this frame keeps its new group.
+      if (entry.group === 'mid') entry.group = null;
+      entry.placedAt.fill(-1);
+      entry.placedCount.fill(0);
     }
     g.entries = entries;
     for (let v = 0; v < TREE_VARIANT_COUNT; v++) {
@@ -482,24 +505,31 @@ export function createTreeLayer(options: TreeLayerOptions): TreeLayer {
     cameraQuaternion.copy(camera.quaternion);
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projection);
-    const near: ChunkEntry[] = [];
+    // What the mid meshes would hold if rebuilt now.
     const mid: ChunkEntry[] = [];
-    let nearSignature = 0;
     let midSignature = 0;
     for (const entry of cache.values()) {
       const d = chunkDistance(entry.minX, entry.minZ, entry.sphere.center.y - 5, cameraPosition);
       entry.distance = d;
-      const lod = chunkLodFor(d);
-      if (lod === 'near') {
-        near.push(entry);
-        nearSignature = (Math.imul(nearSignature, 31) + entry.chunk + 1) | 0;
-      } else if (lod === 'mid') {
-        sphere.center.copy(entry.sphere.center);
-        sphere.radius = entry.sphere.radius + 20 + d * 0.27;
-        if (!frustum.intersectsSphere(sphere)) continue;
-        mid.push(entry);
-        midSignature = (Math.imul(midSignature, 31) + entry.chunk + 1) | 0;
-      }
+      entry.wanted = chunkLodFor(d);
+      if (entry.wanted !== 'mid') continue;
+      sphere.center.copy(entry.sphere.center);
+      sphere.radius = entry.sphere.radius + 20 + d * 0.27;
+      if (!frustum.intersectsSphere(sphere)) continue;
+      mid.push(entry);
+      midSignature = (Math.imul(midSignature, 31) + entry.chunk + 1) | 0;
+    }
+    const now = performance.now();
+    const g = groups.mid;
+    const midChanged = midSignature !== g.signature || midDirty;
+    const midRebuilt = force || (midChanged && now - lastMidCompactMs >= 1000 / MID_COMPACT_HZ);
+    // The near meshes: the near chunks, plus the ones crossing the near/mid line that the mid meshes do not hold yet.
+    const near: ChunkEntry[] = [];
+    let nearSignature = 0;
+    for (const entry of cache.values()) {
+      if (!drawsNear(entry.wanted, entry.group, midRebuilt)) continue;
+      near.push(entry);
+      nearSignature = (Math.imul(nearSignature, 31) + entry.chunk + 1) | 0;
     }
     const moved = nearSortedAt.distanceTo(cameraPosition) > NEAR_RESORT_MOVE_M;
     const turned = Math.abs(nearSortedTurn.dot(cameraQuaternion)) < Math.cos(NEAR_RESORT_TURN_RAD / 2);
@@ -514,10 +544,7 @@ export function createTreeLayer(options: TreeLayerOptions): TreeLayer {
       compactNear(near);
       nearSignatureNow = nearSignature;
     }
-    const now = performance.now();
-    const g = groups.mid;
-    const midChanged = midSignature !== g.signature || midDirty;
-    if (force || (midChanged && now - lastMidCompactMs >= 1000 / MID_COMPACT_HZ)) {
+    if (midRebuilt) {
       compact(g, mid);
       g.signature = midSignature;
       lastMidCompactMs = now;
