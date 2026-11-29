@@ -32,7 +32,8 @@ import {
 import { mergeParts } from '../assets/geometry.ts';
 import { SUPPORT_COLORS } from '../assets/palette.ts';
 import { buildOliveTree } from '../assets/tree.ts';
-import { circleCollider, transformCollider, type Collider } from '../core/collision.ts';
+import { circleCollider, containsPoint, transformCollider, type Collider } from '../core/collision.ts';
+import type { Blocker } from '../world/spatial.ts';
 import { deriveSeed } from '../core/rng.ts';
 import {
   BASE_BUILDINGS,
@@ -68,9 +69,11 @@ export interface BaseTree {
   readonly scale: number;
   /** The tree's geometry in local space (shared between trees of the same variant; owned by the base). */
   readonly geometry: BufferGeometry;
-  /** World-space height and canopy radius (after `scale`): the bounding cylinder used for aiming. */
+  /** World-space height, canopy radius, lowest leaves and trunk radius (after `scale`): the aiming shape. */
   readonly height: number;
   readonly canopyRadius: number;
+  readonly canopyBottom: number;
+  readonly trunkRadius: number;
   /** A seed for anything per tree (olive slots, ripeness mix). */
   readonly seed: number;
 }
@@ -80,6 +83,8 @@ export interface Base {
   readonly group: Group;
   /** Every collider, in world space. */
   readonly colliders: readonly Collider[];
+  /** The colliders of the buildings with their height: they block the aim (props are low and do not). */
+  readonly blockers: readonly Blocker[];
   /** The harvestable trees: Grandpa's Tree first, then the Zone 1 trees in `zone1Trees` order. */
   readonly trees: readonly BaseTree[];
   readonly dispose: () => void;
@@ -93,12 +98,30 @@ const PROP_BUILDERS: Readonly<Record<PropPlacement['kind'], (seed: number) => Bu
   vara: buildLeaningVara,
 };
 
-/** Rotates and moves a local-space asset to its placement (mutates its geometry). */
-function place(asset: BuildingAsset, at: Placement, colliders: Collider[]): BufferGeometry {
+/**
+ * Rotates and moves a local-space asset to its placement (mutates its geometry). Its world colliders go to
+ * `colliders`, and also to `blockers` when given (buildings), each standing as tall as the geometry above it.
+ */
+function place(asset: BuildingAsset, at: Placement, colliders: Collider[], blockers?: Blocker[]): BufferGeometry {
   asset.geometry.rotateY(at.angle);
   asset.geometry.translate(at.x, 0, at.z);
-  for (const c of asset.colliders) colliders.push(transformCollider(c, at.x, at.z, at.angle));
+  for (const c of asset.colliders) {
+    const world = transformCollider(c, at.x, at.z, at.angle);
+    colliders.push(world);
+    if (blockers) blockers.push({ collider: world, bottom: 0, top: topInside(asset.geometry, world) });
+  }
   return asset.geometry;
+}
+
+/** The highest vertex of `geometry` above a collider's footprint (0 when none is). */
+function topInside(geometry: BufferGeometry, collider: Collider): number {
+  const position = geometry.getAttribute('position');
+  let top = 0;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y > top && containsPoint(collider, { x: position.getX(i), z: position.getZ(i) })) top = y;
+  }
+  return top;
 }
 
 /** Builds the base and returns its scene graph and colliders. */
@@ -107,18 +130,19 @@ export function createBase(options: BaseOptions): Base {
   const group = new Group();
   group.name = 'base';
   const colliders: Collider[] = [];
+  const blockers: Blocker[] = [];
   const trees: BaseTree[] = [];
   const geometries: BufferGeometry[] = [];
   const materials: Material[] = [];
 
   // Static buildings and props: one merged mesh.
   const statics: BufferGeometry[] = [
-    place(buildCortijo(deriveSeed(seed, 'cortijo')), BASE_BUILDINGS.cortijo, colliders),
-    place(buildHopper(deriveSeed(seed, 'hopper')), BASE_BUILDINGS.hopper, colliders),
-    place(buildSilo(deriveSeed(seed, 'silo')), BASE_BUILDINGS.silo, colliders),
+    place(buildCortijo(deriveSeed(seed, 'cortijo')), BASE_BUILDINGS.cortijo, colliders, blockers),
+    place(buildHopper(deriveSeed(seed, 'hopper')), BASE_BUILDINGS.hopper, colliders, blockers),
+    place(buildSilo(deriveSeed(seed, 'silo')), BASE_BUILDINGS.silo, colliders, blockers),
   ];
   const shop = buildShop(deriveSeed(seed, 'shop'));
-  statics.push(place(shop, BASE_BUILDINGS.shop, colliders));
+  statics.push(place(shop, BASE_BUILDINGS.shop, colliders, blockers));
   BASE_PROPS.forEach((prop, i) => {
     statics.push(place(PROP_BUILDERS[prop.kind](deriveSeed(seed, `prop-${i}`)), prop, colliders));
   });
@@ -168,6 +192,8 @@ export function createBase(options: BaseOptions): Base {
     geometry: grandpa.geometry,
     height: grandpa.height,
     canopyRadius: grandpa.canopyRadius,
+    canopyBottom: grandpa.canopyBottom,
+    trunkRadius: grandpa.trunkRadius,
     seed: grandpaSeed,
   });
 
@@ -202,6 +228,8 @@ export function createBase(options: BaseOptions): Base {
         geometry: asset.geometry,
         height: asset.height * tree.scale,
         canopyRadius: asset.canopyRadius * tree.scale,
+        canopyBottom: asset.canopyBottom * tree.scale,
+        trunkRadius: asset.trunkRadius * tree.scale,
         seed: deriveSeed(seed, `z1-tree-${tree.index}`),
       };
     });
@@ -215,6 +243,7 @@ export function createBase(options: BaseOptions): Base {
   return {
     group,
     colliders,
+    blockers,
     trees,
     dispose: () => {
       group.removeFromParent();

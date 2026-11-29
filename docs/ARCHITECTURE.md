@@ -267,8 +267,10 @@ layout for the rest.
   [ECONOMY.md](ECONOMY.md): it splits the rate across targets, clamps to capacity, takes from `TreeStore`, and adds
   to `carried`.
 - Feedback (particles, olive pops, tree shake) comes from `harvested` events carrying `{treeIds, amount}`.
-- **Phase 3**: every tool aims with the single ray (`world/spatial.ts` against the trees' bounding cylinders: canopy
-  radius, ground to tree top), within the tool's reach (6 m for "self" tools). Cone, area and zone targeting arrive
+- **Phase 3**: every tool aims with the single ray (`world/spatial.ts`) against a canopy-shaped volume per tree: an
+  ellipsoid as wide as the canopy, cut flat at the lowest leaves and at the top (a rounded barrel), plus a thin trunk
+  cylinder (at least 0.3 m), so the bare ground around a tree is not a hit. The ray stops at the buildings (their colliders, as tall as the
+  geometry above them, from `render/base.ts`) and at the terrain, within the tool's reach (6 m for "self" tools). Cone, area and zone targeting arrive
   with the spatial index in Phase 4 and the tools themselves in Phase 5–6. `sim/harvest.ts` exports `harvestBlock()`,
   so the HUD prompts ("Zone locked", "Basket full", "This tree is bare") use the same rules as the harvest.
 - Representative olives (`render/olives.ts`): up to 60 per tree, `ceil(60 · remaining / initial)`, so the last olive

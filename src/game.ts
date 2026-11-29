@@ -164,8 +164,17 @@ export function createGame(options: GameOptions): Game {
     [0, 1].map((zone) =>
       baseTrees
         .filter((t) => t.zone === zone)
-        .map((t) => ({ x: t.x, z: t.z, baseY: t.y, height: t.height, radius: t.canopyRadius })),
+        .map((t) => ({
+          x: t.x,
+          z: t.z,
+          baseY: t.y,
+          height: t.height,
+          canopyRadius: t.canopyRadius,
+          canopyBottom: t.canopyBottom,
+          trunkRadius: t.trunkRadius,
+        })),
     ),
+    { blockers: base.blockers, heightAt: terrain.heightAt },
   );
   const olives = createOliveVisuals({
     trees: baseTrees.map((tree, i) => ({ ...tree, id: registry.trees[i]?.id ?? -1 })),

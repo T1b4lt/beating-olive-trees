@@ -34,6 +34,8 @@ export interface OliveTreeAsset {
   readonly height: number;
   /** Horizontal radius of the canopy, in metres. */
   readonly canopyRadius: number;
+  /** Height of the lowest leaves, in metres: where the canopy starts (for aiming). */
+  readonly canopyBottom: number;
 }
 
 /** Seeded proportions shared by both LODs. */
@@ -280,5 +282,17 @@ export function buildOliveTree(seed: number, options: OliveTreeOptions = {}): Ol
     trunkRadius: shape.trunkRadius * scale,
     height: box ? box.max.y : (shape.trunkHeight + shape.canopyHeight) * scale,
     canopyRadius: shape.canopyRadius * scale,
+    canopyBottom: lowestLeaf(geometry) ?? shape.trunkHeight * scale,
   };
+}
+
+/** The height of the lowest leaf vertex (leaves are painted greener than they are red, bark the other way). */
+function lowestLeaf(geometry: BufferGeometry): number | null {
+  const position = geometry.getAttribute('position');
+  const color = geometry.getAttribute('color');
+  let lowest = Infinity;
+  for (let i = 0; i < position.count; i++) {
+    if (color.getY(i) > color.getX(i)) lowest = Math.min(lowest, position.getY(i));
+  }
+  return Number.isFinite(lowest) ? lowest : null;
 }
