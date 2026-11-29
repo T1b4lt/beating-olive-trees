@@ -1,16 +1,14 @@
-/** Entry point: mounts the game on the page and starts the render loop. */
+/** Entry point: a thin bootstrap that mounts the game on the page and starts it (see `game.ts`). */
 import './style.css';
-import { createPlaceholderScene } from './render/placeholder.ts';
+import { createGame } from './game.ts';
+import { parseLaunchOptions } from './launch-options.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
-if (!canvas) throw new Error('Missing <canvas id="game"> in index.html');
+const uiRoot = document.querySelector<HTMLElement>('#ui');
+if (!canvas || !uiRoot) throw new Error('index.html must contain <canvas id="game"> and <div id="ui">');
 
-const placeholder = createPlaceholderScene(canvas);
-placeholder.resize();
-window.addEventListener('resize', placeholder.resize);
+const game = createGame({ canvas, uiRoot, launch: parseLaunchOptions(window.location.search) });
+game.start();
 
-const frame = (timeMs: number): void => {
-  placeholder.render(timeMs);
-  requestAnimationFrame(frame);
-};
-requestAnimationFrame(frame);
+// Vite hot reload: release the old game before the module is replaced.
+import.meta.hot?.dispose(() => game.dispose());
