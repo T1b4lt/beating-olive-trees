@@ -17,7 +17,9 @@ export interface TickInput {
 export function simTick(ctx: SimContext, input: TickInput, dtS: number): void {
   if (ctx.state.completedAt !== null) return;
   ctx.state.timePlayedS += dtS;
+  // A step without targets means the tool is not in use: drop any leftover fraction so it is not paid out later.
   if (input.targets.length > 0) harvestStep(ctx, input.targets, dtS);
+  else ctx.state.accumulators.active = 0;
   workersStep(ctx, dtS);
   inventoryStep(ctx, dtS, input.playerZone);
   progressionStep(ctx);

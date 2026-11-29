@@ -142,6 +142,7 @@ function grant(item: ShopItem, state: GameState): void {
     case 'tool':
       owned.tool = item.index;
       owned.equippedTool = item.index; // the best tool is auto-equipped on purchase
+      state.accumulators.active = 0; // a fraction built up with the old tool is not carried over
       return;
     case 'carrying':
       owned.carrying = item.index;
@@ -185,11 +186,15 @@ export function buy(ctx: SimContext, itemId: string): BuyResult {
   return result;
 }
 
-/** Equips an owned tool. Returns `false` (and changes nothing) for a tool that is not owned. */
+/**
+ * Equips an owned tool. Returns `false` (and changes nothing) for a tool that is not owned. Switching tools clears
+ * the active harvest accumulator, so a fraction built up with the old tool is not carried over.
+ */
 export function equip(ctx: SimContext, toolIndex: number): boolean {
   if (!Number.isInteger(toolIndex) || toolIndex < 0 || toolIndex > ctx.state.owned.tool) return false;
   if (ctx.state.owned.equippedTool !== toolIndex) {
     ctx.state.owned.equippedTool = toolIndex;
+    ctx.state.accumulators.active = 0;
     ctx.events.emit('equipped', { toolIndex });
   }
   return true;

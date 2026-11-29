@@ -131,6 +131,22 @@ describe('equip', () => {
     expect(equip(ctx, 0.5)).toBe(false);
     expect(events).toHaveLength(1);
   });
+
+  it('clears the active accumulator when the tool changes', () => {
+    const ctx = createTestContext();
+    ctx.state.owned.tool = 2;
+    ctx.state.accumulators.active = 0.75;
+    equip(ctx, 2);
+    expect(ctx.state.accumulators.active).toBe(0);
+  });
+
+  it('clears the active accumulator when a bought tool is auto-equipped', () => {
+    const ctx = createTestContext();
+    ctx.state.coins = 100;
+    ctx.state.accumulators.active = 0.75;
+    buy(ctx, 'T2');
+    expect(ctx.state.accumulators.active).toBe(0);
+  });
 });
 
 describe('shop entries', () => {
