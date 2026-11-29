@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { BASE_CLEARING_RADIUS_M } from '../config/constants.ts';
 import { PLAYER_RADIUS_M } from '../config/player.ts';
 import { overlapsAny } from '../core/collision.ts';
-import { BASE_BUILDINGS, decorativeZ1Trees, facing, GRANDPAS_TREE, SPAWN, TREE_VARIANTS } from './base-layout.ts';
+import {
+  BASE_BUILDINGS,
+  zone1Trees,
+  facing,
+  GRANDPAS_TREE,
+  HOPPER_MOUTH,
+  INTERACTION_SPOTS,
+  SHOP_COUNTER,
+  SPAWN,
+  TREE_VARIANTS,
+} from './base-layout.ts';
 import { createBase } from './base.ts';
 import { MeshStandardMaterial } from 'three';
 
@@ -14,8 +24,8 @@ describe('facing', () => {
   });
 });
 
-describe('decorativeZ1Trees', () => {
-  const trees = decorativeZ1Trees(5);
+describe('zone1Trees', () => {
+  const trees = zone1Trees(5);
 
   it('places trees in the Zone 1 ring, at least ~7 m apart', () => {
     for (const t of trees) {
@@ -35,8 +45,8 @@ describe('decorativeZ1Trees', () => {
   });
 
   it('is deterministic per seed', () => {
-    expect(decorativeZ1Trees(5)).toEqual(trees);
-    expect(decorativeZ1Trees(6)).not.toEqual(trees);
+    expect(zone1Trees(5)).toEqual(trees);
+    expect(zone1Trees(6)).not.toEqual(trees);
   });
 });
 
@@ -64,6 +74,47 @@ describe('base layout', () => {
     for (const b of Object.values(BASE_BUILDINGS)) {
       expect(Math.hypot(b.x, b.z)).toBeLessThan(BASE_CLEARING_RADIUS_M - 8);
     }
+  });
+
+  it('lists Grandpa’s Tree and the 20 Zone 1 trees with their bounding cylinders', () => {
+    expect(base.trees).toHaveLength(21);
+    expect(base.trees[0]).toMatchObject({ zone: 0, x: GRANDPAS_TREE.x, z: GRANDPAS_TREE.z });
+    const z1 = zone1Trees(1);
+    base.trees.slice(1).forEach((tree, i) => {
+      expect(tree.zone).toBe(1);
+      expect(tree.x).toBe(z1[i]?.x);
+      expect(tree.height).toBeGreaterThan(2);
+      expect(tree.canopyRadius).toBeGreaterThan(1);
+    });
+  });
+
+  it('puts every interaction spot where the player can stand', () => {
+    for (const spot of INTERACTION_SPOTS) {
+      // Somewhere within the radius, on the courtyard side, must be free of colliders.
+      let reachable = false;
+      for (let r = 0; r <= spot.radius && !reachable; r += 0.25) {
+        for (let a = 0; a < Math.PI * 2 && !reachable; a += Math.PI / 16) {
+          const p = { x: spot.x + Math.cos(a) * r, z: spot.z + Math.sin(a) * r };
+          reachable = !overlapsAny(p, PLAYER_RADIUS_M, base.colliders);
+        }
+      }
+      expect(reachable, spot.kind).toBe(true);
+    }
+  });
+
+  it('keeps the spots apart from the harvesting area around Grandpa’s Tree', () => {
+    const grandpa = base.trees[0];
+    for (const spot of INTERACTION_SPOTS) {
+      expect(Math.hypot(spot.x - GRANDPAS_TREE.x, spot.z - GRANDPAS_TREE.z) - spot.radius).toBeGreaterThan(
+        (grandpa?.canopyRadius ?? 0) * 0.9,
+      );
+    }
+  });
+
+  it('puts the shop counter in front of the shop and the hopper mouth on top of the hopper', () => {
+    expect(SHOP_COUNTER.x).toBeLessThan(BASE_BUILDINGS.shop.x);
+    expect(SHOP_COUNTER.z).toBeCloseTo(BASE_BUILDINGS.shop.z);
+    expect(HOPPER_MOUTH.y).toBeGreaterThan(2);
   });
 
   it('builds a small scene graph (few draw calls)', () => {
