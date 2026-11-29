@@ -7,7 +7,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 
 | Phase | Name                                  | Branch                          | Status |
 | ----- | ------------------------------------- | ------------------------------- | ------ |
-| 0     | Foundations                           | `feat/phase-0-foundations`      | ⬜     |
+| 0     | Foundations                           | `feat/phase-0-foundations`      | ✅     |
 | 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ⬜     |
 | 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ⬜     |
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ⬜     |
@@ -28,26 +28,26 @@ items here are ticked, and the PR is approved by the supervisor.
 
 Goal: a clean TypeScript + three.js project with every quality gate in place and a blank 3D canvas.
 
-- [ ] Remove the React template: `react`, `react-dom`, `@types/react*`, `@vitejs/plugin-react`, the
+- [x] Remove the React template: `react`, `react-dom`, `@types/react*`, `@vitejs/plugin-react`, the
       `eslint-plugin-react-*` plugins, `src/App.*`, `src/assets/*`, and the template CSS
-- [ ] `index.html` with `<canvas id="game">` + `<div id="ui">`, title "Beating Olive Trees", and an olive favicon
-- [ ] `src/main.ts` that creates a three.js renderer, scene and camera with a resize handler, plus a rotating
+- [x] `index.html` with `<canvas id="game">` + `<div id="ui">`, title "Beating Olive Trees", and an olive favicon
+- [x] `src/main.ts` that creates a three.js renderer, scene and camera with a resize handler, plus a rotating
       low-poly placeholder
-- [ ] Add `three` and `@types/three`
-- [ ] TypeScript: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no JSX. Clean up the
+- [x] Add `three` and `@types/three`
+- [x] TypeScript: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no JSX. Clean up the
       tsconfig project references
-- [ ] Prettier (`.prettierrc`, `.prettierignore`) + `eslint-config-prettier`
-- [ ] ESLint flat config for TS (typescript-eslint recommended type-checked), browser globals, and a scripts override
-- [ ] Vitest config (`environment: node`) + a first sample test, plus a coverage script
-- [ ] npm scripts: `dev`, `build`, `preview`, `format`, `format:check`, `lint`, `lint:fix`, `typecheck`, `test`,
+- [x] Prettier (`.prettierrc`, `.prettierignore`) + `eslint-config-prettier`
+- [x] ESLint flat config for TS (typescript-eslint recommended type-checked), browser globals, and a scripts override
+- [x] Vitest config (`environment: node`) + a first sample test, plus a coverage script
+- [x] npm scripts: `dev`, `build`, `preview`, `format`, `format:check`, `lint`, `lint:fix`, `typecheck`, `test`,
       `test:watch`, `coverage`, `simulate`
-- [ ] `justfile` with the recipes listed in `DEVELOPMENT.md`, including `just check`
-- [ ] Husky: `pre-commit` (lint-staged), `commit-msg` (commitlint conventional), `pre-push` (`just check`)
-- [ ] `.nvmrc`, `.editorconfig`
-- [ ] Create the folder scaffolding from `ARCHITECTURE.md` (`core/`, `config/`, `sim/`, `world/`, `render/`, `assets/`,
+- [x] `justfile` with the recipes listed in `DEVELOPMENT.md`, including `just check`
+- [x] Husky: `pre-commit` (lint-staged), `commit-msg` (commitlint conventional), `pre-push` (`just check`)
+- [x] `.nvmrc`, `.editorconfig`
+- [x] Create the folder scaffolding from `ARCHITECTURE.md` (`core/`, `config/`, `sim/`, `world/`, `render/`, `assets/`,
       `player/`, `ui/`, `audio/`, `persistence/`, `scripts/`), each with an `index.ts` or a README line
-- [ ] GitHub Actions CI (`ci.yml`): `npm ci` → `just check` → `just build`
-- [ ] Rewrite the root `README.md` (pitch, quick start, link to `docs/`). Fill in "Project Structure" in `AGENTS.md`
+- [x] GitHub Actions CI (`ci.yml`): `npm ci` → `just check` → `just build`
+- [x] Rewrite the root `README.md` (pitch, quick start, link to `docs/`). Fill in "Project Structure" in `AGENTS.md`
 
 **Done when** `just check` and `just build` pass locally and in CI, a commit with a bad message is rejected, and the
 dev server shows the placeholder scene.
