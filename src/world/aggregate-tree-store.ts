@@ -6,10 +6,14 @@
  * `sim/workers.ts` code runs unchanged (the worker frontier walks zones instead of trees).
  */
 import type { TreeStore, ZoneSpec } from './tree-store.ts';
-import { assertTakeAmount } from './tree-store.ts';
+import { assertTakeAmount, assertZoneSpec } from './tree-store.ts';
 
-/** Creates a store with one virtual tree per zone, holding all of that zone's olives. */
+/**
+ * Creates a store with one virtual tree per zone, holding all of that zone's olives. Throws a `RangeError` when a
+ * zone's `trees` or `olivesPerTree` is not a non-negative whole number.
+ */
 export function createAggregateTreeStore(zones: readonly ZoneSpec[]): TreeStore {
+  zones.forEach(assertZoneSpec);
   const left = zones.map((zone) => zone.trees * zone.olivesPerTree);
   let total = left.reduce((sum, v) => sum + v, 0);
 

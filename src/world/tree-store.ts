@@ -46,3 +46,13 @@ export interface ZoneSpec {
 export function assertTakeAmount(amount: number): void {
   if (!Number.isInteger(amount) || amount < 0) throw new RangeError(`take: amount must be a whole number ≥ 0`);
 }
+
+/** Validates a zone spec: `trees` and `olivesPerTree` must be non-negative whole numbers. Throws a `RangeError`. */
+export function assertZoneSpec(zone: ZoneSpec): void {
+  if (!Number.isInteger(zone.trees) || zone.trees < 0) {
+    throw new RangeError(`ZoneSpec: trees must be a whole number ≥ 0 (got ${zone.trees})`);
+  }
+  if (!Number.isInteger(zone.olivesPerTree) || zone.olivesPerTree < 0) {
+    throw new RangeError(`ZoneSpec: olivesPerTree must be a whole number ≥ 0 (got ${zone.olivesPerTree})`);
+  }
+}

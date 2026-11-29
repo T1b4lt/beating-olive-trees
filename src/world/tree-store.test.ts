@@ -61,6 +61,21 @@ describe.each([
     expect(() => store.zoneRange(9)).toThrow(RangeError);
   });
 
+  it.each([
+    { trees: 1.5, olivesPerTree: 10 },
+    { trees: -1, olivesPerTree: 10 },
+    { trees: 2, olivesPerTree: 2.5 },
+    { trees: 2, olivesPerTree: -10 },
+    { trees: 2, olivesPerTree: Number.NaN },
+  ])('rejects zone specs that are not non-negative whole numbers: %o', (zone) => {
+    expect(() => create([{ trees: 1, olivesPerTree: 50 }, zone])).toThrow(RangeError);
+  });
+
+  it('accepts empty zones', () => {
+    const store = create([{ trees: 0, olivesPerTree: 0 }]);
+    expect(store.totalRemaining()).toBe(0);
+  });
+
   it('keeps aggregates consistent under random operations', () => {
     const store = create(ZONES);
     const rng = mulberry32(99);

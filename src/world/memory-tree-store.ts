@@ -5,13 +5,17 @@
  * world layout in Phase 4. Tests use it with small custom zones.
  */
 import type { IdRange, TreeStore, ZoneSpec } from './tree-store.ts';
-import { assertTakeAmount } from './tree-store.ts';
+import { assertTakeAmount, assertZoneSpec } from './tree-store.ts';
 
-/** Creates a per-tree store with every tree full. */
+/**
+ * Creates a per-tree store with every tree full. Throws a `RangeError` when a zone's `trees` or `olivesPerTree` is not
+ * a non-negative whole number, or when `olivesPerTree` does not fit in 32 bits.
+ */
 export function createMemoryTreeStore(zones: readonly ZoneSpec[]): TreeStore {
   const ranges: IdRange[] = [];
   let next = 0;
   for (const zone of zones) {
+    assertZoneSpec(zone);
     if (zone.olivesPerTree >= 2 ** 32) throw new RangeError('createMemoryTreeStore: olivesPerTree must fit in 32 bits');
     ranges.push({ start: next, end: next + zone.trees });
     next += zone.trees;
