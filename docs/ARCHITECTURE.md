@@ -33,8 +33,8 @@ src/
 │   ├── loop.ts             # Fixed-timestep simulation clock + render callback
 │   ├── events.ts           # Typed event bus
 │   ├── rng.ts              # Seeded PRNG (mulberry32) + hash helpers
-│   ├── format.ts           # formatNumber(), formatDuration()
-│   └── math.ts             # clamp, lerp, smoothstep, ring area helpers
+│   ├── format.ts           # formatNumber(), formatRate(), formatDuration()
+│   └── math.ts             # clamp, lerp, floorWithTolerance, ring area helpers
 ├── config/                 # Pure data tables, typed. Single source of truth for balance
 │   ├── zones.ts
 │   ├── tools.ts
@@ -42,21 +42,32 @@ src/
 │   ├── carrying.ts
 │   ├── movement.ts
 │   ├── workers.ts
-│   ├── value.ts
-│   └── constants.ts        # OLIVES_PER_KG, KG_PER_LITRE, ACTIVE_* tuning…
+│   ├── value.ts            # value multipliers + the weighbridge auto-sell contract
+│   ├── land.ts             # zone prices
+│   ├── milestones.ts       # harvest milestones (toasts)
+│   ├── balance.ts          # balance bot parameters and pacing targets
+│   ├── item.ts             # ItemConfig: fields shared by every shop item
+│   └── constants.ts        # OLIVES_PER_KG, KG_PER_LITRE, WORKER_PRICE_GROWTH, SIM_HZ…
 ├── sim/                    # Game rules. Pure TypeScript, no DOM/three.js, fully unit-tested
 │   ├── state.ts            # GameState type + createInitialState()
-│   ├── economy.ts          # price, workerPrice, canAfford, buy()
-│   ├── shop.ts             # Catalogue queries: visible items, next items, unlock rules
+│   ├── context.ts          # SimContext = { state, store, events }, what every command works on
+│   ├── events.ts           # SimEvents payload types + createSimEventBus()
+│   ├── economy.ts          # price per olive, rates, capacity, workerPrice, canAfford
+│   ├── shop.ts             # Catalogue, unlock rules, visible/next items, buy() and equip()
 │   ├── harvest.ts          # Apply tool rate to targets, capacity, accumulators
 │   ├── workers.ts          # Worker frontier harvesting
-│   ├── inventory.ts        # carried / storage / deposit / sell / auto-sell
+│   ├── inventory.ts        # carried / storage / deposit / sell / auto-deposit / auto-sell
 │   ├── progression.ts      # Zone completion, milestones, end condition, time-of-day factor
-│   └── stats.ts            # Lifetime statistics
+│   ├── tick.ts             # simTick(): one fixed step in the order of § 3
+│   ├── softlock.ts         # The no-softlock table of ECONOMY.md § 6, from config
+│   ├── stats.ts            # Statistics conversions (kg, litres)
+│   └── balance-bot.ts      # Greedy balance bot used by scripts/simulate.ts and balance.test.ts
 ├── world/                  # The grove as data (no rendering)
 │   ├── layout.ts           # Deterministic tree positions, zone id ranges, chunk index
 │   ├── layout.worker.ts    # Builds the layout off the main thread at startup
-│   ├── tree-store.ts       # Uint32Array of remaining olives per tree + per-zone aggregates
+│   ├── tree-store.ts       # TreeStore interface (what sim/ depends on)
+│   ├── memory-tree-store.ts    # Uint32Array of remaining olives per tree + per-zone aggregates
+│   ├── aggregate-tree-store.ts # One virtual tree per zone, for the balance simulator
 │   └── spatial.ts          # Queries: trees in radius / cone, nearest tree on a ray
 ├── render/                 # Everything three.js
 │   ├── renderer.ts         # WebGLRenderer, resize, quality presets
@@ -144,16 +155,25 @@ interface GameState {
     workers: number[]; // units owned per worker type
   };
   accumulators: { active: number; workers: number }; // fractional olives
+  timers: { autoDepositS: number; autoSellS: number }; // seconds since the last auto-deposit / auto-sale
   workerFrontier: number; // first tree id that may still have olives
+  zonesCompleted: number[]; // zones already reported as completed
+  milestones: string[]; // milestone ids already reached
   stats: { harvested: number; earned: number; distanceM: number; purchases: number };
   completedAt: number | null;
   settings: Settings;
 }
 ```
 
-Commands (`buy(itemId)`, `deposit()`, `sellAll()`, `equip(toolIndex)`) are plain functions in `sim/`. They
-validate the request, change state, and send events (`purchase`, `deposited`, `sold`, `zoneCompleted`,
-`gameCompleted`, `milestone`).
+`tool`, `carrying` and `movement` hold the index of the best item owned (index 0 is the starting gear), while `net`
+and `value` count the items owned.
+
+Commands (`buy(ctx, itemId)`, `deposit(ctx)`, `sellAll(ctx)`, `equip(ctx, toolIndex)`) are plain functions in `sim/`
+that take a `SimContext` (`{ state, store, events }`). They validate the request, change state, and send events
+(`purchase`, `equipped`, `harvested`, `workersHarvested`, `deposited`, `sold`, `zoneCompleted`, `gameCompleted`,
+`milestone`). `buy()` returns a result type: `{ ok: true, item, price }`, or `{ ok: false, reason }` where the reason
+is one of `unknown-item`, `already-owned`, `out-of-order`, `locked` and `unaffordable`. One fixed step is
+`simTick(ctx, { targets, playerZone }, dt)` in `sim/tick.ts`, driven by `FixedStepClock` from `core/loop.ts`.
 
 ## 5. World at scale (3.16 M trees)
 
@@ -175,13 +195,18 @@ Memory: positions (`Float32Array`, 2 × 3.16 M) ≈ 25 MB, chunk index ≈ 13 MB
 
 ### 5.2 TreeStore
 
-- `remaining: Uint32Array` holds olives per tree. Z6's 1.5 M per tree fits easily.
+`sim/` depends only on the `TreeStore` interface in `world/tree-store.ts` (`zoneOf`, `zoneRange`, `remaining`,
+`zoneRemaining`, `totalRemaining`, `take`). Phase 1 ships two in-memory implementations: a per-tree store (the shape
+below, without chunks) used by the tests, and a zone-level store with one virtual tree per zone used by the balance
+simulator, where tracking 3.16 M individual trees would add nothing.
+
+- `remaining: Uint32Array` holds olives per tree. Z6's 3 M per tree fits easily.
 - Per-zone aggregates (`zoneRemaining: Float64Array`) are updated on every change. The global `remaining` is their
   sum. Aggregates are never recomputed by scanning, except in tests and save validation.
 - `take(treeId, amount): number` returns the amount actually taken and marks the tree's chunk as **dirty** for
   rendering.
-- `takeFromFrontier(amount)` is used by workers. It walks ids from `workerFrontier` and is amortised O(1), because
-  most trees on the way get emptied completely.
+- Workers (`sim/workers.ts`) walk ids from `workerFrontier` with `take()`, up to the end of the owned zones. This is
+  amortised O(1), because most trees on the way get emptied completely.
 
 ### 5.3 Spatial queries
 
@@ -230,10 +255,15 @@ Memory: positions (`Float32Array`, 2 × 3.16 M) ≈ 25 MB, chunk index ≈ 13 MB
 | ------------------ | ----------------------------------------------------------------------------------------- |
 | `core/format`      | Suffix boundaries, rounding, full-digit mode                                              |
 | `core/rng`         | Determinism per seed                                                                      |
+| `core/events`      | Delivery order, unsubscribe (also during delivery)                                        |
+| `core/loop`        | Fixed steps, accumulator, time scale, long-frame clamp                                    |
+| `config`           | Unique ids, sorted prices and unlocks, totals, net rule, starting gear                    |
 | `sim/economy`      | Prices, multipliers, worker price growth, cannot buy unaffordable/locked items            |
 | `sim/harvest`      | Rate split, capacity clamp, net multiplier rules, fractional accumulators, locked zones   |
 | `sim/inventory`    | Deposit, sell, auto-deposit, auto-sell                                                    |
-| `sim/progression`  | Zone completion, end condition (remaining = 0 and carried = 0)                            |
+| `sim/progression`  | Zone completion, milestones, end condition (remaining = 0 and carried = 0), time of day   |
+| `sim/workers`      | Frontier order, owned-zone boundary, trees emptied by the player, accumulators            |
+| `sim/shop`         | Catalogue, buy() validation, worker stacking, shop entry statuses                         |
 | `world/layout`     | Exact tree counts per zone, contiguous id ranges, radial ordering, determinism per seed   |
 | `world/tree-store` | Aggregates stay consistent under random operations (property-style test)                  |
 | `persistence/save` | Round-trip, migrations, corrupt-input handling                                            |

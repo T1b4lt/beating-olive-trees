@@ -4,10 +4,11 @@ Everything the player can buy at **La Tienda de la Cooperativa**. Prices are in 
 Abbreviations: K = 10³, M = 10⁶, B = 10⁹, T = 10¹², Qa = 10¹⁵.
 
 **Unlock** is the zone the player must own before the item shows up in the shop. Within a tab, items are bought in
-order, and each one replaces the one before (except Workers, which stack).
+order, and each one replaces the one before (except Workers, which stack). The weighbridge contract (W1) is shown
+in the Value tab but is bought independently of the value multipliers.
 
-These are the **initial balance values**, validated with the prototype simulation in [ECONOMY.md](ECONOMY.md).
-After Phase 1 of the roadmap, the code in `src/config/` is authoritative.
+The code in `src/config/` is authoritative, and these tables mirror it. The values were tuned in Phase 1 with the
+balance bot (see [ECONOMY.md § 5](ECONOMY.md#5-simulation-results)), and `balance.test.ts` guards them.
 
 ## 1. Tools (harvesting)
 
@@ -27,9 +28,9 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
 | T10 | Straddle harvester         | Real         | 10 M  | 20 B  | Z4     | cone (3 trees)   | 10 m  |
 | T11 | Resonance tuning fork      | Fantasy      | 60 M  | 200 B | Z5     | area, r = 25 m   | self  |
 | T12 | Gravity harp               | Fantasy      | 300 M | 2 T   | Z5     | area, r = 60 m   | 150 m |
-| T13 | Swarm conductor's baton    | Sci-fi       | 1 B   | 15 T  | Z6     | area, r = 200 m  | self  |
-| T14 | Orbital shaker uplink      | Sci-fi       | 3 B   | 60 T  | Z6     | zone, r = 500 m  | 2 km  |
-| T15 | Chrono-vara                | Sci-fi       | 10 B  | 100 T | Z6     | zone, r = 1.5 km | self  |
+| T13 | Swarm conductor's baton    | Sci-fi       | 500 M | 5 T   | Z6     | area, r = 200 m  | self  |
+| T14 | Orbital shaker uplink      | Sci-fi       | 1 B   | 10 T  | Z6     | zone, r = 500 m  | 2 km  |
+| T15 | Chrono-vara                | Sci-fi       | 2 B   | 20 T  | Z6     | zone, r = 1.5 km | self  |
 
 ### Tool descriptions (shop flavour and viewmodel)
 
@@ -67,11 +68,11 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
 
 Nets multiply the rate of every tool from **T3 onward**. Multipliers stack multiplicatively.
 
-| #   | Item                              | Multiplier | Total | Price | Unlock |
-| --- | --------------------------------- | ---------- | ----- | ----- | ------ |
-| N1  | Jute sheets (mantos de arpillera) | ×1.5       | ×1.5  | 500   | Z1     |
-| N2  | Nylon mesh nets                   | ×2         | ×3    | 200 K | Z2     |
-| N3  | Mechanical net rollers            | ×3         | ×9    | 200 M | Z3     |
+| #   | Item                              | Multiplier | Total | Price | Unlock | Flavour                                                          |
+| --- | --------------------------------- | ---------- | ----- | ----- | ------ | ---------------------------------------------------------------- |
+| N1  | Jute sheets (mantos de arpillera) | ×1.5       | ×1.5  | 500   | Z1     | Spread under the tree so beaten olives are not lost in the grass |
+| N2  | Nylon mesh nets                   | ×2         | ×3    | 200 K | Z2     | Light, tough and quick to move from tree to tree                 |
+| N3  | Mechanical net rollers            | ×3         | ×9    | 200 M | Z3     | Small machines pull the nets in and out for you                  |
 
 Visual: nets appear under the tree the player is working on. With N3, small roller machines pull them in and out.
 
@@ -98,16 +99,16 @@ available at that point.
 
 Base walking speed is 4 m/s, and sprint is ×1.5. Speeds are the base (non-sprint) speed.
 
-| #   | Item                     | Speed           | Price | Unlock | Notes                                                   |
-| --- | ------------------------ | --------------- | ----- | ------ | ------------------------------------------------------- |
-| M1  | Boots                    | 4 m/s           | —     | Z0     | Starting gear                                           |
-| M2  | Espadrilles (alpargatas) | 5 m/s           | 60    | Z0     |                                                         |
-| M3  | Bicycle                  | 10 m/s          | 1.5 K | Z1     | Handlebars in the viewmodel when moving                 |
-| M4  | Moped                    | 16 m/s          | 40 K  | Z2     |                                                         |
-| M5  | Quad bike                | 25 m/s          | 1 M   | Z3     |                                                         |
-| M6  | Off-road pickup          | 35 m/s          | 20 M  | Z4     |                                                         |
-| M7  | Blink beacons            | instant travel  | 3 B   | Z4     | `E` at an outpost or the base opens fast-travel targets |
-| M8  | Jetpack                  | 70 m/s + flight | 10 B  | Z5     | Free flight, max altitude 300 m                         |
+| #   | Item                     | Speed           | Price | Unlock | Notes                                                                            |
+| --- | ------------------------ | --------------- | ----- | ------ | -------------------------------------------------------------------------------- |
+| M1  | Boots                    | 4 m/s           | —     | Z0     | Starting gear                                                                    |
+| M2  | Espadrilles (alpargatas) | 5 m/s           | 60    | Z0     |                                                                                  |
+| M3  | Bicycle                  | 10 m/s          | 1.5 K | Z1     | Handlebars in the viewmodel when moving                                          |
+| M4  | Moped                    | 16 m/s          | 40 K  | Z2     |                                                                                  |
+| M5  | Quad bike                | 25 m/s          | 1 M   | Z3     |                                                                                  |
+| M6  | Off-road pickup          | 35 m/s          | 20 M  | Z4     |                                                                                  |
+| M7  | Blink beacons            | instant travel  | 3 B   | Z4     | `E` at an outpost or the base opens fast-travel targets; driving stays at 35 m/s |
+| M8  | Jetpack                  | 70 m/s + flight | 10 B  | Z5     | Free flight, max altitude 300 m                                                  |
 
 Vehicle tools (T8–T10) use the player's movement speed. The cab is a visual layer, a deliberate simplification.
 
@@ -121,11 +122,11 @@ carrying and movement. A few low-poly representatives are rendered at the trees 
 | --- | ------------------------ | ------------- | ---------- | ------ | ----------------------------------------------------- |
 | A1  | Day labourer (jornalero) | 4             | 150        | Z1     | Person on a ladder, picking                           |
 | A2  | Harvest crew (cuadrilla) | 120           | 15 K       | Z2     | Four people with poles and nets                       |
-| A3  | Mechanised team          | 4 K           | 3 M        | Z3     | Tractor with trunk shaker, plus a trailer             |
-| A4  | Cooperative contract     | 120 K         | 200 M      | Z4     | Convoys of tractors and straddle harvesters           |
-| A5  | Harvest robot            | 4 M           | 10 B       | Z5     | Six-legged walker with comb arms                      |
-| A6  | Drone hive               | 120 M         | 300 B      | Z5     | Hexagonal hive tower and a cloud of drones            |
-| A7  | Nanite bloom             | 2 B           | 10 T       | Z6     | A shimmering silver mist that flows across the canopy |
+| A3  | Mechanised team          | 4 K           | 750 K      | Z3     | Tractor with trunk shaker, plus a trailer             |
+| A4  | Cooperative contract     | 120 K         | 20 M       | Z4     | Convoys of tractors and straddle harvesters           |
+| A5  | Harvest robot            | 4 M           | 4 B        | Z5     | Six-legged walker with comb arms                      |
+| A6  | Drone hive               | 120 M         | 120 B      | Z5     | Hexagonal hive tower and a cloud of drones            |
+| A7  | Nanite bloom             | 500 M         | 10 T       | Z6     | A shimmering silver mist that flows across the canopy |
 
 ## 6. Value (price per olive)
 
@@ -137,9 +138,9 @@ The base price is **1 coin per olive**. Value upgrades multiply it.
 | V2  | Cleaning and washing machine      | ×2         | 150 K | Z2     | A noisy blower and washer at the hopper            |
 | W1  | Weighbridge auto-sell contract    | auto-sell  | 50 K  | Z2     | Storage is sold automatically every 5 seconds      |
 | V3  | Mill contract (24 h delivery)     | ×2         | 100 M | Z3     | Fresh olives make better oil                       |
-| V4  | Own oil mill: cold-extracted EVOO | ×2.5       | 10 B  | Z4     | A mill building appears next to the cortijo        |
+| V4  | Own oil mill: cold-extracted EVOO | ×2.5       | 5 B   | Z4     | A mill building appears next to the cortijo        |
 | V5  | Protected Designation of Origin   | ×2.5       | 700 B | Z5     | A label on every bottle                            |
-| V6  | Interplanetary olive exchange     | ×3         | 30 T  | Z6     | Martian colonies pay a premium for Earth-grown oil |
+| V6  | Interplanetary olive exchange     | ×3         | 10 T  | Z6     | Martian colonies pay a premium for Earth-grown oil |
 
 Cumulative price multiplier: ×1.5 → ×3 → ×6 → ×15 → ×37.5 → **×112.5**.
 
@@ -156,6 +157,10 @@ Buying a zone opens its gates, adds its outposts (Z3+), and reveals the zone's i
 | Z5   | 5 B   |
 | Z6   | 300 B |
 
-Design rule (**no softlocks**): the price of the next zone, plus every non-stacking item unlocked so far, must be
-lower than the total revenue of the zones already owned, sold at the price multiplier reachable in them. The
-check is laid out in [ECONOMY.md § 6](ECONOMY.md#6-softlock-safety), and the balance tests in Phase 1 enforce it.
+Zone 6 holds 3 M olives per tree (6 T olives in all) since Phase 1, so the chrono-vara has a final sprint to
+enjoy; see [ECONOMY.md § 5](ECONOMY.md#5-simulation-results).
+
+Design rule (**no softlocks**): the price of the next zone, plus the land already bought and every non-stacking
+item unlocked so far, must be lower than the total revenue of the zones already owned, sold at the price multiplier
+reachable in them. The check is laid out in [ECONOMY.md § 6](ECONOMY.md#6-softlock-safety), and the balance tests
+in Phase 1 enforce it.

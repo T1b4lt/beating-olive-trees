@@ -4,8 +4,9 @@
 // with a 1-second time step and prints a purchase timeline.
 // Run with: node docs/prototypes/balance-sim.mjs
 //
-// This is a design artefact, not production code. Phase 1 of the roadmap ports it
-// to TypeScript (scripts/simulate.ts) on top of the real src/config data tables.
+// This is a design artefact, not production code. Phase 1 ported it to TypeScript
+// (src/sim/balance-bot.ts, run by `just simulate`) on top of the real src/config tables,
+// then re-tuned the values. This file keeps the original, pre-tuning values for reference.
 
 /** Fraction of time the active player actually harvests (the rest is walking/depositing). */
 const ACTIVE_EFFICIENCY = 0.6;

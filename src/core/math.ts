@@ -19,3 +19,11 @@ export function ringOuterRadius(innerRadius: number, count: number, spacing: num
   if (innerRadius < 0 || count < 0 || spacing <= 0) throw new RangeError('ringOuterRadius: invalid arguments');
   return Math.sqrt(innerRadius * innerRadius + (count * spacing * spacing) / Math.PI);
 }
+
+/**
+ * `Math.floor` that tolerates binary floating-point drift: 10 × 0.1 sums to 0.9999999999999999, which should count
+ * as 1 whole olive. Values within `epsilon` below an integer round up to it.
+ */
+export function floorWithTolerance(value: number, epsilon = 1e-9): number {
+  return Math.floor(value + epsilon);
+}

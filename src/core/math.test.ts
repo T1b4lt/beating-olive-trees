@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, lerp, ringOuterRadius } from './math.ts';
+import { clamp, floorWithTolerance, lerp, ringOuterRadius } from './math.ts';
 
 describe('clamp', () => {
   it('returns the value when inside the range', () => {
@@ -36,5 +36,19 @@ describe('ringOuterRadius', () => {
 
   it('rejects invalid arguments', () => {
     expect(() => ringOuterRadius(0, 10, 0)).toThrow(RangeError);
+  });
+});
+
+describe('floorWithTolerance', () => {
+  it('floors like Math.floor away from integers', () => {
+    expect(floorWithTolerance(2.7)).toBe(2);
+    expect(floorWithTolerance(0)).toBe(0);
+  });
+
+  it('absorbs floating-point drift just below an integer', () => {
+    let sum = 0;
+    for (let i = 0; i < 10; i++) sum += 0.1;
+    expect(Math.floor(sum)).toBe(0);
+    expect(floorWithTolerance(sum)).toBe(1);
   });
 });

@@ -90,8 +90,8 @@ Progress spreads outward, so the harvested area is easy to read from above.
 | Z3   | The Cortijo Estate   | 8,000         | 25,000          | 200,000,000           | 7 m     | ≈ 364 m      | 2 M        |
 | Z4   | The Valley Terraces  | 150,000       | 50,000          | 7,500,000,000         | 7 m     | ≈ 1.57 km    | 100 M      |
 | Z5   | The Sea of Olives    | 1,000,000     | 200,000         | 200,000,000,000       | 7 m     | ≈ 4.25 km    | 5 B        |
-| Z6   | The Elder Grove      | 2,000,000     | 1,500,000       | 3,000,000,000,000     | 10 m    | ≈ 9.04 km    | 300 B      |
-|      | **Total**            | **3,158,421** |                 | **3,207,705,060,500** |         |              |            |
+| Z6   | The Elder Grove      | 2,000,000     | 3,000,000       | 6,000,000,000,000     | 10 m    | ≈ 9.04 km    | 300 B      |
+|      | **Total**            | **3,158,421** |                 | **6,207,705,060,500** |         |              |            |
 
 The base clearing has a radius of 30 m. Ring radii follow from tree count and spacing:
 `r_outer = sqrt(r_inner² + trees · spacing² / π)`.
@@ -175,7 +175,7 @@ The base is a whitewashed **cortijo** courtyard with:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                     3,207,705,059,972 olives remaining                       │
+│                     6,207,705,059,972 olives remaining                       │
 │                    ▓▓░░░░░░░░░░░░░░░░░░░░░░  Z1 Backyard Orchard 12%         │
 │                                                                              │
 │                                    +                                         │
@@ -207,18 +207,21 @@ The details are in [ECONOMY.md](ECONOMY.md).
 | Late (Z5)     | 60–80                  | First fantasy: resonance fork, gravity harp, jetpack, robots   |
 | Endgame (Z6)  | 80–110                 | Drone swarms, orbital shaker, nanites, chrono-vara, the finale |
 
-**Time of day** follows total progress. The game starts at **dawn** (0%), reaches midday around 50% of olives
-_by log scale_ (at Z4), and ends at **golden sunset**. Night never falls. The sky gives a subtle sense of
-"the day's work".
+**Time of day** follows total progress on a log scale: `timeOfDay = log(1 + harvested) / log(1 + total)`, from 0
+(**dawn**) to 1 (**golden sunset**). Midday (0.5) comes when about √total ≈ 2.5 M olives are harvested (Z3), and
+Z4 starts about two thirds into the day, so the sky keeps moving through numbers that grow by twelve orders of
+magnitude. Night never falls. The sky gives a subtle sense of "the day's work". Phase 8 may reshape the curve.
 
 ## 10. Ending
 
-1. When the last carried olive is deposited, the world goes quiet: workers stop and drones land.
+1. When the last carried olive is deposited, the world goes quiet: workers stop and drones land. If the player owns
+   the weighbridge auto-sell contract, the storage left is sold at that moment (a final settlement), so the coins
+   earned on the statistics screen are complete. Without the contract, the storage stays for a sale by hand.
 2. The camera rises out of the player's head over 10 seconds, high above the 9 km grove, and lights the whole
    harvested disc in sunset colours. A single olive is left on Grandpa's Tree, a deliberate exception that does not
    count. The player is invited to pick it by hand as the last action, with the original "pop" sound.
 3. **Final statistics screen**: total time, olives harvested, tonnes of olives, litres of oil
-   (_3.2 trillion olives ≈ 12.8 million tonnes ≈ 1.6 billion litres_), coins earned, tools bought, distance walked.
+   (_6.2 trillion olives ≈ 24.8 million tonnes ≈ 3.1 billion litres_), coins earned, tools bought, distance walked.
 4. Credits, then return to title. The save stays as "Completed" with the time.
 
 ## 11. Settings and quality of life

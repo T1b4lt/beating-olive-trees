@@ -2,7 +2,7 @@
 
 **Beating Olive Trees** is a first-person, low-poly incremental game. You start by picking olives by hand
 from one young tree next to your farmhouse. You finish when every olive on more than three million olive
-trees is harvested: **3,207,705,060,500 olives** in all. A full playthrough should take **1–2 hours**.
+trees is harvested: **6,207,705,060,500 olives** in all. A full playthrough should take **1–2 hours**.
 
 The title comes from _vareo_, the traditional Mediterranean harvest where people beat the branches with
 long poles so the olives drop onto nets.
