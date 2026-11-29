@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { nextMode, overlayFor, simRuns, worldInput, type GameMode, type GameModeEvent } from './game-mode.ts';
+
+/** Runs a sequence of events from `start`. */
+function run(start: GameMode, ...events: GameModeEvent[]): GameMode {
+  return events.reduce(nextMode, start);
+}
+
+describe('nextMode', () => {
+  it('starts playing on the first lock and pauses when it is lost', () => {
+    expect(run('start', 'lock-gained')).toBe('playing');
+    expect(run('start', 'lock-gained', 'lock-lost')).toBe('paused');
+    expect(run('paused', 'lock-gained')).toBe('playing');
+  });
+
+  it('keeps the shop open while the lock is released, and resumes on close', () => {
+    expect(run('playing', 'open-shop', 'lock-lost')).toBe('shop');
+    expect(run('playing', 'open-shop', 'lock-lost', 'lock-gained')).toBe('shop');
+    expect(run('playing', 'open-shop', 'close-shop')).toBe('resuming');
+    expect(run('playing', 'open-shop', 'close-shop', 'lock-gained')).toBe('playing');
+  });
+
+  it('pauses when the lock cannot be taken back', () => {
+    expect(run('playing', 'open-shop', 'close-shop', 'lock-failed')).toBe('paused');
+    expect(run('paused', 'lock-failed')).toBe('paused');
+  });
+
+  it('only opens the shop while playing', () => {
+    expect(run('paused', 'open-shop')).toBe('paused');
+    expect(run('start', 'open-shop')).toBe('start');
+    expect(run('playing', 'close-shop')).toBe('playing');
+  });
+
+  it('can be forced to play in debug runs', () => {
+    expect(run('start', 'force-play')).toBe('playing');
+    expect(run('shop', 'force-play')).toBe('playing');
+  });
+});
+
+describe('mode rules', () => {
+  it('runs the simulation everywhere but the start and pause screens', () => {
+    expect(simRuns('start')).toBe(false);
+    expect(simRuns('paused')).toBe(false);
+    expect(simRuns('playing')).toBe(true);
+    expect(simRuns('shop')).toBe(true);
+    expect(simRuns('resuming')).toBe(true);
+  });
+
+  it('only takes world input while playing', () => {
+    expect(worldInput('playing')).toBe(true);
+    expect(worldInput('shop')).toBe(false);
+    expect(worldInput('resuming')).toBe(false);
+  });
+
+  it('shows the overlay on the start and pause screens', () => {
+    expect(overlayFor('start')).toBe('start');
+    expect(overlayFor('paused')).toBe('paused');
+    expect(overlayFor('shop')).toBe('hidden');
+    expect(overlayFor('playing')).toBe('hidden');
+  });
+});
