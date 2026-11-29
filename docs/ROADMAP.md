@@ -10,7 +10,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 0     | Foundations                           | `feat/phase-0-foundations`      | ✅     |
 | 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ✅     |
 | 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ✅     |
-| 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ⬜     |
+| 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | 🟨     |
 | 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ⬜     |
 | 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ⬜     |
 | 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ⬜     |
@@ -100,15 +100,20 @@ Goal: walk around the base courtyard in first person, in the right look.
 
 Goal: the full core loop works end to end on Grandpa's Tree.
 
-- [ ] Wire `sim` into the game loop (`game.ts` composition root)
-- [ ] Minimal `world/tree-store.ts` for Z0 + Z1, and a raycast tree target
-- [ ] Hand picking: hold LMB → harvest → representative olives pop off the tree
-- [ ] Carried load and capacity; "basket full" prompt
-- [ ] Hopper interaction (`E`) → deposit with a pour effect
-- [ ] Shop overlay: tabs, item cards, Sell all, Buy; locked and next items shown as "???"
-- [ ] HUD: remaining counter (full digits), zone progress, carried/capacity, coins, tool and rate, prompts, toasts
-- [ ] First items working: hand rake, wicker basket, espadrilles, Z1 land
-- [ ] Tool switching (`1`–`9`, mouse wheel) and auto-equip on purchase
+- [x] Wire `sim` into the game loop (`game.ts` composition root): fixed 20 Hz steps, debug time scale, paused on
+      the pause screen, running in the shop (`game-mode.ts`)
+- [x] Minimal `world/tree-store.ts` for Z0 + Z1, and a raycast tree target (`world/tree-registry.ts`,
+      `world/spatial.ts`, `player/interaction.ts`)
+- [x] Hand picking: hold LMB → harvest → representative olives pop off the tree (`render/olives.ts`,
+      `render/effects.ts`, picking animation in `render/viewmodel.ts`)
+- [x] Carried load and capacity; "basket full" prompt
+- [x] Hopper interaction (`E`) → deposit with a pour effect
+- [x] Shop overlay: tabs, item cards, Sell all, Buy; locked and next items shown as "???" (`ui/shop.ts`,
+      `ui/shop-view.ts`)
+- [x] HUD: remaining counter (full digits), zone progress, carried/capacity, coins, tool and rate, prompts, toasts
+      (`ui/hud.ts`, `ui/hud-view.ts`, `ui/toasts.ts`)
+- [x] First items working: hand rake, wicker basket, espadrilles, Z1 land
+- [x] Tool switching (`1`–`9`, mouse wheel) and auto-equip on purchase (`player/bindings.ts`)
 
 **Done when** a new player can empty Grandpa's Tree, buy the rake and the basket, and buy Zone 1 without help.
 
