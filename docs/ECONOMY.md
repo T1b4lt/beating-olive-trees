@@ -32,7 +32,8 @@ workerPrice(i, n) = basePrice_i × 1.15ⁿ                              // n = u
   player is harvesting the same tree, both draw from it and the tree is clamped at 0.
 - Fractional olives build up in a per-source accumulator. Only whole olives move between `remaining`, `carried`
   and `storage`, so the counters always show integers. When a step is clamped (full load, empty trees, end of the
-  owned zones) the accumulator is reset, so fractions can never be banked for later.
+  owned zones) the accumulator is reset, so fractions can never be banked for later. The active accumulator is
+  also reset on any step where the tool is not in use and whenever the equipped tool changes (equip or purchase).
 - When several trees are targeted and one runs out, its share moves to the others in the same step.
 - All quantities fit in IEEE-754 doubles with integer precision. The maximum is total revenue ≈ 7.0 × 10¹⁴,
   well under `Number.MAX_SAFE_INTEGER` ≈ 9 × 10¹⁵. **No big-number library is needed.**
