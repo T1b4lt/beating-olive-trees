@@ -94,7 +94,9 @@ Progress spreads outward, so the harvested area is easy to read from above.
 |      | **Total**            | **3,158,421** |                 | **6,207,705,060,500** |         |              |            |
 
 The base clearing has a radius of 30 m. Ring radii follow from tree count and spacing:
-`r_outer = sqrt(r_inner² + trees · spacing² / π)`.
+`r_outer = sqrt(r_inner² + trees · spacing² / π)`. Between two zones the layout leaves a 4 m lane for the wall, so
+the real rings are a few metres wider than the table (Z5 ends at about 4.25 km and Z6 at about 9.04 km; the
+measured radii are in ARCHITECTURE.md § 5.1).
 
 ### 5.2 Zone flavour
 
@@ -120,6 +122,26 @@ The base clearing has a radius of 30 m. Ring radii follow from tree count and sp
 - From Z3 onward, each owned zone gets **4 outposts**, at N, E, S and W on the ring's middle radius. An outpost is a
   small hopper where the player can deposit. Outposts are included in the land price. Later, outposts host **blink
   beacons** (fast travel) and **pneumatic pipeline** inlets.
+- Details decided in Phase 4:
+  - The walls are low (0.9 m) dry-stone walls, so the player can see and aim over them. Each gate is a 4.5 m opening
+    between two whitewashed pillars with a wooden two-leaf farm gate. A closed gate (and the wall) blocks the way;
+    near a closed gate the HUD says "Gate locked: buy the next zone in shop (Land)", and aiming at a tree of a zone
+    not owned still says "Zone locked: buy in shop (Land)". A last wall without gates closes the edge of the grove.
+  - An outpost is a mini hopper (60 % of the base hopper) with a green flag, in a 6 m clearing among the trees, its
+    ramp towards the base. `E` within 3 m deposits the whole load, like the base hopper. Outposts appear when their
+    zone is bought.
+  - The zone the player stands in (between its inner wall and the next one; the base counts as no zone) feeds the
+    pipeline's auto-deposit, which works only in owned zones from Z3.
+
+### 5.4 The grove map
+
+- `M` opens a top-down map of the whole grove from Z3 onward (before that, `M` shows a toast saying when it opens).
+  The game keeps running behind it and the world stops taking input, as in the shop, but the pointer stays locked,
+  so `M` closes it at once (`Esc` pauses as usual).
+- The map shows the canopy progress map (dark green loaded, silver-green harvested, soil where there are no trees),
+  the zone walls with their ids (brighter when owned), the base, the owned outposts and the player as a red arrow.
+- The mouse wheel zooms ×1 (the whole 18 km disc) to ×32 (about 570 m across), centred on the player. From ×16 each
+  tree is drawn as a dot coloured by its remaining olives. The map redraws twice a second while open.
 
 ## 6. The base
 

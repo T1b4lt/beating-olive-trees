@@ -27,10 +27,12 @@ decision can be revisited for the menus only.
 
 ```
 src/
-├── main.ts                 # Bootstrap: create Game, attach to #app, start loop
+├── main.ts                 # Bootstrap: loading screen, layout (worker), create Game, start loop
 ├── game.ts                 # Composition root: wires systems, world, renderer, UI
-├── game-mode.ts            # Screens (start, playing, shop, resuming, paused) and what each allows
+├── game-mode.ts            # Screens (start, playing, shop, resuming, paused, map) and what each allows
 ├── launch-options.ts       # URL options: ?debug, ?seed, ?quality, ?tod
+├── layout-client.ts        # Builds the layout in world/layout.worker.ts (main-thread fallback)
+├── debug-targets.ts        # Debug teleport targets: the base, every zone, every outpost
 ├── core/                   # Generic, engine-agnostic utilities (no three.js)
 │   ├── loop.ts             # Fixed-timestep simulation clock + FrameTimer (clamped rAF deltas)
 │   ├── events.ts           # Typed event bus
@@ -70,23 +72,25 @@ src/
 │   ├── debug.ts            # Debug commands (?debug): grant coins, unlock the next zone
 │   └── balance-bot.ts      # Greedy balance bot used by scripts/simulate.ts and balance.test.ts
 ├── world/                  # The grove as data (no rendering)
-│   ├── layout.ts           # Deterministic tree positions, zone id ranges, chunk index
+│   ├── layout.ts           # Deterministic tree positions, zone id ranges, rings, outposts, chunk index, traits
 │   ├── layout.worker.ts    # Builds the layout off the main thread at startup
-│   ├── tree-store.ts       # TreeStore interface (what sim/ depends on)
-│   ├── memory-tree-store.ts    # Uint32Array of remaining olives per tree + per-zone aggregates
+│   ├── tree-store.ts       # TreeStore + ChunkedTreeStore interfaces (what sim/ and render/ depend on)
+│   ├── memory-tree-store.ts    # Uint32Array of remaining olives per tree + zone aggregates + dirty chunks
 │   ├── aggregate-tree-store.ts # One virtual tree per zone, for the balance simulator
-│   ├── tree-registry.ts    # Phase 3: the trees placed around the base (Z0 + Z1) mapped to store ids
-│   └── spatial.ts          # Queries: nearest tree on a ray (Phase 3); trees in radius / cone (Phase 4)
+│   ├── walls.ts            # Ring walls, gates and their colliders (pure geometry)
+│   └── spatial.ts          # Aim volumes, ray against trees, and the chunked grove index (ray, radius, cone)
 ├── render/                 # Everything three.js
 │   ├── renderer.ts         # WebGLRenderer, resize, quality presets
 │   ├── scene.ts            # Scene graph root, fog
 │   ├── sky.ts              # Gradient sky dome, sun (camera-following shadows), hemisphere light
 │   ├── time-of-day.ts      # Pure keyframe blend: sun, sky, fog and hemisphere colours from 0..1
-│   ├── terrain.ts          # Ground chunks + canopy progress map shader
-│   ├── trees.ts            # Near/mid LOD InstancedMeshes, chunk streaming
-│   ├── olives.ts           # Representative olive instances on near trees
-│   ├── base.ts             # Cortijo, hopper, shop, silo, props, Grandpa's Tree (merged / instanced)
-│   ├── base-layout.ts      # Pure placement data: buildings, props, spawn, Z1 ring, interaction spots
+│   ├── terrain.ts          # Quadtree ground tiles + canopy progress map shader
+│   ├── canopy-map.ts       # The canopy progress map data (2048² RG bytes), refreshed per dirty chunk
+│   ├── tree-catalog.ts     # Shared tree variants (grove + Elder, near + mid) and per-tree placement
+│   ├── trees.ts            # Near/mid LOD InstancedMeshes, chunk streaming, remaining-fraction tint
+│   ├── olives.ts           # Representative olive instances on the nearest 200 trees
+│   ├── base.ts             # Cortijo, hopper, shop, silo, props, Grandpa's Tree (merged)
+│   ├── base-layout.ts      # Pure placement data: buildings, props, spawn, Grandpa's Tree, interaction spots
 │   ├── walls.ts            # Ring walls, gates, outposts
 │   ├── viewmodel.ts        # First-person tool layer (separate pass)
 │   ├── workers.ts          # Representative worker/robot/drone actors
@@ -95,7 +99,7 @@ src/
 │   ├── geometry.ts         # Shared helpers: non-indexed coloured parts, jitter, merge, smoke-test checks
 │   ├── palette.ts          # ART_DIRECTION palette + supporting tones
 │   ├── olive-slots.ts      # Seeded points on a tree's canopy for the representative olives
-│   ├── tree.ts  olive.ts  buildings.ts  hands.ts  tools.ts  vehicles.ts  characters.ts
+│   ├── tree.ts  olive.ts  buildings.ts  walls.ts  hands.ts  tools.ts  vehicles.ts  characters.ts
 ├── player/
 │   ├── input.ts            # Keyboard/mouse state, pointer lock
 │   ├── controller.ts       # Movement, sprint, jump, jetpack, simple collision
@@ -107,6 +111,8 @@ src/
 │   ├── hud.ts  hud-view.ts # HUD DOM + its pure view model (formatting, levels, prompt texts)
 │   ├── shop.ts  shop-view.ts   # Shop overlay DOM + its pure view model (cards, key stats, Sell tab)
 │   ├── toasts.ts  toast-messages.ts # Toast stack DOM + event → message mapping
+│   ├── grove-map.ts  grove-map-view.ts # The grove map (M): canvas overlay + its pure view model
+│   ├── loading.ts          # Loading screen while the layout worker plants the grove
 │   ├── dom.ts              # Tiny DOM helpers
 │   ├── menus.ts  stats-overlay.ts  ending.ts
 │   └── styles.css          # (today: src/style.css)
@@ -149,8 +155,8 @@ requestAnimationFrame(frame)
 - While the shop is open or the game is paused, input to the world stops. The simulation keeps running in the shop
   but **stops in the pause menu**.
 - When the tab is hidden, the loop stops (rAF stops) and there is no offline catch-up, by design.
-- The screens live in `game-mode.ts`: `start` → `playing` ⇄ `paused`, and `playing` → `shop` → `resuming` →
-  `playing`. Opening the shop releases the pointer lock on purpose (it does not pause); closing it with `E` or the
+- The screens live in `game-mode.ts`: `start` → `playing` ⇄ `paused`, `playing` ⇄ `map` (the grove map keeps the
+  pointer lock; losing it pauses), and `playing` → `shop` → `resuming` → `playing`. Opening the shop releases the pointer lock on purpose (it does not pause); closing it with `E` or the
   close button takes the lock back (a key press or click is a user gesture). `Esc` is not a gesture for pointer lock,
   so closing with `Esc` lands on the pause screen, which asks for a click. Losing the lock while `resuming` (for
   example the shop's own release landing late) also pauses, so the game never waits in `resuming` without input.
@@ -204,60 +210,101 @@ is one of `unknown-item`, `already-owned`, `out-of-order`, `locked` and `unaffor
 
 ### 5.1 Layout (deterministic)
 
-The layout is built once at startup inside a **Web Worker**, behind a short loading screen (target < 1 s):
+The layout is built once at startup inside a **Web Worker** (`world/layout.worker.ts`, started by
+`layout-client.ts`), behind a short loading screen (target < 1 s; measured about 0.45–0.6 s in Chrome and Node):
 
-1. Make grid candidates: a 7 m grid for Z1–Z5 and a 10 m grid for Z6, each with a seeded ±1 m jitter. The base
-   clearing (r < 30 m) is left out. Z0 is a single hand-placed tree in the courtyard.
-2. Sort candidates by distance to the origin. Give **exact** tree counts per zone by taking the first `N₁` for Z1,
-   the next `N₂` for Z2, and so on (Z6 draws from the 10 m grid, beyond Z5's outer radius).
+1. Make grid candidates: a 7 m grid for Z1–Z5 and a 10 m grid for Z6, each with a seeded offset and a seeded
+   ±1 m jitter per point. The base clearing (r < 30 m) is left out, and so is a 6 m clearing around every outpost
+   (its position comes from the analytic ring radii, `estimateRings`). Z0 is a single hand-placed tree in the
+   courtyard (Grandpa's Tree, id 0).
+2. Sort candidates by distance to the origin (a numeric sort of `round(r · 10⁴) · 2²² + index` keys in a
+   `Float64Array`). Give **exact** tree counts per zone by taking the first `N₁` for Z1, the next `N₂` for Z2, and
+   so on. Between two zones a **4 m lane** is left empty for the ring wall (`wall = (outer₍k−1₎ + inner_k) / 2`; the
+   Z1 wall is the 30 m clearing edge). Z6 draws from the 10 m grid, starting a lane beyond Z5's outer radius.
 3. **Tree ids are given in radial order.** As a result:
    - every zone is a **contiguous id range** `[start, end)`,
    - the **worker frontier** is just the lowest id with olives left (workers harvest outward from the base).
-4. Build a **chunk index** (64 m chunks) in CSR form: `chunkOffsets: Uint32Array`, `chunkTreeIds: Uint32Array`.
+4. Build a **chunk index** (64 m chunks, a 286 × 286 grid over ±9.15 km) in CSR form: `chunkOffsets: Uint32Array`,
+   `chunkTreeIds: Uint32Array`, ids ascending within a chunk.
+5. Per-tree looks (variant, rotation, scale; Elder trees at 2.5–3×) are hashed from the seed and the id
+   (`treeTraits`), never stored. The ground height comes from `terrainHeight` when needed.
 
-Memory: positions (`Float32Array`, 2 × 3.16 M) ≈ 25 MB, chunk index ≈ 13 MB, remaining olives
-(`Uint32Array`) ≈ 13 MB. That totals about 51 MB, which is acceptable on desktop.
+Measured rings with the default seed (inner / outer / wall, metres): Z1 32.2 / 36.5 / 30, Z2 40.6 / 88.9 / 38.6,
+Z3 93.0 / 365.5 / 90.9, Z4 369.6 / 1,573.6 / 367.6, Z5 1,577.6 / 4,252.7 / 1,575.6, Z6 4,256.7 / 9,043.4 / 4,254.7,
+and the outer wall at 9,045.4 m.
+
+Memory: positions (`Float32Array`, 2 × 3.16 M) 25.3 MB, chunk index 12.9 MB, remaining olives (`Uint32Array`)
+12.6 MB plus 0.4 MB of per-chunk counters: **51.3 MB** of world data (`just bench`). The per-tree zone array of
+Phase 3 is gone (zones are found by binary search over the seven ranges). The canopy map adds 8.4 MB (§ 5.4).
 
 ### 5.2 TreeStore
 
 `sim/` depends only on the `TreeStore` interface in `world/tree-store.ts` (`zoneOf`, `zoneRange`, `remaining`,
-`zoneRemaining`, `totalRemaining`, `take`). Phase 1 ships two in-memory implementations: a per-tree store (the shape
-below, without chunks) used by the tests, and a zone-level store with one virtual tree per zone used by the balance
-simulator, where tracking 3.16 M individual trees would add nothing.
-
-Phase 3 runs the game on the per-tree memory store over **all** zones (3.16 M entries, about 16 MB), so the main
-counter, the zone aggregates and the end condition are right from the first frame. Only Grandpa's Tree and the 20
-Backyard Orchard trees exist in the 3D world (`world/tree-registry.ts` gives them ids 0 and 1–20); Phase 4 adds the
-layout for the rest.
+`zoneRemaining`, `totalRemaining`, `take`, `takeFromFrontier`). There are two in-memory implementations: the per-tree
+store below, used by the game and most tests, and a zone-level store with one virtual tree per zone used by the
+balance simulator, where tracking 3.16 M individual trees would add nothing.
 
 - `remaining: Uint32Array` holds olives per tree. Z6's 3 M per tree fits easily.
 - Per-zone aggregates (`zoneRemaining: Float64Array`) are updated on every change. The global `remaining` is their
   sum. Aggregates are never recomputed by scanning, except in tests and save validation.
-- `take(treeId, amount): number` returns the amount actually taken and marks the tree's chunk as **dirty** for
-  rendering.
-- Workers (`sim/workers.ts`) walk ids from `workerFrontier` with `take()`, up to the end of the owned zones. This is
-  amortised O(1), because most trees on the way get emptied completely.
+- `take(treeId, amount): number` returns the amount actually taken.
+- `takeFromFrontier(frontier, end, amount)` is the workers' walk (`sim/workers.ts`): it takes from ids upward,
+  passing emptied trees, and returns the new frontier. Amortised O(1), because most trees on the way get emptied
+  completely. The zone-level store runs the same generic walk (`walkFrontier`), so the balance bot is unchanged.
+- `ChunkedTreeStore` (the per-tree store with the layout's `chunkOf`) marks the chunk of every tree that changes as
+  **dirty**; `drainDirtyChunks()` hands them to the renderer once per frame. It also counts the trees with olives
+  left per chunk (`chunkLiveTrees`), so area queries skip empty chunks.
 
 ### 5.3 Spatial queries
 
-- `raycastTree(origin, dir, reach)`: walks the chunks along the ray and tests each tree's bounding cylinder.
-- `treesInRadius(center, r)` and `treesInCone(origin, dir, angle, range)`: iterate the chunks that overlap the
-  shape. Area tools in Z6 (r up to 1.5 km, about 70 K trees) need to stay under 2 ms. The rate is split, so
-  iterating trees with olives left is enough. If needed, a per-chunk "has olives" bitset lets empty chunks be
-  skipped.
+`createGroveIndex` in `world/spatial.ts` runs every query on the chunk index (the aiming shape of a tree comes from
+the render catalog through an injected `boundsOf`):
+
+- `raycast(origin, dir, reach)`: stops at buildings and terrain first (§ 6), then visits the chunks under the ray's
+  footprint widened by the largest canopy, and tests the trees near the footprint against their aim volume.
+- `treesInRadius(x, z, r)` and `treesInCone(origin, dir, halfAngle, range)` (a sector on the ground plane) iterate the
+  chunks that overlap the circle; chunks entirely inside are copied without distance tests. With
+  `{ withOlives: true }` chunks without olives are skipped (the per-chunk counters) and empty trees filtered out.
+- `nearestTrees(x, z, n, maxRadius)`: the `n` nearest trees, for the olive pool.
+- The id lists are views into one reused buffer, so a query allocates nothing in steady state.
+
+Measured (`just bench`, Node 26 on the development machine, median / worst of 25 runs): r = 1.5 km in the middle of
+Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 1.5 km on the Z5/Z6 edge
+(104,524 trees) 0.33 / 0.92 ms; the same Z6 disc after emptying it 0.06 / 0.35 ms; 200 nearest trees 0.04 ms; a
+10 m aim ray 0.01 ms. All within the 2 ms target, so the "has olives" skip is a bonus rather than a necessity.
 
 ### 5.4 Rendering LOD
 
-| Ring around the camera | What is drawn                                                                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0–150 m                | **Near trees**: full low-poly InstancedMesh per variant, plus representative olives on the 200 nearest trees                                                                                                                   |
-| 150 m–1.2 km           | **Mid trees**: very low-poly instances, tinted by remaining fraction (instance colour)                                                                                                                                         |
-| > 1.2 km               | **Canopy progress map**: a terrain shader samples a world-space DataTexture (2048², ≈ 9 m/texel) storing remaining fraction, and draws faux canopy blobs (noise) that are coloured "loaded" or "harvested"; fog hides the rest |
+| Distance from the camera | What is drawn                                                                                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–35 m                   | **Close trees**: near LOD, the only shadow casters (the sun's shadow frustum is 60 m across)                                                                                                            |
+| 35–150 m                 | **Near trees**: near LOD (≈ 450 triangles), culled tree by tree against the view frustum; representative olives on the 200 nearest trees                                                                |
+| 150 m–1.2 km             | **Mid trees** (48 triangles), whole chunks in a widened frustum, all of them up to 300 m and then thinned as `(300 / d)²`, tinted by remaining fraction                                                 |
+| > ≈ 400 m                | **Canopy progress map**: the terrain shader samples a world-space DataTexture (2048², 9 m per texel) and draws faux canopy blobs on the tree grid, coloured "loaded" or "harvested"; fog hides the rest |
 
-- Chunks stream in and out as the camera moves, and are rebuilt on a time budget (≤ 2 ms per frame).
-- Dirty chunks update instance colours, olive instances and canopy-map texels. Canopy-map uploads are throttled
-  to ≤ 4 Hz.
-- From the jetpack (Z5+) the canopy map makes progress readable from the air.
+- **Trees** (`render/trees.ts`): every chunk within 1.2 km is built once into a cache entry (matrices sorted by
+  variant, then by a per-tree thinning key, so a thinned chunk draws a prefix of each variant). Chunks are built
+  nearest first within a **2 ms** budget per frame (about 0.05 ms for a 87-tree Z5 chunk); after a teleport the near
+  chunks are built at once. Each frame the cached chunks are sorted into near and mid by distance and copied into one
+  `InstancedMesh` per variant and group ("compaction"): the near trees whenever the camera moves 1 m or turns about
+  1°, the mid chunks at most 10 times a second. 12 variants (8 grove, 4 Elder) × 3 groups = 36 meshes; empty ones
+  cost nothing.
+- **Tint**: the instance colour's red channel carries the remaining fraction; `createTreeMaterial` patches the
+  vertex colour so leaves go from dark, slightly purple green (loaded) to plain silver-green (harvested). A dirty
+  chunk rewrites only its own slice.
+- **Terrain** (`render/terrain.ts`): a quadtree of 32 × 32-cell tiles over a 32.8 km root, 128 m tiles (4 m cells)
+  under the camera up to 4 km tiles at the horizon, split while the camera is within 0.8 × the tile size. 50–75
+  tiles, each with skirts to hide cracks between levels, built within a 1.5 ms budget (about 0.5 ms per tile); old
+  tiles stay until the new level is complete, so a level change never leaves a hole.
+- **Canopy map** (`render/canopy-map.ts`): two bytes per texel, `G` = canopy cover and `R` = `G` × remaining
+  fraction (premultiplied, so linear filtering is right at the grove's edges). Every tree is splatted bilinearly onto
+  the four texels around it. The full map takes about 0.2 s at startup; a dirty chunk recomputes only its texels
+  (about 0.01 ms each). Refreshes and texture uploads (partial, row by row) run at most **4 times a second**.
+- **Fog** (`render/scene.ts`): density 0.0013 on the ground, thinning to a third at 300 m up; the camera's far plane
+  and the terrain's range follow it.
+- **Walls** (`render/walls.ts`): segments within 700 m of the camera, refilled every 40 m of movement; all 24 gates and
+  the owned outposts are always drawn.
+- From the jetpack (Z5+, or the debug hover) the canopy map makes progress readable from the air.
 
 ## 6. Interaction and harvesting
 
@@ -267,14 +314,15 @@ layout for the rest.
   [ECONOMY.md](ECONOMY.md): it splits the rate across targets, clamps to capacity, takes from `TreeStore`, and adds
   to `carried`.
 - Feedback (particles, olive pops, tree shake) comes from `harvested` events carrying `{treeIds, amount}`.
-- **Phase 3**: every tool aims with the single ray (`world/spatial.ts`) against a canopy-shaped volume per tree: an
+- **Phase 3–4**: every tool aims with the single ray (`world/spatial.ts`, on the grove index since Phase 4) against a canopy-shaped volume per tree: an
   ellipsoid as wide as the canopy, cut flat at the lowest leaves and at the top (a rounded barrel), plus a thin trunk
   cylinder (at least 0.3 m), so the bare ground around a tree is not a hit. The ray stops at the buildings (their colliders, as tall as the
-  geometry above them, from `render/base.ts`) and at the terrain, within the tool's reach (6 m for "self" tools). Cone, area and zone targeting arrive
-  with the spatial index in Phase 4 and the tools themselves in Phase 5–6. `sim/harvest.ts` exports `harvestBlock()`,
+  geometry above them, from `render/base.ts`) and at the terrain, within the tool's reach (6 m for "self" tools). The
+  cone and radius queries exist since Phase 4; the tools that use them arrive in Phase 5–6. `sim/harvest.ts` exports `harvestBlock()`,
   so the HUD prompts ("Zone locked", "Basket full", "This tree is bare") use the same rules as the harvest.
-- Representative olives (`render/olives.ts`): up to 60 per tree, `ceil(60 · remaining / initial)`, so the last olive
-  stays until the tree is truly empty. Their positions come from `assets/olive-slots.ts`, which samples the tree's leaf
+- Representative olives (`render/olives.ts`): up to 60 per tree on a pool of the 200 trees nearest the player
+  (re-picked every 0.25 s or 2 m; trees entering or leaving the pool never pop), `ceil(60 · remaining / initial)`,
+  so the last olive stays until the tree is truly empty. Their positions come from `assets/olive-slots.ts`, which samples the tree's leaf
   faces and rejects points buried inside other canopy blobs. The slots are cached per geometry, so trees that share a
   variant are sampled once and each tree shuffles them with its own seed. Olives that disappear pop off as particles
   (`render/effects.ts`, one pooled InstancedMesh for pops, picks and the hopper pour).
@@ -292,23 +340,25 @@ layout for the rest.
 
 ## 8. Testing strategy
 
-| Area               | Tests                                                                                     |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| `core/format`      | Suffix boundaries, rounding, full-digit mode                                              |
-| `core/rng`         | Determinism per seed                                                                      |
-| `core/events`      | Delivery order, unsubscribe (also during delivery)                                        |
-| `core/loop`        | Fixed steps, accumulator, time scale, long-frame clamp                                    |
-| `config`           | Unique ids, sorted prices and unlocks, totals, net rule, starting gear                    |
-| `sim/economy`      | Prices, multipliers, worker price growth, cannot buy unaffordable/locked items            |
-| `sim/harvest`      | Rate split, capacity clamp, net multiplier rules, fractional accumulators, locked zones   |
-| `sim/inventory`    | Deposit, sell, auto-deposit, auto-sell                                                    |
-| `sim/progression`  | Zone completion, milestones, end condition (remaining = 0 and carried = 0), time of day   |
-| `sim/workers`      | Frontier order, owned-zone boundary, trees emptied by the player, accumulators            |
-| `sim/shop`         | Catalogue, buy() validation, worker stacking, shop entry statuses                         |
-| `world/layout`     | Exact tree counts per zone, contiguous id ranges, radial ordering, determinism per seed   |
-| `world/tree-store` | Aggregates stay consistent under random operations (property-style test)                  |
-| `persistence/save` | Round-trip, migrations, corrupt-input handling                                            |
-| **Balance**        | Bot completes in 45–70 min, no gap > 5 min, every item bought, softlock table margins > 0 |
+| Area               | Tests                                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `core/format`      | Suffix boundaries, rounding, full-digit mode                                                                    |
+| `core/rng`         | Determinism per seed                                                                                            |
+| `core/events`      | Delivery order, unsubscribe (also during delivery)                                                              |
+| `core/loop`        | Fixed steps, accumulator, time scale, long-frame clamp                                                          |
+| `config`           | Unique ids, sorted prices and unlocks, totals, net rule, starting gear                                          |
+| `sim/economy`      | Prices, multipliers, worker price growth, cannot buy unaffordable/locked items                                  |
+| `sim/harvest`      | Rate split, capacity clamp, net multiplier rules, fractional accumulators, locked zones                         |
+| `sim/inventory`    | Deposit, sell, auto-deposit, auto-sell                                                                          |
+| `sim/progression`  | Zone completion, milestones, end condition (remaining = 0 and carried = 0), time of day                         |
+| `sim/workers`      | Frontier order, owned-zone boundary, trees emptied by the player, accumulators                                  |
+| `sim/shop`         | Catalogue, buy() validation, worker stacking, shop entry statuses                                               |
+| `world/layout`     | Exact tree counts per zone, contiguous id ranges, radial ordering, determinism per seed, chunk index, clearings |
+| `world/tree-store` | Aggregates, live-tree counts and dirty chunks stay consistent under random operations (property-style test)     |
+| `world/spatial`    | Grove index radius / cone / nearest / ray queries match brute force                                             |
+| `world/walls`      | Segments cover each ring but the gate openings; closed gates block, open gates let through                      |
+| `persistence/save` | Round-trip, migrations, corrupt-input handling                                                                  |
+| **Balance**        | Bot completes in 45–70 min, no gap > 5 min, every item bought, softlock table margins > 0                       |
 
 Rendering and three.js code is kept thin and covered by manual playtests and the debug overlay. Asset builders
 get smoke tests: they return a geometry with a vertex count within budget and no NaN positions.
@@ -316,14 +366,17 @@ get smoke tests: they return a geometry with a vertex count within budget and no
 ## 9. Debug mode (`?debug`)
 
 - lil-gui panel: add coins, set owned tiers, unlock zones, time scale, teleport to zone, toggle LOD rings,
-  wireframe, show chunk borders.
+  wireframe, show chunk borders. Phase 4 ships the teleport (base, every zone, every outpost), a hover height and
+  streaming counters; LOD rings, wireframe and chunk borders are still to come.
 - three.js `Stats` (fps, ms, memory). Renderer info shows draw calls and triangles.
 - `window.__bot` exposes handles in the console (only with `?debug`). Phase 2: `game`, `renderer`, `scene`,
   `camera`, `player` (live snapshot), `setTimeOfDay(f)`, `setQuality(name)` and `teleport(x, z, yaw?)`. Phase 3 adds
   `state`, `treeStore`, `ctx`, `trees` (the tree registry), `mode`, and the scripted-run helpers `play()` (play without
   pointer lock), `useTool(on)`, `press(code)`, `lookAt(x, y, z)` and `setTimeScale(n)`.
 - `ui/debug-panel.ts` is loaded with a dynamic `import()`, so lil-gui and Stats live in their own chunk.
-- Panel: time-of-day slider, quality preset, fog density, teleport to the base, player position, renderer info, and
+- Phase 4 adds `layout`, `teleportTargets`, `teleportTo(name)`, `hover(height)`, `unlockAllZones()`, `walk(f, r)`,
+  `wheel(steps)` and `perf()`; `trees` is now the grove index.
+- Panel: time-of-day slider, quality preset, fog density, teleport targets, hover height, player position, renderer info, and
   (Phase 3) an Economy folder: time scale ×1…×100, +100 / +10 K / +1 M coins, unlock the next zone, and a coins /
   load / storage read-out. Economy cheats go through `sim/debug.ts`. Setting owned tiers directly is left for later.
 
@@ -332,10 +385,13 @@ get smoke tests: they return a geometry with a vertex count within budget and no
 - **Two passes per frame**: the world, then `clearDepth()`, then the viewmodel scene (hands) with its own camera and
   lights. `renderer.autoClear` and `renderer.info.autoReset` are off; `game.ts` clears and resets them per frame.
 - **Static base**: all buildings and props are merged into one geometry with one shared vertex-coloured,
-  flat-shaded `MeshStandardMaterial`. The chalkboard sign is the only textured mesh. Decorative trees are one
-  `InstancedMesh` per seeded variant. The base view is about 25 draw calls (including the shadow pass) and
-  65 K triangles, most of them terrain.
+  flat-shaded `MeshStandardMaterial`. The chalkboard sign is the only textured mesh. The base itself is about 25
+  draw calls (including the shadow pass) and 65 K triangles; since Phase 4 the grove's trees around it come from
+  `render/trees.ts`.
 - **Collision** is 2D (`core/collision.ts`): circles for trunks and posts, oriented boxes for buildings. Builders
   return colliders in local space; `render/base.ts` moves them to world space.
 - **Ground height** comes from the pure `terrainHeight()` in `render/terrain.ts`, injected into the controller, so
-  `player/` does not depend on `render/`.
+  `player/` does not depend on `render/`. Phase 4 makes the bowl of hills level out (it grew without bound) and adds
+  broad valleys beyond 400 m; heights stay between 0 and about 45 m over the whole grove.
+- **Colliders** (Phase 4): the controller gets the colliders within 6 m of the player each frame: the base, the
+  trunks from the grove index, the wall segments and closed gates (`world/walls.ts`) and the owned outposts.
