@@ -50,23 +50,41 @@ export function takeSplit(store: TreeStore, treeIds: readonly number[], amount: 
   return [...takenById].map(([treeId, taken]) => ({ treeId, amount: taken }));
 }
 
+/** The targeted trees that are in owned zones (duplicates removed). */
+function ownedTargets(ctx: SimContext, targetIds: readonly number[]): number[] {
+  const { state, store } = ctx;
+  return [...new Set(targetIds)].filter((id) => store.zoneOf(id) <= state.owned.zones);
+}
+
+/**
+ * Why harvesting `targetIds` would take nothing right now, or `null` when it would work. Checked in this order:
+ * no targets, only trees in unowned zones (`locked`), only empty trees, and a full carried load. The HUD uses it for
+ * its prompts, so the rules live in one place.
+ */
+export function harvestBlock(ctx: SimContext, targetIds: readonly number[]): HarvestBlock | null {
+  const { state, store } = ctx;
+  if (targetIds.length === 0) return 'no-targets';
+  const owned = ownedTargets(ctx, targetIds);
+  if (owned.length === 0) return 'locked';
+  if (owned.every((id) => store.remaining(id) === 0)) return 'empty';
+  if (state.carried >= carryCapacity(state)) return 'full';
+  return null;
+}
+
 /**
  * Runs one harvest step of `dtS` seconds on the targeted trees (the caller resolves aiming into tree ids and only
  * calls this while the tool is in use). Sends a `harvested` event when olives were taken.
  */
 export function harvestStep(ctx: SimContext, targetIds: readonly number[], dtS: number): HarvestResult {
   const { state, store } = ctx;
-  const unique = [...new Set(targetIds)];
-  const owned = unique.filter((id) => store.zoneOf(id) <= state.owned.zones);
-  const idle = (blocked: HarvestBlock): HarvestResult => {
+  const blockedBy = harvestBlock(ctx, targetIds);
+  if (blockedBy !== null) {
     state.accumulators.active = 0;
-    return { taken: 0, trees: [], blocked };
-  };
-  if (owned.length === 0) return idle(unique.length === 0 ? 'no-targets' : 'locked');
-  if (owned.every((id) => store.remaining(id) === 0)) return idle('empty');
+    return { taken: 0, trees: [], blocked: blockedBy };
+  }
+  const owned = ownedTargets(ctx, targetIds);
   const capacity = carryCapacity(state);
   const space = capacity - state.carried;
-  if (space <= 0) return idle('full');
 
   const desired = toolRate(state) * dtS + state.accumulators.active;
   const whole = floorWithTolerance(desired);

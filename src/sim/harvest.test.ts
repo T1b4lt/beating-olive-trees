@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryTreeStore } from '../world/memory-tree-store.ts';
-import { harvestStep, takeSplit } from './harvest.ts';
+import { harvestBlock, harvestStep, takeSplit } from './harvest.ts';
 import { createTestContext, recordEvents } from './test-utils.ts';
 
 describe('takeSplit', () => {
@@ -114,5 +114,24 @@ describe('harvestStep', () => {
     ctx.state.owned.tool = ctx.state.owned.equippedTool = 14;
     expect(harvestStep(ctx, [0], 1).taken).toBe(500);
     expect(ctx.store.zoneRemaining(0)).toBe(0);
+  });
+});
+
+describe('harvestBlock', () => {
+  it('explains why a harvest would take nothing, in priority order', () => {
+    const ctx = createTestContext();
+    expect(harvestBlock(ctx, [])).toBe('no-targets');
+    expect(harvestBlock(ctx, [1])).toBe('locked');
+    expect(harvestBlock(ctx, [0, 1])).toBeNull();
+    ctx.state.carried = 100;
+    expect(harvestBlock(ctx, [0])).toBe('full');
+    ctx.store.take(0, 500);
+    expect(harvestBlock(ctx, [0])).toBe('empty');
+  });
+
+  it('agrees with harvestStep', () => {
+    const ctx = createTestContext();
+    ctx.state.carried = 100;
+    expect(harvestStep(ctx, [0], 1).blocked).toBe(harvestBlock(ctx, [0]));
   });
 });
