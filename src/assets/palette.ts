@@ -1,0 +1,49 @@
+/**
+ * The colour palette from docs/ART_DIRECTION.md § 2, plus a few supporting tones for materials the table does not
+ * list (wood, stone, steel). Colours are sRGB hex strings; three.js converts them to linear when they are used.
+ */
+export const PALETTE = {
+  leaf: '#5F7A3A',
+  leafSilver: '#9AAA7E',
+  trunk: '#5A4636',
+  oliveRipe: '#3B2A3F',
+  oliveVeraison: '#6E3B4E',
+  oliveGreen: '#7E8F2F',
+  soil: '#B9814F',
+  dryGrass: '#C9B37A',
+  whitewash: '#F2EEE4',
+  terracotta: '#B5562F',
+  net: '#3E8E5A',
+  skyTopDawn: '#7FA6D9',
+  horizonDawn: '#F4C9A0',
+  elderGlow: '#E9F2C2',
+} as const;
+
+/** Supporting tones used by buildings and props (not in the main palette table). */
+export const SUPPORT_COLORS = {
+  /** Dark-blue door and window frames of the cortijo. */
+  frameBlue: '#2E4A6E',
+  /** Weathered wood: benches, crates, counter, the vara. */
+  wood: '#8A6A48',
+  woodLight: '#A88A5E',
+  /** Galvanised steel: hopper and silo. */
+  steel: '#9BA3A6',
+  steelDark: '#6F777B',
+  /** Poured concrete pads. */
+  concrete: '#BDB6A8',
+  /** Dry-stone well and plinths. */
+  stone: '#CFC6B4',
+  stoneDark: '#9E9585',
+  /** Chalkboard slate. */
+  slate: '#2F3532',
+  /** Glass of the silo window. */
+  glass: '#3A4A55',
+  /** Geranium flowers. */
+  geranium: '#C8323C',
+  /** The sleeping dog. */
+  dogFur: '#9A6B43',
+  dogFurLight: '#D9C2A0',
+  /** Skin and sleeve of the first-person hands. */
+  skin: '#D9A27A',
+  sleeve: '#5B6E8C',
+} as const;
