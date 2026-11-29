@@ -114,3 +114,16 @@ animation driven by a `use` cycle.
 - Near trees: InstancedMesh per variant, ≤ 3,000 instances within about 150 m.
 - Mid trees: InstancedMesh, ≤ 40,000 instances within about 1.2 km.
 - Olives: one InstancedMesh with ≤ 60 olives × the nearest 200 trees = 12,000 instances.
+
+Quality presets (`src/render/renderer.ts`):
+
+| Preset | Max pixel ratio | Sun shadow map | PCF radius (texels) | MSAA |
+| ------ | --------------- | -------------- | ------------------- | ---- |
+| Low    | 1               | 1024²          | 1                   | off  |
+| Medium | 1.5             | 2048²          | 1                   | on   |
+| High   | 2               | 4096²          | 3                   | on   |
+
+Every preset uses `PCFShadowMap`. three.js 0.187 removed `PCFSoftShadowMap` (it falls back to PCF with a warning),
+so High gets its softer edges from a wider PCF radius on a larger map instead. VSM was rejected: it needs extra blur
+passes and leaks light at contact points. The shadow type is set once and never changes, so switching presets does
+not recompile materials. The map size and radius change live; MSAA only changes on reload.

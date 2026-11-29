@@ -1,10 +1,12 @@
 /**
  * The WebGL renderer with Low / Medium / High quality presets (docs/ART_DIRECTION.md § 5).
  *
- * Pixel ratio, shadow map size and shadow filtering change live. Antialiasing is a property of the WebGL context, so
+ * Every preset uses PCF shadows (three.js 0.187 removed `PCFSoftShadowMap`); the shadow type is set once and never
+ * changes, so switching presets does not recompile materials. Pixel ratio, shadow map size and shadow blur radius
+ * change live. Antialiasing is a property of the WebGL context, so
  * it only changes on the next page load (the preset is read from `?quality=`).
  */
-import { NeutralToneMapping, PCFShadowMap, PCFSoftShadowMap, SRGBColorSpace, WebGLRenderer } from 'three';
+import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer, type ShadowMapType } from 'three';
 
 /** Quality preset names. */
 export type QualityName = 'low' | 'medium' | 'high';
@@ -19,18 +21,27 @@ export interface QualityPreset {
   readonly maxPixelRatio: number;
   /** Width and height of the sun's shadow map, in texels. */
   readonly shadowMapSize: number;
-  /** Soft (PCF soft) shadow filtering. */
-  readonly softShadows: boolean;
+  /**
+   * PCF blur radius of the sun's shadow, in shadow texels (`LightShadow.radius`). A uniform, so it changes without
+   * recompiling materials.
+   */
+  readonly shadowRadius: number;
   /** MSAA on the default framebuffer (needs a reload to change). */
   readonly antialias: boolean;
 }
 
 /** The presets. Medium is the performance-budget target (≤ 250 draw calls at 60 fps, 1080p). */
 export const QUALITY_PRESETS: Readonly<Record<QualityName, QualityPreset>> = {
-  low: { name: 'low', maxPixelRatio: 1, shadowMapSize: 1024, softShadows: false, antialias: false },
-  medium: { name: 'medium', maxPixelRatio: 1.5, shadowMapSize: 2048, softShadows: false, antialias: true },
-  high: { name: 'high', maxPixelRatio: 2, shadowMapSize: 4096, softShadows: true, antialias: true },
+  low: { name: 'low', maxPixelRatio: 1, shadowMapSize: 1024, shadowRadius: 1, antialias: false },
+  medium: { name: 'medium', maxPixelRatio: 1.5, shadowMapSize: 2048, shadowRadius: 1, antialias: true },
+  high: { name: 'high', maxPixelRatio: 2, shadowMapSize: 4096, shadowRadius: 3, antialias: true },
 };
+
+/**
+ * The shadow map type for every preset. PCF is the only filtered type three.js 0.187 keeps besides VSM, and VSM
+ * needs extra blur passes and leaks light at contact points, which hurts the low-poly look.
+ */
+export const SHADOW_MAP_TYPE: ShadowMapType = PCFShadowMap;
 
 /** Default preset when none is requested. */
 export const DEFAULT_QUALITY: QualityName = 'medium';
@@ -53,7 +64,7 @@ export interface GameRenderer {
   /** The active preset. */
   readonly quality: () => QualityPreset;
   /**
-   * Switches preset. Pixel ratio and shadow filtering apply at once (the caller resizes the shadow map). Returns true
+   * Switches preset. The pixel ratio applies at once (the caller updates the sun's shadow map size and radius). Returns true
    * when the antialias setting differs from the context's, which only a reload can change.
    */
   readonly setQuality: (name: QualityName) => boolean;
@@ -70,23 +81,19 @@ export function createRenderer(canvas: HTMLCanvasElement, quality: QualityName):
   renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = SHADOW_MAP_TYPE;
   // The world and the viewmodel are drawn in two passes per frame, so clearing and info reset are manual.
   renderer.autoClear = false;
   renderer.info.autoReset = false;
 
-  const apply = (): void => {
-    renderer.setPixelRatio(pixelRatioFor(preset, window.devicePixelRatio));
-    renderer.shadowMap.type = preset.softShadows ? PCFSoftShadowMap : PCFShadowMap;
-    renderer.shadowMap.needsUpdate = true;
-  };
-  apply();
+  renderer.setPixelRatio(pixelRatioFor(preset, window.devicePixelRatio));
 
   return {
     renderer,
     quality: () => preset,
     setQuality: (name) => {
       preset = QUALITY_PRESETS[name];
-      apply();
+      renderer.setPixelRatio(pixelRatioFor(preset, window.devicePixelRatio));
       const { width, height } = canvas.getBoundingClientRect();
       renderer.setSize(width, height, false);
       return preset.antialias !== QUALITY_PRESETS[quality].antialias;

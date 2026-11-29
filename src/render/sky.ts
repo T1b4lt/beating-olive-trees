@@ -64,8 +64,11 @@ export interface Sky {
   readonly apply: (sample: TimeOfDaySample) => void;
   /** Centres the dome and the shadow frustum on the camera. Call every frame. */
   readonly follow: (cameraPosition: Vector3) => void;
-  /** Changes the shadow map resolution (disposes the old map). */
-  readonly setShadowMapSize: (size: number) => void;
+  /**
+   * Sets the shadow map resolution and PCF blur radius. The map is only reallocated when the size changes; the radius
+   * is a uniform, so neither triggers a material recompile.
+   */
+  readonly setShadowQuality: (size: number, radius: number) => void;
   readonly dispose: () => void;
 }
 
@@ -106,7 +109,7 @@ export function snapToShadowTexel(
 }
 
 /** Creates the sky, adds it and its lights to `scene`, and ties `fog` to the horizon colour. */
-export function createSky(scene: Scene, fog: FogExp2, shadowMapSize: number): Sky {
+export function createSky(scene: Scene, fog: FogExp2, shadowMapSize: number, shadowRadius: number): Sky {
   const material = new ShaderMaterial({
     uniforms: {
       topColor: { value: new Color() },
@@ -141,6 +144,7 @@ export function createSky(scene: Scene, fog: FogExp2, shadowMapSize: number): Sk
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
   sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  sun.shadow.radius = shadowRadius;
   scene.add(sun);
   scene.add(sun.target);
 
@@ -183,7 +187,9 @@ export function createSky(scene: Scene, fog: FogExp2, shadowMapSize: number): Sk
       sun.position.set(x, y, z).addScaledVector(sunDirection, SUN_DISTANCE_M);
       sun.target.updateMatrixWorld();
     },
-    setShadowMapSize: (size) => {
+    setShadowQuality: (size, radius) => {
+      sun.shadow.radius = radius;
+      if (sun.shadow.mapSize.x === size && sun.shadow.mapSize.y === size) return;
       sun.shadow.mapSize.set(size, size);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;

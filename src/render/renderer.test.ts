@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_QUALITY, parseQuality, pixelRatioFor, QUALITY_NAMES, QUALITY_PRESETS } from './renderer.ts';
+import { PCFShadowMap } from 'three';
+import {
+  DEFAULT_QUALITY,
+  parseQuality,
+  pixelRatioFor,
+  QUALITY_NAMES,
+  QUALITY_PRESETS,
+  SHADOW_MAP_TYPE,
+} from './renderer.ts';
 
 describe('quality presets', () => {
   it('grow from low to high', () => {
@@ -9,6 +17,16 @@ describe('quality presets', () => {
       expect(presets[i]?.maxPixelRatio).toBeGreaterThan(presets[i - 1]?.maxPixelRatio ?? Infinity);
     }
     expect(QUALITY_PRESETS.low.antialias).toBe(false);
+  });
+
+  it('share one supported shadow type and soften High with a wider PCF radius', () => {
+    // three.js 0.187 removed PCFSoftShadowMap; one fixed type means switching presets never recompiles materials.
+    expect(SHADOW_MAP_TYPE).toBe(PCFShadowMap);
+    for (const name of QUALITY_NAMES) {
+      expect(QUALITY_PRESETS[name]).not.toHaveProperty('softShadows');
+      expect(QUALITY_PRESETS[name].shadowRadius).toBeGreaterThanOrEqual(1);
+    }
+    expect(QUALITY_PRESETS.high.shadowRadius).toBeGreaterThan(QUALITY_PRESETS.medium.shadowRadius);
   });
 
   it('parses names case-insensitively with a default', () => {

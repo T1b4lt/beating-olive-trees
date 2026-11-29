@@ -79,7 +79,8 @@ export function createGame(options: GameOptions): Game {
   const camera = new PerspectiveCamera(70, 1, 0.1, 1000);
   camera.rotation.order = 'YXZ';
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
-  const sky = createSky(scene, fog, gameRenderer.quality().shadowMapSize);
+  const initialQuality = gameRenderer.quality();
+  const sky = createSky(scene, fog, initialQuality.shadowMapSize, initialQuality.shadowRadius);
   const terrain = createTerrain(seed, material);
   scene.add(terrain.mesh);
   const signTexture = createChalkboardTexture(SHOP_SIGN_SIZE.width / SHOP_SIGN_SIZE.height);
@@ -118,7 +119,8 @@ export function createGame(options: GameOptions): Game {
 
   const setQuality = (name: QualityName): boolean => {
     const needsReload = gameRenderer.setQuality(name);
-    sky.setShadowMapSize(QUALITY_PRESETS[name].shadowMapSize);
+    const preset = QUALITY_PRESETS[name];
+    sky.setShadowQuality(preset.shadowMapSize, preset.shadowRadius);
     // Remember the choice in the URL, so a reload (needed for antialiasing) keeps it.
     const url = new URL(window.location.href);
     url.searchParams.set('quality', name);

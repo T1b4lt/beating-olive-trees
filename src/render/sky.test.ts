@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { snapToShadowTexel } from './sky.ts';
+import { FogExp2, Scene, WebGLRenderTarget } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { createSky, snapToShadowTexel } from './sky.ts';
 
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((s, v, i) => s + v * (b[i] ?? 0), 0);
 
@@ -24,5 +25,26 @@ describe('snapToShadowTexel', () => {
     const snapped = snapToShadowTexel([1.26, 0, 2.74], [0, 1, 0], 0.5);
     expect(snapped[0]).toBeCloseTo(1.5);
     expect(snapped[2]).toBeCloseTo(2.5);
+  });
+});
+
+describe('createSky shadow quality', () => {
+  it('sets the radius live and only reallocates the map when the size changes', () => {
+    const sky = createSky(new Scene(), new FogExp2(0xffffff, 0.005), 2048, 1);
+    expect(sky.sun.shadow.radius).toBe(1);
+    const map = new WebGLRenderTarget(1, 1);
+    const dispose = vi.spyOn(map, 'dispose');
+    sky.sun.shadow.map = map;
+
+    sky.setShadowQuality(2048, 3);
+    expect(sky.sun.shadow.radius).toBe(3);
+    expect(sky.sun.shadow.map).toBe(map);
+    expect(dispose).not.toHaveBeenCalled();
+
+    sky.setShadowQuality(4096, 3);
+    expect(sky.sun.shadow.mapSize.x).toBe(4096);
+    expect(sky.sun.shadow.map).toBeNull();
+    expect(dispose).toHaveBeenCalledOnce();
+    sky.dispose();
   });
 });
