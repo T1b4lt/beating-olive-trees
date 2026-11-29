@@ -79,7 +79,14 @@ set to `/beating-olive-trees/`.
 
 ## 7. Debugging tips
 
-- Use `?debug` to open lil-gui. Time scale ×100 plus "add coins" lets you reach any zone in seconds.
+- Use `?debug` to open lil-gui and the Stats meter. From Phase 3, time scale ×100 plus "add coins" lets you reach any
+  zone in seconds.
 - Use `?seed=1234` to try a different world layout. The default seed is fixed.
-- `window.__bot.state` gives you the live game state in the console.
+- Use `?quality=low|medium|high` to pick the renderer preset. Antialiasing only changes on reload; the debug panel
+  writes the choice into the URL so a reload keeps it.
+- Use `?tod=0..1` to start at a time of day (0 dawn, 0.5 noon, 1 golden hour).
+- With `?debug`, `window.__bot` holds console handles: `__bot.teleport(x, z, yaw)`, `__bot.setTimeOfDay(0.9)`,
+  `__bot.player`, `__bot.renderer.renderer.info`. From Phase 3, `window.__bot.state` gives the live game state.
+- The game starts behind a "Click to play" screen because pointer lock needs a user gesture. After pressing Esc,
+  Chrome refuses a new lock for about a second; the pause screen asks you to click again.
 - To profile, Chrome Performance panel plus `renderer.info` (in the debug panel). Check draw calls first.

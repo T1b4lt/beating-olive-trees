@@ -64,3 +64,33 @@ export class FixedStepClock {
     this.accumulatorS = 0;
   }
 }
+
+/**
+ * Turns `requestAnimationFrame` timestamps into clamped frame deltas in seconds. The first tick (and the first one
+ * after {@link FrameTimer.reset}) returns 0, and long gaps (a hidden tab, a breakpoint) are clamped to `maxFrameS`
+ * so per-frame movement never jumps.
+ */
+export class FrameTimer {
+  private lastMs: number | null = null;
+  private readonly maxFrameS: number;
+
+  /** Creates a timer whose deltas never exceed `maxFrameS` seconds. */
+  constructor(maxFrameS = 0.1) {
+    this.maxFrameS = maxFrameS;
+  }
+
+  /** Returns the seconds since the previous tick (clamped), and remembers `nowMs`. */
+  tick(nowMs: number): number {
+    const last = this.lastMs;
+    this.lastMs = nowMs;
+    if (last === null) return 0;
+    const dtS = (nowMs - last) / 1000;
+    if (!(dtS > 0)) return 0;
+    return Math.min(dtS, this.maxFrameS);
+  }
+
+  /** Forgets the previous timestamp, so the next tick returns 0. */
+  reset(): void {
+    this.lastMs = null;
+  }
+}

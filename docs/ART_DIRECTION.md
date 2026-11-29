@@ -40,11 +40,18 @@ are pale gold with a gentle emissive glow.
 - **Time of day follows progress** (see the Game Design document): the sun's elevation and colour, the sky
   gradient and fog colour are blended from a small set of keyframes (dawn, morning, noon, afternoon, golden hour).
 - Optional post-processing on High: a slight vignette and a warm colour grade. No bloom on Low.
+- Implementation (Phase 2): `NeutralToneMapping` (keeps the palette's hue and saturation while taming the bright
+  whitewash), `FogExp2` with density 0.005 (under 5 % visibility at the 350 m terrain edge), and a sky dome whose
+  lower half is the horizon colour so the fogged terrain melts into it. The shadow frustum is snapped to shadow-map
+  texels to avoid shimmering. The keyframes live in `src/render/time-of-day.ts`.
 
 ## 4. Procedural asset list
 
 Every asset is a builder function in `src/assets/` that returns a `BufferGeometry` (merged) or a small `Group`.
-Each builder takes a seed and options.
+Each builder takes a seed and options. Builders produce non-indexed geometry with one colour per triangle
+(`position`, `normal`, `color` only), so any parts merge into one draw call; materials use `vertexColors` and
+`flatShading`. Colours the palette table does not cover (wood, steel, stone, the dark-blue frames, skin, the sleeve)
+are the supporting tones in `src/assets/palette.ts`.
 
 ### Nature
 
@@ -107,3 +114,16 @@ animation driven by a `use` cycle.
 - Near trees: InstancedMesh per variant, ≤ 3,000 instances within about 150 m.
 - Mid trees: InstancedMesh, ≤ 40,000 instances within about 1.2 km.
 - Olives: one InstancedMesh with ≤ 60 olives × the nearest 200 trees = 12,000 instances.
+
+Quality presets (`src/render/renderer.ts`):
+
+| Preset | Max pixel ratio | Sun shadow map | PCF radius (texels) | MSAA |
+| ------ | --------------- | -------------- | ------------------- | ---- |
+| Low    | 1               | 1024²          | 1                   | off  |
+| Medium | 1.5             | 2048²          | 1                   | on   |
+| High   | 2               | 4096²          | 3                   | on   |
+
+Every preset uses `PCFShadowMap`. three.js 0.187 removed `PCFSoftShadowMap` (it falls back to PCF with a warning),
+so High gets its softer edges from a wider PCF radius on a larger map instead. VSM was rejected: it needs extra blur
+passes and leaks light at contact points. The shadow type is set once and never changes, so switching presets does
+not recompile materials. The map size and radius change live; MSAA only changes on reload.

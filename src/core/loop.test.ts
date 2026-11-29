@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FixedStepClock } from './loop.ts';
+import { FixedStepClock, FrameTimer } from './loop.ts';
 
 describe('FixedStepClock', () => {
   it('runs one step per 1/hz seconds and keeps the remainder', () => {
@@ -41,5 +41,27 @@ describe('FixedStepClock', () => {
     clock.reset();
     expect(clock.alpha).toBe(0);
     expect(() => new FixedStepClock({ hz: 0 })).toThrow(RangeError);
+  });
+});
+
+describe('FrameTimer', () => {
+  it('returns 0 on the first tick, then seconds since the last tick', () => {
+    const timer = new FrameTimer(0.1);
+    expect(timer.tick(1000)).toBe(0);
+    expect(timer.tick(1016)).toBeCloseTo(0.016);
+  });
+
+  it('clamps long gaps and ignores time going backwards', () => {
+    const timer = new FrameTimer(0.1);
+    timer.tick(0);
+    expect(timer.tick(5000)).toBe(0.1);
+    expect(timer.tick(4000)).toBe(0);
+  });
+
+  it('starts over after reset', () => {
+    const timer = new FrameTimer();
+    timer.tick(0);
+    timer.reset();
+    expect(timer.tick(500)).toBe(0);
   });
 });

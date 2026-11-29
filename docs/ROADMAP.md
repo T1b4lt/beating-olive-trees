@@ -9,7 +9,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | ----- | ------------------------------------- | ------------------------------- | ------ |
 | 0     | Foundations                           | `feat/phase-0-foundations`      | ✅     |
 | 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ✅     |
-| 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ⬜     |
+| 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ✅     |
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ⬜     |
 | 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ⬜     |
 | 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ⬜     |
@@ -79,19 +79,19 @@ Goal: the whole economy works and is proven without any graphics.
 
 Goal: walk around the base courtyard in first person, in the right look.
 
-- [ ] `render/renderer.ts` (quality presets, pixel ratio), `scene.ts`, fog
-- [ ] `render/sky.ts`: gradient sky dome, sun with shadows, hemisphere light, time-of-day keyframes (driven by a
+- [x] `render/renderer.ts` (quality presets, pixel ratio), `scene.ts`, fog
+- [x] `render/sky.ts`: gradient sky dome, sun with shadows, hemisphere light, time-of-day keyframes (driven by a
       debug slider for now)
-- [ ] `assets/tree.ts`: seeded olive tree builder (near and mid LOD) + smoke tests
-- [ ] `assets/olive.ts`: olive geometry and colour variants
-- [ ] `assets/buildings.ts`: cortijo, hopper, shop, silo, props
-- [ ] `render/terrain.ts`: base clearing ground plus surrounding hills (first version, single chunk)
-- [ ] `render/base.ts`: place the base, Grandpa's Tree, and a few decorative Z1 trees
-- [ ] `player/input.ts`: keyboard, mouse, pointer lock, focus handling
-- [ ] `player/controller.ts`: walk, sprint, jump, gravity, collision with tree trunks and buildings
-- [ ] `render/viewmodel.ts`: overlay pass + hands viewmodel with idle bob
-- [ ] Debug mode: lil-gui + Stats behind `?debug`
-- [ ] Click-to-play start screen (pointer lock needs a user gesture)
+- [x] `assets/tree.ts`: seeded olive tree builder (near and mid LOD) + smoke tests
+- [x] `assets/olive.ts`: olive geometry and colour variants
+- [x] `assets/buildings.ts`: cortijo, hopper, shop, silo, props
+- [x] `render/terrain.ts`: base clearing ground plus surrounding hills (first version, single chunk)
+- [x] `render/base.ts`: place the base, Grandpa's Tree, and a few decorative Z1 trees
+- [x] `player/input.ts`: keyboard, mouse, pointer lock, focus handling
+- [x] `player/controller.ts`: walk, sprint, jump, gravity, collision with tree trunks and buildings
+- [x] `render/viewmodel.ts`: overlay pass + hands viewmodel with idle bob
+- [x] Debug mode: lil-gui + Stats behind `?debug`
+- [x] Click-to-play start screen (pointer lock needs a user gesture)
 
 **Done when** you can walk around the courtyard at 60 fps, collide with things, and the base matches
 `ART_DIRECTION.md`.

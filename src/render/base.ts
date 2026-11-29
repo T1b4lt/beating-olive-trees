@@ -1,0 +1,214 @@
+/**
+ * Builds the base courtyard (docs/GAME_DESIGN.md § 6): the cortijo, hopper, shop, silo and props merged into one
+ * static mesh, the shop's chalkboard sign, Grandpa's Tree, and the decorative Zone 1 trees as one InstancedMesh per
+ * shared variant. Also returns every collider in world space for the controller.
+ */
+import {
+  CanvasTexture,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Quaternion,
+  SRGBColorSpace,
+  Vector3,
+  type BufferGeometry,
+  type Material,
+  type Texture,
+} from 'three';
+import {
+  buildBench,
+  buildCortijo,
+  buildHopper,
+  buildLeaningVara,
+  buildPot,
+  buildShop,
+  buildSilo,
+  buildSleepingDog,
+  buildWell,
+  type BuildingAsset,
+} from '../assets/buildings.ts';
+import { mergeParts } from '../assets/geometry.ts';
+import { SUPPORT_COLORS } from '../assets/palette.ts';
+import { buildOliveTree } from '../assets/tree.ts';
+import { circleCollider, transformCollider, type Collider } from '../core/collision.ts';
+import { deriveSeed } from '../core/rng.ts';
+import {
+  BASE_BUILDINGS,
+  BASE_PROPS,
+  decorativeZ1Trees,
+  GRANDPAS_TREE,
+  TREE_VARIANTS,
+  type Placement,
+  type PropPlacement,
+} from './base-layout.ts';
+
+/** Options for {@link createBase}. */
+export interface BaseOptions {
+  readonly seed: number;
+  /** Shared flat-shaded, vertex-coloured material. Owned by the caller. */
+  readonly material: Material;
+  /** Ground height, for trees outside the flat courtyard. */
+  readonly heightAt: (x: number, z: number) => number;
+  /** Chalkboard texture for the shop sign; `null` leaves the board blank (tests, no DOM). */
+  readonly signTexture: Texture | null;
+}
+
+/** The built base. */
+export interface Base {
+  readonly group: Group;
+  /** Every collider, in world space. */
+  readonly colliders: readonly Collider[];
+  readonly dispose: () => void;
+}
+
+const PROP_BUILDERS: Readonly<Record<PropPlacement['kind'], (seed: number) => BuildingAsset>> = {
+  bench: buildBench,
+  well: buildWell,
+  dog: buildSleepingDog,
+  pot: buildPot,
+  vara: buildLeaningVara,
+};
+
+/** Rotates and moves a local-space asset to its placement (mutates its geometry). */
+function place(asset: BuildingAsset, at: Placement, colliders: Collider[]): BufferGeometry {
+  asset.geometry.rotateY(at.angle);
+  asset.geometry.translate(at.x, 0, at.z);
+  for (const c of asset.colliders) colliders.push(transformCollider(c, at.x, at.z, at.angle));
+  return asset.geometry;
+}
+
+/** Builds the base and returns its scene graph and colliders. */
+export function createBase(options: BaseOptions): Base {
+  const { seed, material } = options;
+  const group = new Group();
+  group.name = 'base';
+  const colliders: Collider[] = [];
+  const geometries: BufferGeometry[] = [];
+  const materials: Material[] = [];
+
+  // Static buildings and props: one merged mesh.
+  const statics: BufferGeometry[] = [
+    place(buildCortijo(deriveSeed(seed, 'cortijo')), BASE_BUILDINGS.cortijo, colliders),
+    place(buildHopper(deriveSeed(seed, 'hopper')), BASE_BUILDINGS.hopper, colliders),
+    place(buildSilo(deriveSeed(seed, 'silo')), BASE_BUILDINGS.silo, colliders),
+  ];
+  const shop = buildShop(deriveSeed(seed, 'shop'));
+  statics.push(place(shop, BASE_BUILDINGS.shop, colliders));
+  BASE_PROPS.forEach((prop, i) => {
+    statics.push(place(PROP_BUILDERS[prop.kind](deriveSeed(seed, `prop-${i}`)), prop, colliders));
+  });
+  const staticGeometry = mergeParts(statics);
+  geometries.push(staticGeometry);
+  const staticMesh = new Mesh(staticGeometry, material);
+  staticMesh.name = 'base-static';
+  staticMesh.castShadow = true;
+  staticMesh.receiveShadow = true;
+  group.add(staticMesh);
+
+  // The chalkboard face (its own material for the canvas texture).
+  const signGeometry = shop.signGeometry;
+  signGeometry.rotateY(BASE_BUILDINGS.shop.angle);
+  signGeometry.translate(BASE_BUILDINGS.shop.x, 0, BASE_BUILDINGS.shop.z);
+  geometries.push(signGeometry);
+  const signMaterial = new MeshStandardMaterial({
+    color: options.signTexture ? 0xffffff : SUPPORT_COLORS.slate,
+    map: options.signTexture,
+    roughness: 0.95,
+  });
+  materials.push(signMaterial);
+  const sign = new Mesh(signGeometry, signMaterial);
+  sign.name = 'shop-sign';
+  sign.receiveShadow = true;
+  group.add(sign);
+
+  // Grandpa's Tree.
+  const grandpa = buildOliveTree(deriveSeed(seed, 'grandpas-tree'), { scale: GRANDPAS_TREE.scale });
+  geometries.push(grandpa.geometry);
+  const grandpaMesh = new Mesh(grandpa.geometry, material);
+  grandpaMesh.name = 'grandpas-tree';
+  grandpaMesh.position.set(GRANDPAS_TREE.x, 0, GRANDPAS_TREE.z);
+  grandpaMesh.rotation.y = GRANDPAS_TREE.angle;
+  grandpaMesh.castShadow = true;
+  grandpaMesh.receiveShadow = true;
+  group.add(grandpaMesh);
+  colliders.push(circleCollider(GRANDPAS_TREE.x, GRANDPAS_TREE.z, grandpa.trunkRadius * 1.2));
+
+  // Decorative Zone 1 trees: one InstancedMesh per variant.
+  const placements = decorativeZ1Trees(seed);
+  const matrix = new Matrix4();
+  const rotation = new Quaternion();
+  const up = new Vector3(0, 1, 0);
+  for (let variant = 0; variant < TREE_VARIANTS; variant++) {
+    const trees = placements.filter((t) => t.variant === variant);
+    if (trees.length === 0) continue;
+    const asset = buildOliveTree(deriveSeed(seed, `z1-variant-${variant}`));
+    geometries.push(asset.geometry);
+    const mesh = new InstancedMesh(asset.geometry, material, trees.length);
+    mesh.name = `z1-trees-${variant}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    trees.forEach((tree, i) => {
+      rotation.setFromAxisAngle(up, tree.angle);
+      matrix.compose(
+        new Vector3(tree.x, options.heightAt(tree.x, tree.z), tree.z),
+        rotation,
+        new Vector3(tree.scale, tree.scale, tree.scale),
+      );
+      mesh.setMatrixAt(i, matrix);
+      colliders.push(circleCollider(tree.x, tree.z, asset.trunkRadius * tree.scale * 1.2));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+
+  return {
+    group,
+    colliders,
+    dispose: () => {
+      group.removeFromParent();
+      for (const g of geometries) g.dispose();
+      for (const m of materials) m.dispose();
+      for (const child of group.children) if (child instanceof InstancedMesh) child.dispose();
+    },
+  };
+}
+
+/**
+ * Draws the shop's chalkboard ("La Tienda de la Cooperativa") on a canvas. Needs the DOM, so it lives here rather
+ * than in the asset builders. `aspect` is width / height of the board.
+ */
+export function createChalkboardTexture(aspect: number, doc: Document = document): CanvasTexture {
+  const canvas = doc.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = Math.round(1024 / aspect);
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const { width: w, height: h } = canvas;
+    ctx.fillStyle = SUPPORT_COLORS.slate;
+    ctx.fillRect(0, 0, w, h);
+    // Faint chalk smudges.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    for (let i = 0; i < 6; i++) ctx.fillRect((i * w) / 6 + 10, h * 0.15, w / 8, h * 0.7);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#F2EEE4';
+    ctx.font = `italic 600 ${Math.round(h * 0.42)}px Georgia, 'Times New Roman', serif`;
+    ctx.fillText('La Tienda de la Cooperativa', w / 2, h * 0.52, w * 0.86);
+    // Two little olives as a flourish.
+    ctx.fillStyle = '#7E8F2F';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.04, h * 0.5, h * 0.07, h * 0.1, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6E3B4E';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.96, h * 0.5, h * 0.07, h * 0.1, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}

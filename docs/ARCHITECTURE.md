@@ -29,12 +29,15 @@ decision can be revisited for the menus only.
 src/
 ├── main.ts                 # Bootstrap: create Game, attach to #app, start loop
 ├── game.ts                 # Composition root: wires systems, world, renderer, UI
+├── launch-options.ts       # URL options: ?debug, ?seed, ?quality, ?tod
 ├── core/                   # Generic, engine-agnostic utilities (no three.js)
-│   ├── loop.ts             # Fixed-timestep simulation clock + render callback
+│   ├── loop.ts             # Fixed-timestep simulation clock + FrameTimer (clamped rAF deltas)
 │   ├── events.ts           # Typed event bus
 │   ├── rng.ts              # Seeded PRNG (mulberry32) + hash helpers
 │   ├── format.ts           # formatNumber(), formatRate(), formatDuration()
-│   └── math.ts             # clamp, lerp, floorWithTolerance, ring area helpers
+│   ├── math.ts             # clamp, lerp, floorWithTolerance, ring area helpers
+│   ├── noise.ts            # Seeded 2D value noise + fBm (terrain hills, colour patches)
+│   └── collision.ts        # 2D circle / oriented-box colliders and push-out resolution
 ├── config/                 # Pure data tables, typed. Single source of truth for balance
 │   ├── zones.ts
 │   ├── tools.ts
@@ -47,6 +50,7 @@ src/
 │   ├── milestones.ts       # harvest milestones (toasts)
 │   ├── balance.ts          # balance bot parameters and pacing targets
 │   ├── item.ts             # ItemConfig: fields shared by every shop item
+│   ├── player.ts           # Eye height, collision radius, gravity, jump, mouse sensitivity
 │   └── constants.ts        # OLIVES_PER_KG, KG_PER_LITRE, WORKER_PRICE_GROWTH, SIM_HZ…
 ├── sim/                    # Game rules. Pure TypeScript, no DOM/three.js, fully unit-tested
 │   ├── state.ts            # GameState type + createInitialState()
@@ -72,22 +76,28 @@ src/
 ├── render/                 # Everything three.js
 │   ├── renderer.ts         # WebGLRenderer, resize, quality presets
 │   ├── scene.ts            # Scene graph root, fog
-│   ├── sky.ts              # Gradient sky dome + sun, time-of-day keyframes
+│   ├── sky.ts              # Gradient sky dome, sun (camera-following shadows), hemisphere light
+│   ├── time-of-day.ts      # Pure keyframe blend: sun, sky, fog and hemisphere colours from 0..1
 │   ├── terrain.ts          # Ground chunks + canopy progress map shader
 │   ├── trees.ts            # Near/mid LOD InstancedMeshes, chunk streaming
 │   ├── olives.ts           # Representative olive instances on near trees
-│   ├── base.ts             # Cortijo, hopper, shop, silo, props
+│   ├── base.ts             # Cortijo, hopper, shop, silo, props, Grandpa's Tree (merged / instanced)
+│   ├── base-layout.ts      # Pure placement data: buildings, props, spawn, decorative Z1 ring
 │   ├── walls.ts            # Ring walls, gates, outposts
 │   ├── viewmodel.ts        # First-person tool layer (separate pass)
 │   ├── workers.ts          # Representative worker/robot/drone actors
 │   └── effects.ts          # Particles, rings, beams, pour streams
 ├── assets/                 # Procedural geometry builders (seeded, pure functions → geometry)
-│   ├── tree.ts  olive.ts  buildings.ts  tools.ts  vehicles.ts  characters.ts
+│   ├── geometry.ts         # Shared helpers: non-indexed coloured parts, jitter, merge, smoke-test checks
+│   ├── palette.ts          # ART_DIRECTION palette + supporting tones
+│   ├── tree.ts  olive.ts  buildings.ts  hands.ts  tools.ts  vehicles.ts  characters.ts
 ├── player/
 │   ├── input.ts            # Keyboard/mouse state, pointer lock
 │   ├── controller.ts       # Movement, sprint, jump, jetpack, simple collision
 │   └── interaction.ts      # Raycast/aim → targets, interact prompts
 ├── ui/
+│   ├── overlay.ts          # Click-to-play start screen and pause overlay (Phase 2, minimal)
+│   ├── debug-panel.ts      # lil-gui + Stats, loaded with a dynamic import() only with ?debug
 │   ├── hud.ts  shop.ts  menus.ts  toasts.ts  stats-overlay.ts  ending.ts
 │   └── styles.css
 ├── audio/
@@ -277,4 +287,22 @@ get smoke tests: they return a geometry with a vertex count within budget and no
 - lil-gui panel: add coins, set owned tiers, unlock zones, time scale, teleport to zone, toggle LOD rings,
   wireframe, show chunk borders.
 - three.js `Stats` (fps, ms, memory). Renderer info shows draw calls and triangles.
-- `window.__bot` exposes `state` and `treeStore` in the console.
+- `window.__bot` exposes handles in the console (only with `?debug`). Phase 2: `game`, `renderer`, `scene`,
+  `camera`, `player` (live snapshot), `setTimeOfDay(f)`, `setQuality(name)` and `teleport(x, z, yaw?)`. Phase 3 adds
+  `state` and `treeStore`.
+- `ui/debug-panel.ts` is loaded with a dynamic `import()`, so lil-gui and Stats live in their own chunk.
+- Phase 2 panel: time-of-day slider, quality preset, fog density, teleport to the base, player position, renderer
+  info. The economy controls (coins, tiers, time scale, zones) arrive with Phase 3.
+
+## 10. Rendering notes (Phase 2)
+
+- **Two passes per frame**: the world, then `clearDepth()`, then the viewmodel scene (hands) with its own camera and
+  lights. `renderer.autoClear` and `renderer.info.autoReset` are off; `game.ts` clears and resets them per frame.
+- **Static base**: all buildings and props are merged into one geometry with one shared vertex-coloured,
+  flat-shaded `MeshStandardMaterial`. The chalkboard sign is the only textured mesh. Decorative trees are one
+  `InstancedMesh` per seeded variant. The base view is about 25 draw calls (including the shadow pass) and
+  65 K triangles, most of them terrain.
+- **Collision** is 2D (`core/collision.ts`): circles for trunks and posts, oriented boxes for buildings. Builders
+  return colliders in local space; `render/base.ts` moves them to world space.
+- **Ground height** comes from the pure `terrainHeight()` in `render/terrain.ts`, injected into the controller, so
+  `player/` does not depend on `render/`.
