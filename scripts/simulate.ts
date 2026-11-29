@@ -49,10 +49,10 @@ const longestGap = Math.max(...times.slice(1).map((t, i) => t - (times[i] ?? 0))
 console.log(`Purchases: ${result.purchases.length}, longest gap: ${clock(longestGap).trim()}`);
 console.log(`Capacity-limited seconds: ${result.capacityLimitedS}`);
 
-console.log('\nSoftlock check (next zone: revenue − items − price = margin)');
+console.log('\nSoftlock check (next zone: revenue − items − earlier land − price = margin)');
 for (const row of softlockTable()) {
   console.log(
     `  Z${row.zone}: ${formatNumber(row.revenue)} (×${row.priceMultiplier}) − ${formatNumber(row.itemsCost)} − ` +
-      `${formatNumber(row.zonePrice)} = ${formatNumber(row.margin)}`,
+      `${formatNumber(row.landCost)} − ${formatNumber(row.zonePrice)} = ${formatNumber(row.margin)}`,
   );
 }

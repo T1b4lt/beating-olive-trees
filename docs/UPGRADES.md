@@ -160,6 +160,7 @@ Buying a zone opens its gates, adds its outposts (Z3+), and reveals the zone's i
 Zone 6 holds 3 M olives per tree (6 T olives in all) since Phase 1, so the chrono-vara has a final sprint to
 enjoy; see [ECONOMY.md § 5](ECONOMY.md#5-simulation-results).
 
-Design rule (**no softlocks**): the price of the next zone, plus every non-stacking item unlocked so far, must be
-lower than the total revenue of the zones already owned, sold at the price multiplier reachable in them. The
-check is laid out in [ECONOMY.md § 6](ECONOMY.md#6-softlock-safety), and the balance tests in Phase 1 enforce it.
+Design rule (**no softlocks**): the price of the next zone, plus the land already bought and every non-stacking
+item unlocked so far, must be lower than the total revenue of the zones already owned, sold at the price multiplier
+reachable in them. The check is laid out in [ECONOMY.md § 6](ECONOMY.md#6-softlock-safety), and the balance tests
+in Phase 1 enforce it.

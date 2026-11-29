@@ -28,7 +28,7 @@ export const ZONES: readonly ZoneConfig[] = [
 ];
 
 /** Olives in a zone at the start of the game. */
-export function zoneOlives(zone: ZoneConfig): number {
+export function zoneOlives(zone: Pick<ZoneConfig, 'trees' | 'olivesPerTree'>): number {
   return zone.trees * zone.olivesPerTree;
 }
 

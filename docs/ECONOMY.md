@@ -203,18 +203,19 @@ visual reach still grows from 200 m to 1.5 km.
 
 ## 6. Softlock safety
 
-The next zone's price, plus every non-stacking item unlocked so far, must be lower than the total revenue of the
-owned zones. Revenue is counted at the price multiplier reachable in those zones. `src/sim/softlock.ts` computes
-this table from config (`just simulate` prints it), and `balance.test.ts` fails if any margin is not positive.
+The next zone's price, plus the land already bought (Z1 … Z(n−1)) and every non-stacking item unlocked so far, must
+be lower than the total revenue of the owned zones. Revenue is counted at the price multiplier reachable in those
+zones. Workers stack, so they are optional and left out. `src/sim/softlock.ts` computes this table from config
+(`just simulate` prints it), and `balance.test.ts` fails if any margin is not positive.
 
-| Next zone | Revenue of owned zones | Items unlocked so far | Zone price | Margin   |
-| --------- | ---------------------- | --------------------- | ---------- | -------- |
-| Z1        | 500 × 1 = 500          | 125                   | 300        | ✅ 75    |
-| Z2        | ≈ 90.7 K (Z1 at ×1.5)  | ≈ 16.5 K              | 25 K       | ✅ 49 K  |
-| Z3        | ≈ 15.2 M (Z2 at ×3)    | ≈ 2.92 M              | 2 M        | ✅ 10 M  |
-| Z4        | ≈ 1.23 B (Z3 at ×6)    | ≈ 579 M               | 100 M      | ✅ 551 M |
-| Z5        | ≈ 116 B (Z4 at ×15)    | ≈ 33.6 B              | 5 B        | ✅ 77 B  |
-| Z6        | ≈ 7.79 T (Z5 at ×37.5) | ≈ 3.97 T              | 300 B      | ✅ 3.5 T |
+| Next zone | Revenue of owned zones | Items unlocked so far | Earlier land | Zone price | Margin    |
+| --------- | ---------------------- | --------------------- | ------------ | ---------- | --------- |
+| Z1        | 500 × 1 = 500          | 125                   | 0            | 300        | ✅ 75     |
+| Z2        | ≈ 90.7 K (Z1 at ×1.5)  | ≈ 16.5 K              | 300          | 25 K       | ✅ 48.9 K |
+| Z3        | ≈ 15.2 M (Z2 at ×3)    | ≈ 2.92 M              | ≈ 25.3 K     | 2 M        | ✅ 10.2 M |
+| Z4        | ≈ 1.23 B (Z3 at ×6)    | ≈ 579 M               | ≈ 2.03 M     | 100 M      | ✅ 549 M  |
+| Z5        | ≈ 116 B (Z4 at ×15)    | ≈ 33.6 B              | ≈ 102 M      | 5 B        | ✅ 76.9 B |
+| Z6        | ≈ 7.79 T (Z5 at ×37.5) | ≈ 3.97 T              | ≈ 5.10 B     | 300 B      | ✅ 3.51 T |
 
 ## 7. Number formatting
 
