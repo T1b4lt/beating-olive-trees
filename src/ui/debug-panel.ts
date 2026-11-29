@@ -35,6 +35,18 @@ export interface DebugPanel {
 /** How often the text read-outs refresh, in frames. */
 const READOUT_EVERY_FRAMES = 15;
 
+/** Writes `value` into `params[key]` and refreshes the controller, only when it changed. */
+function syncControl<T extends object, K extends keyof T>(
+  params: T,
+  key: K,
+  value: T[K],
+  controller: { updateDisplay: () => unknown },
+): void {
+  if (params[key] === value) return;
+  params[key] = value;
+  controller.updateDisplay();
+}
+
 /** Builds the panel and the Stats meter. */
 export function createDebugPanel(handles: DebugHandles): DebugPanel {
   const gui = new GUI({ title: 'Debug (?debug)' });
@@ -52,7 +64,7 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
     fogDensity: handles.fog.density,
     teleportToBase: () => handles.teleportToBase(),
   };
-  world
+  const timeOfDay = world
     .add(params, 'timeOfDay', 0, 1, 0.001)
     .name('Time of day')
     .onChange((value: number) => handles.setTimeOfDay(value));
@@ -63,7 +75,7 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
       const needsReload = handles.setQuality(value);
       quality.name(needsReload ? 'Quality (reload for AA)' : 'Quality');
     });
-  world
+  const fogDensity = world
     .add(params, 'fogDensity', 0, 0.02, 0.0005)
     .name('Fog density')
     .onChange((value: number) => {
@@ -94,6 +106,10 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
     position.position = `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
     for (const controller of infoControllers) controller.updateDisplay();
     positionController.updateDisplay();
+    // Values can also change from the console (`window.__bot`), so keep the controls in sync.
+    syncControl(params, 'timeOfDay', handles.getTimeOfDay(), timeOfDay);
+    syncControl(params, 'quality', handles.getQuality(), quality);
+    syncControl(params, 'fogDensity', handles.fog.density, fogDensity);
   });
 
   return {
