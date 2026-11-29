@@ -8,7 +8,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | Phase | Name                                  | Branch                          | Status |
 | ----- | ------------------------------------- | ------------------------------- | ------ |
 | 0     | Foundations                           | `feat/phase-0-foundations`      | ✅     |
-| 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ⬜     |
+| 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | 🟨     |
 | 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ⬜     |
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ⬜     |
 | 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ⬜     |
@@ -56,21 +56,21 @@ dev server shows the placeholder scene.
 
 Goal: the whole economy works and is proven without any graphics.
 
-- [ ] `core/`: `rng.ts`, `format.ts` (full and short modes), `events.ts` (typed bus), `loop.ts` (fixed-step clock),
+- [x] `core/`: `rng.ts`, `format.ts` (full and short modes), `events.ts` (typed bus), `loop.ts` (fixed-step clock),
       `math.ts`
-- [ ] `config/`: zones, tools, nets, carrying, movement, workers, value, land, and constants, typed from
+- [x] `config/`: zones, tools, nets, carrying, movement, workers, value, land, and constants, typed from
       `UPGRADES.md`
-- [ ] `sim/state.ts`: `GameState` + `createInitialState()`
-- [ ] `sim/economy.ts` + `sim/shop.ts`: prices, unlock rules, visible and next items, `buy()` with validation
-- [ ] `sim/harvest.ts`: rate split, net rule, capacity clamp, accumulators, owned-zone check (on a `TreeStore`
+- [x] `sim/state.ts`: `GameState` + `createInitialState()`
+- [x] `sim/economy.ts` + `sim/shop.ts`: prices, unlock rules, visible and next items, `buy()` with validation
+- [x] `sim/harvest.ts`: rate split, net rule, capacity clamp, accumulators, owned-zone check (on a `TreeStore`
       interface)
-- [ ] `sim/inventory.ts`: deposit, sell, auto-deposit (pipeline and pocket sack), auto-sell
-- [ ] `sim/workers.ts`: frontier harvesting against an in-memory `TreeStore` mock
-- [ ] `sim/progression.ts`: zone completion, milestones, end condition, time-of-day factor
-- [ ] Unit tests for every module above (see the test table in `ARCHITECTURE.md`)
-- [ ] `scripts/simulate.ts`: port of `docs/prototypes/balance-sim.mjs` onto the real config and sim functions
-- [ ] `balance.test.ts`: bot completes in 45–70 min, no purchase gap > 5 min, every item bought, softlock margins > 0
-- [ ] Fix the known tuning issues listed in `ECONOMY.md § 5` and update `UPGRADES.md` and `ECONOMY.md` with
+- [x] `sim/inventory.ts`: deposit, sell, auto-deposit (pipeline and pocket sack), auto-sell
+- [x] `sim/workers.ts`: frontier harvesting against an in-memory `TreeStore` mock
+- [x] `sim/progression.ts`: zone completion, milestones, end condition, time-of-day factor
+- [x] Unit tests for every module above (see the test table in `ARCHITECTURE.md`)
+- [x] `scripts/simulate.ts`: port of `docs/prototypes/balance-sim.mjs` onto the real config and sim functions
+- [x] `balance.test.ts`: bot completes in 45–70 min, no purchase gap > 5 min, every item bought, softlock margins > 0
+- [x] Fix the known tuning issues listed in `ECONOMY.md § 5` and update `UPGRADES.md` and `ECONOMY.md` with
       the new timeline
 
 **Done when** `just simulate` prints a complete timeline within the targets and all sim tests pass.

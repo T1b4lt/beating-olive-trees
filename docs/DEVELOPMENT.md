@@ -15,22 +15,22 @@ just dev       # Vite dev server at http://localhost:5173 (add ?debug for the de
 
 ## 3. `just` recipes
 
-| Recipe              | What it does                                                               |
-| ------------------- | -------------------------------------------------------------------------- |
-| `just install`      | `npm ci` (its `prepare` script installs the Husky hooks)                   |
-| `just dev`          | Start the Vite dev server                                                  |
-| `just build`        | Type-check and production build into `dist/`                               |
-| `just preview`      | Serve the production build locally                                         |
-| `just format`       | Prettier: write                                                            |
-| `just format-check` | Prettier: check only                                                       |
-| `just lint`         | ESLint                                                                     |
-| `just lint-fix`     | ESLint with `--fix`                                                        |
-| `just typecheck`    | `tsc --noEmit` (project references)                                        |
-| `just test`         | Vitest, single run                                                         |
-| `just test-watch`   | Vitest, watch mode                                                         |
-| `just coverage`     | Vitest with coverage report                                                |
-| `just simulate`     | Run the balance bot (`scripts/simulate.ts`) and print the timeline         |
-| `just check`        | `format-check` + `lint` + `typecheck` + `test`. **Run before every push.** |
+| Recipe              | What it does                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `just install`      | `npm ci` (its `prepare` script installs the Husky hooks)                                    |
+| `just dev`          | Start the Vite dev server                                                                   |
+| `just build`        | Type-check and production build into `dist/`                                                |
+| `just preview`      | Serve the production build locally                                                          |
+| `just format`       | Prettier: write                                                                             |
+| `just format-check` | Prettier: check only                                                                        |
+| `just lint`         | ESLint                                                                                      |
+| `just lint-fix`     | ESLint with `--fix`                                                                         |
+| `just typecheck`    | `tsc --noEmit` (project references)                                                         |
+| `just test`         | Vitest, single run                                                                          |
+| `just test-watch`   | Vitest, watch mode                                                                          |
+| `just coverage`     | Vitest with coverage report                                                                 |
+| `just simulate`     | Run the balance bot (`scripts/simulate.ts`) and print the timeline (`--all` for every unit) |
+| `just check`        | `format-check` + `lint` + `typecheck` + `test`. **Run before every push.**                  |
 
 Every recipe wraps an `npm run` script, so the project also works without `just`.
 

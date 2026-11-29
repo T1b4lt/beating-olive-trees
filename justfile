@@ -52,9 +52,9 @@ test-watch:
 coverage:
     npm run coverage
 
-# Run the balance simulation bot
-simulate:
-    npm run simulate
+# Run the balance simulation bot (pass --all to list every worker unit)
+simulate *args:
+    npm run simulate -- {{args}}
 
 # Full quality gate: format, lint, type check and tests (run before every push)
 check: format-check lint typecheck test
