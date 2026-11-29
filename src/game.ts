@@ -347,17 +347,20 @@ export function createGame(options: GameOptions): Game {
     if (!running) return;
     const dtS = timer.tick(nowMs);
     picksThisFrame = 0;
-    const active = worldInput(mode) && (input.isLocked() || botDriven);
+    const takesInput = (): boolean => worldInput(mode) && (input.isLocked() || botDriven);
+    const lookActive = takesInput();
 
     // Input: look, discrete actions, movement.
-    const look = active ? input.consumeMouseDelta() : { dx: 0, dy: 0 };
+    const look = lookActive ? input.consumeMouseDelta() : { dx: 0, dy: 0 };
     const presses = [...input.consumePresses(), ...botPresses.splice(0)];
     const wheel = wheelStep(input.consumeWheel());
-    if (active) {
+    if (lookActive) {
       player = applyLook(player, look.dx, look.dy, MOUSE_SENSITIVITY_RAD_PER_PX);
       for (const code of presses) if (mode === 'playing') handleKey(code);
       if (wheel !== 0 && mode === 'playing') equip(ctx, cycleTool(state.owned.equippedTool, state.owned.tool, wheel));
     }
+    // A key may have opened the shop: movement and the tool stop on this very frame, not the next one.
+    const active = takesInput();
     if (state.owned.movement !== tuningMovement) {
       tuningMovement = state.owned.movement;
       tuning = tuningFor(state);
