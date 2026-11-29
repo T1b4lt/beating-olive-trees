@@ -211,7 +211,10 @@ is one of `unknown-item`, `already-owned`, `out-of-order`, `locked` and `unaffor
 ### 5.1 Layout (deterministic)
 
 The layout is built once at startup inside a **Web Worker** (`world/layout.worker.ts`, started by
-`layout-client.ts`), behind a short loading screen (target < 1 s; measured about 0.45–0.6 s in Chrome and Node):
+`layout-client.ts`), behind a short loading screen (target < 1 s; measured about 0.45–0.6 s in Chrome and Node).
+The main thread builds it instead only when the worker cannot be created or loaded; a build that fails inside a
+working worker (`ok: false`) is shown on the loading screen, since retrying on the main thread would freeze the page
+and fail the same way:
 
 1. Make grid candidates: a 7 m grid for Z1–Z5 and a 10 m grid for Z6, each with a seeded offset and a seeded
    ±1 m jitter per point. The base clearing (r < 30 m) is left out, and so is a 6 m clearing around every outpost
@@ -263,8 +266,11 @@ the render catalog through an injected `boundsOf`):
 - `raycast(origin, dir, reach)`: stops at buildings and terrain first (§ 6), then visits the chunks under the ray's
   footprint widened by the largest canopy, and tests the trees near the footprint against their aim volume.
 - `treesInRadius(x, z, r)` and `treesInCone(origin, dir, halfAngle, range)` (a sector on the ground plane) iterate the
-  chunks that overlap the circle; chunks entirely inside are copied without distance tests. With
-  `{ withOlives: true }` chunks without olives are skipped (the per-chunk counters) and empty trees filtered out.
+  chunks that overlap the circle; chunks entirely inside are copied without distance tests. The cone works for any
+  half-angle: up to π/2 it rejects the trees behind the origin, beyond it (up to π) it also takes the ones behind
+  within the half-angle. With `{ withOlives: true }` chunks without olives are skipped (the per-chunk counters) and
+  empty trees filtered out. The olive data comes from one `olives: { hasOlives, chunkLiveTrees? }` option; a
+  `withOlives` query on an index built without it throws instead of silently returning every tree.
 - `nearestTrees(x, z, n, maxRadius)`: the `n` nearest trees, for the olive pool.
 - The id lists are views into one reused buffer, so a query allocates nothing in steady state.
 
