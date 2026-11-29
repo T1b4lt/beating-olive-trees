@@ -2,7 +2,7 @@
 
 ## 1. Requirements
 
-- **Node.js 22 LTS or newer** (pinned in `.nvmrc`) and **npm**.
+- **Node.js 22 or newer** (`.nvmrc` pins 26, which CI uses) and **npm**.
 - **just** ([installation](https://github.com/casey/just#installation)).
 - A desktop browser with WebGL2 (Chrome, Firefox, Edge, Safari 17+).
 
@@ -17,7 +17,7 @@ just dev       # Vite dev server at http://localhost:5173 (add ?debug for the de
 
 | Recipe              | What it does                                                               |
 | ------------------- | -------------------------------------------------------------------------- |
-| `just install`      | `npm ci` and Husky installation                                            |
+| `just install`      | `npm ci` (its `prepare` script installs the Husky hooks)                   |
 | `just dev`          | Start the Vite dev server                                                  |
 | `just build`        | Type-check and production build into `dist/`                               |
 | `just preview`      | Serve the production build locally                                         |

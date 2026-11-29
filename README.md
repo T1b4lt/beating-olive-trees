@@ -8,13 +8,15 @@ Built with TypeScript, Vite and three.js. All assets are generated procedurally 
 
 ## Quick start
 
+Requirements: Node.js 22+ (see `.nvmrc`), npm and [just](https://github.com/casey/just).
+
 ```sh
-npm install
-npm run dev
+just install   # install dependencies and git hooks
+just dev       # start the dev server at http://localhost:5173
+just check     # format, lint, type check and tests (run before every push)
 ```
 
-The full tooling (`just`, git hooks, CI) is set up in Phase 0 of the roadmap. See
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Run `just` to list every recipe. More details are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Documentation
 

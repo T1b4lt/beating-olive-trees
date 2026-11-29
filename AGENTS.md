@@ -30,7 +30,13 @@
 
 ## Project Structure
 
-WIP
+- Language: **TypeScript** (strict) with Vite and three.js. React has been removed.
+- `docs/`: design, research, economy, architecture, development guide and roadmap. Start at `docs/README.md`.
+- `src/main.ts`: entry point. `src/<module>/`: `core`, `config`, `sim`, `world`, `render`, `assets`, `player`,
+  `ui`, `audio`, `persistence`. Their responsibilities and dependency rules are in `docs/ARCHITECTURE.md`.
+- `scripts/`: Node scripts run with `tsx` (for example the balance simulator, `just simulate`).
+- Tests are colocated as `*.test.ts` and run with Vitest.
+- Tooling: `justfile`, `.husky/` (pre-commit, commit-msg, pre-push), `.github/workflows/ci.yml`.
 
 ## Before pushing
 
