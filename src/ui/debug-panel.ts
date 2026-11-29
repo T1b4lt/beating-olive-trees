@@ -2,26 +2,34 @@
  * Debug panel behind `?debug` (docs/ARCHITECTURE.md § 9): lil-gui plus three.js `Stats`. `game.ts` loads this module
  * with a dynamic `import()`, so lil-gui and Stats stay out of the main bundle.
  *
- * Controls: time of day, quality preset, fog density, teleport to the base, player position and renderer info
- * (draw calls, triangles), plus the Phase 3 economy controls: simulation time scale, add coins, unlock the next zone
- * and live read-outs of coins, carried load and storage. Economy changes go through the handles, which call `sim/`.
+ * Controls: time of day, quality preset, fog density, teleport (base, every zone, every outpost), hover height,
+ * player position and renderer info (draw calls, triangles, streaming counters), plus the economy controls:
+ * simulation time scale, add coins, unlock the next zone or every zone, and live read-outs of coins, carried load
+ * and storage. Economy changes go through the handles, which call `sim/`.
  */
 import GUI from 'lil-gui';
-import type { FogExp2, WebGLRenderer } from 'three';
+import type { WebGLRenderer } from 'three';
 import Stats from 'three/addons/libs/stats.module.js';
 import type { QualityName } from '../render/renderer.ts';
 
 /** What the panel can read and control. */
 export interface DebugHandles {
   readonly renderer: WebGLRenderer;
-  readonly fog: FogExp2;
+  /** Fog density on the ground (it thins out with height). */
+  readonly getFogDensity: () => number;
+  readonly setFogDensity: (density: number) => void;
   readonly qualityNames: readonly QualityName[];
   readonly getTimeOfDay: () => number;
   readonly setTimeOfDay: (factor: number) => void;
   readonly getQuality: () => QualityName;
   /** Returns true when the change needs a reload (antialiasing). */
   readonly setQuality: (name: QualityName) => boolean;
-  readonly teleportToBase: () => void;
+  /** Names of the debug teleport targets (the base, every zone, every outpost). */
+  readonly teleportTargets: readonly string[];
+  readonly teleportTo: (name: string) => void;
+  /** Debug hover height above the ground (0 walks). */
+  readonly getHover: () => number;
+  readonly setHover: (height: number) => void;
   readonly getPlayerPosition: () => { readonly x: number; readonly y: number; readonly z: number };
   /** Registers a per-frame callback; returns an unsubscribe function. */
   readonly onFrame: (callback: () => void) => () => void;
@@ -32,6 +40,10 @@ export interface DebugHandles {
   readonly addCoins: (amount: number) => void;
   /** Buys the next zone for free. */
   readonly unlockNextZone: () => void;
+  /** Buys every zone for free. */
+  readonly unlockAllZones: () => void;
+  /** One line of streaming counters (tree instances, terrain tiles, wall segments, zone). */
+  readonly getWorldStats: () => string;
   /** Live economy numbers for the read-outs. */
   readonly getEconomy: () => { readonly coins: number; readonly carried: number; readonly storage: number };
 }
@@ -71,8 +83,10 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
   const params = {
     timeOfDay: handles.getTimeOfDay(),
     quality: handles.getQuality(),
-    fogDensity: handles.fog.density,
-    teleportToBase: () => handles.teleportToBase(),
+    fogDensity: handles.getFogDensity(),
+    target: handles.teleportTargets[0] ?? '',
+    teleport: () => handles.teleportTo(params.target),
+    hover: handles.getHover(),
   };
   const timeOfDay = world
     .add(params, 'timeOfDay', 0, 1, 0.001)
@@ -86,14 +100,17 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
       quality.name(needsReload ? 'Quality (reload for AA)' : 'Quality');
     });
   const fogDensity = world
-    .add(params, 'fogDensity', 0, 0.02, 0.0005)
+    .add(params, 'fogDensity', 0, 0.01, 0.0001)
     .name('Fog density')
-    .onChange((value: number) => {
-      handles.fog.density = value;
-    });
+    .onChange((value: number) => handles.setFogDensity(value));
 
   const player = gui.addFolder('Player');
-  player.add(params, 'teleportToBase').name('Teleport to base');
+  player.add(params, 'target', [...handles.teleportTargets]).name('Target');
+  player.add(params, 'teleport').name('Teleport');
+  const hover = player
+    .add(params, 'hover', 0, 300, 1)
+    .name('Hover height (m)')
+    .onChange((value: number) => handles.setHover(value));
   const position = { position: '' };
   const positionController = player.add(position, 'position').name('Position').disable();
 
@@ -104,6 +121,7 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
     add10k: () => handles.addCoins(1e4),
     add1m: () => handles.addCoins(1e6),
     unlockNextZone: () => handles.unlockNextZone(),
+    unlockAllZones: () => handles.unlockAllZones(),
     readout: '',
   };
   const timeScale = economy
@@ -114,11 +132,14 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
   economy.add(economyParams, 'add10k').name('+10 K coins');
   economy.add(economyParams, 'add1m').name('+1 M coins');
   economy.add(economyParams, 'unlockNextZone').name('Unlock next zone');
+  economy.add(economyParams, 'unlockAllZones').name('Unlock all zones');
   const economyReadout = economy.add(economyParams, 'readout').name('Coins / load / storage').disable();
 
   const info = { drawCalls: 0, triangles: 0, geometries: 0, textures: 0, programs: 0 };
   const render = gui.addFolder('Renderer');
   const infoControllers = (Object.keys(info) as (keyof typeof info)[]).map((key) => render.add(info, key).disable());
+  const world2 = { streaming: '' };
+  const streaming = render.add(world2, 'streaming').name('Streaming').disable();
 
   let frame = 0;
   const unsubscribe = handles.onFrame(() => {
@@ -134,6 +155,8 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
     const p = handles.getPlayerPosition();
     position.position = `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
     for (const controller of infoControllers) controller.updateDisplay();
+    world2.streaming = handles.getWorldStats();
+    streaming.updateDisplay();
     positionController.updateDisplay();
     const e = handles.getEconomy();
     economyParams.readout = `${Math.floor(e.coins)} / ${e.carried} / ${e.storage}`;
@@ -142,7 +165,8 @@ export function createDebugPanel(handles: DebugHandles): DebugPanel {
     // Values can also change from the console (`window.__bot`), so keep the controls in sync.
     syncControl(params, 'timeOfDay', handles.getTimeOfDay(), timeOfDay);
     syncControl(params, 'quality', handles.getQuality(), quality);
-    syncControl(params, 'fogDensity', handles.fog.density, fogDensity);
+    syncControl(params, 'fogDensity', handles.getFogDensity(), fogDensity);
+    syncControl(params, 'hover', handles.getHover(), hover);
   });
 
   return {

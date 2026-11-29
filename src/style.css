@@ -606,3 +606,104 @@ body {
   font-size: 0.8rem;
   opacity: 0.7;
 }
+
+/* Grove map (ui/grove-map.ts). */
+.grove-map {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(28 26 23 / 55%);
+}
+
+.grove-map[hidden] {
+  display: none;
+}
+
+.grove-map__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.8rem;
+  border: 2px solid rgb(242 238 228 / 25%);
+  border-radius: 0.8rem;
+  background: rgb(28 26 23 / 92%);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 45%);
+}
+
+.grove-map__title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.grove-map__canvas {
+  width: min(78vh, 90vw);
+  height: min(78vh, 90vw);
+  border-radius: 0.4rem;
+  image-rendering: pixelated;
+}
+
+.grove-map__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.grove-map__key::before {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.35rem;
+  vertical-align: -0.1rem;
+  border-radius: 0.15rem;
+  content: '';
+}
+
+.grove-map__key--loaded::before {
+  background: rgb(52 74 38);
+}
+
+.grove-map__key--harvested::before {
+  background: #9aaa7e;
+}
+
+.grove-map__key--outpost::before {
+  border: 1.5px solid #f2eee4;
+  background: #3e8e5a;
+}
+
+.grove-map__hint {
+  margin-left: auto;
+  opacity: 0.7;
+}
+
+/* Loading screen while the layout worker plants the grove (ui/loading.ts). */
+.loading {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  background: #1c1a17;
+}
+
+.loading[hidden] {
+  display: none;
+}
+
+.loading__title {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.loading__text {
+  opacity: 0.75;
+}

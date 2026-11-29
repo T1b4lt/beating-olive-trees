@@ -25,6 +25,7 @@ const CONTROLS: readonly (readonly [string, string])[] = [
   ['Left mouse', 'Harvest (hold)'],
   ['E', 'Deposit at the hopper, open the shop'],
   ['1–9 / wheel', 'Switch tools'],
+  ['M', 'Grove map (from Zone 3)'],
   ['Esc', 'Pause'],
 ];
 

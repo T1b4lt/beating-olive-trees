@@ -36,6 +36,8 @@ describe('promptFor', () => {
   it('says what E does at the hopper and the shop', () => {
     expect(promptFor({ ...base, interactable: 'hopper', carried: 5 })).toBe('deposit');
     expect(promptFor({ ...base, interactable: 'hopper' })).toBe('hopper-empty');
+    expect(promptFor({ ...base, closedGate: true, aimingAtTree: true })).toBe('gate');
+    expect(promptFor({ ...base, closedGate: true, carried: 100 })).toBe('full');
     expect(promptFor({ ...base, interactable: 'shop', carried: 100 })).toBe('shop');
   });
 
