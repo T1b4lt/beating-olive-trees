@@ -50,5 +50,5 @@ Every phase follows the same Git workflow:
 2. **Work**: implement the phase on that branch with conventional commits, ticking items in this roadmap as they are completed.
 3. **Pull request**: when the phase meets the definition of done, push the branch and open a pull request to `main` on GitHub.
 4. **Review**: the supervisor reviews the pull request. Feedback is addressed with new commits on the same branch.
-5. **Merge**: only after the supervisor gives the OK, merge the pull request into `main`.
+5. **Merge**: only after the supervisor gives the OK, merge (squash) the pull request into `main`.
 6. **Sync and clean up**: update the local `main` (`git checkout main && git pull`) and delete the phase branch both on the remote (`git push origin --delete feat/phase-X-...`) and locally (`git branch -d feat/phase-X-...`).
