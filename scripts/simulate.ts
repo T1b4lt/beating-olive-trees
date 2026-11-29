@@ -1,6 +1,7 @@
 /**
  * Balance simulation (see docs/ECONOMY.md § 4): runs the greedy bot on the real config and sim rules, then prints
- * the purchase timeline and a summary. Run with `just simulate` (add `--all` to list every worker unit).
+ * the purchase timeline, a summary, the softlock table and the worker-spammer check. Run with `just simulate`
+ * (add `--all` to list every worker unit).
  */
 import { formatNumber } from '../src/core/format.ts';
 import type { BotPurchase } from '../src/sim/balance-bot.ts';
@@ -54,4 +55,18 @@ for (const row of softlockTable()) {
     `  Z${row.zone}: ${formatNumber(row.revenue)} (×${row.priceMultiplier}) − ${formatNumber(row.itemsCost)} − ` +
       `${formatNumber(row.landCost)} − ${formatNumber(row.zonePrice)} = ${formatNumber(row.margin)}`,
   );
+}
+
+// The worker spammer (docs/ECONOMY.md § 6): every coin into workers, land only once the owned zones are empty, and
+// worker sell-back when it is short. It must still buy every zone and finish.
+const spammer = runBalanceBot({ strategy: 'workerSpammer', maxTimeS: 8 * 3600 });
+const refunded = spammer.sellBacks.reduce((sum, s) => sum + s.refund, 0);
+console.log(
+  `\nWorker spammer: ${spammer.completed ? 'COMPLETED' : 'STUCK'} at ${clock(spammer.timeS).trim()}; ` +
+    `sold back ${spammer.sellBacks.length} worker units for ${formatNumber(refunded)} coins`,
+);
+for (const land of spammer.purchases.filter((p) => p.track === 'land')) {
+  const sales = spammer.sellBacks.filter((s) => s.timeS === land.timeS);
+  const coins = sales.reduce((sum, s) => sum + s.refund, 0);
+  console.log(`  ${clock(land.timeS)}  ${land.itemId}  sold back ${sales.length} units (${formatNumber(coins)})`);
 }

@@ -17,6 +17,7 @@ describe('buildOliveGeometry', () => {
 
   it('has a cheap detail-0 version', () => {
     expect(triangleCount(buildOliveGeometry({ detail: 0 }))).toBe(20);
+    expect(triangleCount(buildOliveGeometry({ detail: 'far' }))).toBe(8);
   });
 });
 

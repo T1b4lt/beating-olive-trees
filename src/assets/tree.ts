@@ -3,7 +3,7 @@
  *
  * - **Near LOD**: a twisted, tapered, gnarled trunk of 2–3 segments that splits into 2–3 limbs, under a wide canopy
  *   of 5–9 jittered, vertically squashed icosahedrons. About 300–600 triangles, one merged geometry.
- * - **Mid LOD**: one tapered trunk plus 2–3 canopy blobs, about 60 triangles.
+ * - **Mid LOD**: one tapered four-sided trunk plus 2 canopy blobs, 48 triangles (up to 40,000 of them are drawn).
  *
  * Both LODs share the seeded proportions (height, canopy size), so the swap between them is not noticeable through
  * fog. The tree's origin is the centre of the trunk at ground level.
@@ -23,6 +23,8 @@ export interface OliveTreeOptions {
   readonly scale?: number;
   /** Extra silver in the canopy, 0–1 (harvested trees, the Elder Grove). */
   readonly silver?: number;
+  /** Trunk width multiplier (Elder trees have wider, older trunks). Does not change the seeded proportions. */
+  readonly trunkWidth?: number;
 }
 
 /** A built tree plus the numbers gameplay needs (collision, aiming). */
@@ -242,19 +244,19 @@ function buildNear(seed: number, shape: TreeShape, scale: number, rng: Rng): Buf
   return mergeParts(parts);
 }
 
-/** Mid LOD: a single tapered trunk segment and 2–3 canopy blobs. */
+/** Mid LOD: a single tapered four-sided trunk segment and two wide canopy blobs. */
 function buildMid(seed: number, shape: TreeShape, scale: number, rng: Rng): BufferGeometry {
   const top = new Vector3(0, shape.trunkHeight * scale, 0).addScaledVector(shape.lean, scale);
   const trunk = twistedTube(
     [new Vector3(0, -0.15 * scale, 0), top],
     [shape.trunkRadius * scale * 1.2, shape.trunkRadius * scale * 0.6],
-    5,
+    4,
     0.3,
     0.1,
     rng,
   );
   const parts: BufferGeometry[] = [paintBark(trunk, rng)];
-  const blobs = Math.min(3, shape.limbs);
+  const blobs = 2;
   const offset = randomRange(rng, 0, Math.PI * 2);
   for (let i = 0; i < blobs; i++) {
     const angle = offset + (i / blobs) * Math.PI * 2;
@@ -264,7 +266,7 @@ function buildMid(seed: number, shape: TreeShape, scale: number, rng: Rng): Buff
       top.y + (0.5 + 0.35 * shape.canopyHeight) * scale,
       top.z + Math.sin(angle) * dist,
     );
-    parts.push(canopyBlob(center, shape.canopyRadius * 0.7 * scale, 0.78, 0, seed + i * 7919, rng, shape.silver));
+    parts.push(canopyBlob(center, shape.canopyRadius * 0.78 * scale, 0.78, 0, seed + i * 7919, rng, shape.silver));
   }
   return mergeParts(parts);
 }
@@ -274,7 +276,8 @@ export function buildOliveTree(seed: number, options: OliveTreeOptions = {}): Ol
   const lod = options.lod ?? 'near';
   const scale = options.scale ?? 1;
   const rng = mulberry32(seed);
-  const shape = drawShape(rng, options.silver ?? 0);
+  const drawn = drawShape(rng, options.silver ?? 0);
+  const shape = { ...drawn, trunkRadius: drawn.trunkRadius * (options.trunkWidth ?? 1) };
   const geometry = lod === 'near' ? buildNear(seed, shape, scale, rng) : buildMid(seed, shape, scale, rng);
   const box = geometry.boundingBox;
   return {

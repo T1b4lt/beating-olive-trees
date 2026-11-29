@@ -74,6 +74,8 @@ export function promptText(kind: PromptKind, carried: number): string {
       return 'E: Shop';
     case 'full':
       return 'Basket full: take it to the hopper';
+    case 'gate':
+      return 'Gate locked: buy the next zone in shop (Land)';
     case 'locked':
       return 'Zone locked: buy in shop (Land)';
     case 'bare':

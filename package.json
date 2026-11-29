@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "simulate": "tsx scripts/simulate.ts",
+    "bench": "tsx scripts/bench-grove.ts",
     "prepare": "husky"
   },
   "devDependencies": {

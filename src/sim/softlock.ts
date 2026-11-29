@@ -1,9 +1,10 @@
 /**
- * The no-softlock check of docs/ECONOMY.md § 6, computed from config.
+ * The no-softlock check of docs/ECONOMY.md § 6, computed from config, and the in-game "out of olives" detection.
  *
  * Before buying zone n, the player can at most earn the revenue of zones 0 … n−1 at the price multiplier reachable
  * there. That must pay for zone n, the land of every earlier zone (Z1 … Z(n−1)) and every non-stacking item unlocked
- * so far (workers stack, so they are optional).
+ * so far. Workers stack without limit, so they are left out of the table: a player who spent too much on them sells
+ * units back (`sellWorker`, half the price of the last unit), and {@link landShortfall} tells the shop when to say so.
  */
 import { CARRYING } from '../config/carrying.ts';
 import { BASE_PRICE } from '../config/constants.ts';
@@ -17,6 +18,12 @@ import type { ValueConfig } from '../config/value.ts';
 import { AUTO_SELL, VALUES } from '../config/value.ts';
 import type { ZoneConfig } from '../config/zones.ts';
 import { ZONES, zoneOlives } from '../config/zones.ts';
+import type { TreeStore } from '../world/tree-store.ts';
+import { totalWorkerRefund } from './economy.ts';
+import { ownedOlivesLeft, unsoldValue } from './income.ts';
+import type { ShopItem } from './shop.ts';
+import { currentPrice, nextItem } from './shop.ts';
+import type { GameState } from './state.ts';
 
 /** One row of the softlock table. */
 export interface SoftlockRow {
@@ -78,4 +85,30 @@ export function softlockTable(config: SoftlockConfig = SOFTLOCK_CONFIG): Softloc
       margin: revenue - itemsCost - landCost - land.price,
     };
   });
+}
+
+/** The player is out of olives and short of the next land (see {@link landShortfall}). */
+export interface LandShortfall {
+  /** The next land purchase. */
+  readonly land: ShopItem;
+  /** Its price. */
+  readonly price: number;
+  /** Coins still missing after selling every olive harvested so far. */
+  readonly missing: number;
+  /** Coins that selling back every worker unit would return. */
+  readonly refundable: number;
+}
+
+/**
+ * Whether the player is stuck before the next zone: every owned tree is empty and coins plus the unsold olives
+ * (carried and in storage) do not cover the next land. Returns `null` when not stuck (or when every zone is owned).
+ * Selling workers back is then the way out, as long as `refundable` covers `missing`.
+ */
+export function landShortfall(state: GameState, store: TreeStore): LandShortfall | null {
+  const land = nextItem('land', state);
+  if (!land || ownedOlivesLeft(state, store) > 0) return null;
+  const price = currentPrice(land, state);
+  const missing = price - state.coins - unsoldValue(state);
+  if (missing <= 0) return null;
+  return { land, price, missing, refundable: totalWorkerRefund(state) };
 }

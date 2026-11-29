@@ -5,7 +5,7 @@
  * the short axis; the game shows them at ×3 so they read from a few metres away. Each tree mixes ripe, veraison and
  * green olives by a seeded ratio.
  */
-import { IcosahedronGeometry, type BufferGeometry, type ColorRepresentation } from 'three';
+import { IcosahedronGeometry, OctahedronGeometry, type BufferGeometry, type ColorRepresentation } from 'three';
 import { mulberry32 } from '../core/rng.ts';
 import { part } from './geometry.ts';
 import { PALETTE } from './palette.ts';
@@ -30,8 +30,11 @@ export const OLIVE_COLORS: Readonly<Record<OliveVariant, string>> = {
 export interface OliveGeometryOptions {
   /** Short-axis radius in metres. Defaults to the real radius times the display scale. */
   readonly radius?: number;
-  /** Icosahedron detail: 1 (80 triangles, default) or 0 (20 triangles, for olives in crates or far away). */
-  readonly detail?: 0 | 1;
+  /**
+   * Icosahedron detail: 1 (80 triangles, default) or 0 (20 triangles, for olives in crates), or `'far'`: an
+   * octahedron (8 triangles) for the olives on trees beyond the nearest few, a pixel or two on screen.
+   */
+  readonly detail?: 0 | 1 | 'far';
   /** Vertex colour. White (default) lets an instance colour or material colour show through. */
   readonly color?: ColorRepresentation;
 }
@@ -39,7 +42,9 @@ export interface OliveGeometryOptions {
 /** Builds one olive, centred on the origin, long axis along Z. */
 export function buildOliveGeometry(options: OliveGeometryOptions = {}): BufferGeometry {
   const radius = options.radius ?? OLIVE_RADIUS_M * OLIVE_DISPLAY_SCALE;
-  return part(new IcosahedronGeometry(1, options.detail ?? 1), options.color ?? '#FFFFFF', {
+  const detail = options.detail ?? 1;
+  const shape = detail === 'far' ? new OctahedronGeometry(1) : new IcosahedronGeometry(1, detail);
+  return part(shape, options.color ?? '#FFFFFF', {
     scale: [radius, radius, radius * 1.25],
   });
 }

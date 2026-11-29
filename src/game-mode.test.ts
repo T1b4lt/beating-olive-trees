@@ -45,6 +45,18 @@ describe('nextMode', () => {
     expect(run('playing', 'close-shop')).toBe('playing');
   });
 
+  it('opens the grove map from play, keeps the lock, and pauses when the lock is lost', () => {
+    expect(run('playing', 'open-map')).toBe('map');
+    expect(run('playing', 'open-map', 'close-map')).toBe('playing');
+    expect(run('playing', 'open-map', 'lock-lost')).toBe('paused');
+    expect(run('shop', 'open-map')).toBe('shop');
+    expect(run('paused', 'open-map')).toBe('paused');
+    expect(run('playing', 'open-map', 'open-shop')).toBe('map');
+    expect(simRuns('map')).toBe(true);
+    expect(worldInput('map')).toBe(false);
+    expect(overlayFor('map')).toBe('hidden');
+  });
+
   it('can be forced to play in debug runs', () => {
     expect(run('start', 'force-play')).toBe('playing');
     expect(run('shop', 'force-play')).toBe('playing');

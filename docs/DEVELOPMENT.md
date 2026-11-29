@@ -30,6 +30,7 @@ just dev       # Vite dev server at http://localhost:5173 (add ?debug for the de
 | `just test-watch`   | Vitest, watch mode                                                                          |
 | `just coverage`     | Vitest with coverage report                                                                 |
 | `just simulate`     | Run the balance bot (`scripts/simulate.ts`) and print the timeline (`--all` for every unit) |
+| `just bench`        | Benchmark the grove (`scripts/bench-grove.ts`): layout, memory, spatial queries, streaming  |
 | `just check`        | `format-check` + `lint` + `typecheck` + `test`. **Run before every push.**                  |
 
 Every recipe wraps an `npm run` script, so the project also works without `just`.
@@ -81,7 +82,12 @@ set to `/beating-olive-trees/`.
 
 - Use `?debug` to open lil-gui and the Stats meter. The Economy folder has a time scale (×1…×100), "+coins" buttons and
   "Unlock next zone", which together reach any zone in seconds.
-- Use `?seed=1234` to try a different world layout. The default seed is fixed.
+- Use `?seed=1234` to try a different world layout. The default seed is fixed. The layout (3.16 M trees) is built in a
+  Web Worker behind a loading screen; the console logs how long it took.
+- **Debug teleport** (Phase 4): the Player folder has a target list (the base, the middle of every zone, every
+  outpost) and a Teleport button, plus a hover height (0–300 m) to look at the grove from the air. "Unlock all zones"
+  in the Economy folder opens every gate and outpost. The Renderer folder shows streaming counters: close / near /
+  mid tree instances, queued chunks, terrain tiles and wall segments.
 - Use `?quality=low|medium|high` to pick the renderer preset. Antialiasing only changes on reload; the debug panel
   writes the choice into the URL so a reload keeps it.
 - Use `?tod=0..1` to start at a time of day (0 dawn, 0.5 noon, 1 golden hour).
@@ -92,6 +98,14 @@ set to `/beating-olive-trees/`.
   `__bot.play()` starts playing without the lock, `__bot.lookAt(x, y, z)` aims, `__bot.useTool(true)` holds the tool,
   `__bot.press('KeyE')` interacts, `__bot.setTimeScale(100)` speeds the simulation up, and `__bot.mode` tells the
   screen. The shop's buttons can be clicked through the DOM (`[data-buy=T2]`, `[data-sell]`, `[data-tab=land]`).
+  Phase 4 adds `__bot.walk(forward, right)` and `__bot.wheel(steps)` (keys and the wheel need the pointer lock),
+  `__bot.teleportTo('Z5')` (or any name in `__bot.teleportTargets`), `__bot.hover(height)`, `__bot.unlockAllZones()`,
+  `__bot.layout` and `__bot.trees` (the grove index: `byId`, `raycast`, `treesInRadius`, `treesInCone`,
+  `nearestTrees`), and `__bot.perf()` (draw calls, triangles, CPU and frame time, streaming counters).
+- Headless Chrome renders with SwiftShader (on the CPU), so a frame there takes 300–500 ms: scripted runs should wait
+  for frames (`requestAnimationFrame`) rather than fixed sleeps, or two teleports can land in the same frame.
 - The game starts behind a "Click to play" screen because pointer lock needs a user gesture. After pressing Esc,
   Chrome refuses a new lock for about a second; the pause screen asks you to click again.
 - To profile, Chrome Performance panel plus `renderer.info` (in the debug panel). Check draw calls first.
+- `just bench` measures the grove on the CPU: layout build time, world-data memory, the spatial queries (the worst
+  Zone 6 radius query must stay ≤ 2 ms) and the cost of a tree chunk, a terrain tile and the canopy map.

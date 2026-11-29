@@ -11,6 +11,10 @@
  * 3. efficiency items (carrying, movement, auto-sell), which do not change its rate, as soon as they cost at most
  *    `BOT_EFFICIENCY_BUDGET_S` of income and nothing more urgent is pending.
  *
+ * The `workerSpammer` strategy models the player of the Zone 6 softlock report: it puts every coin into workers
+ * (the best payback first, then the other rate upgrades), never saves for land, and only buys the next zone once
+ * the owned zones are empty, selling workers back (the least olives per refunded coin first) when it is short.
+ *
  * The grove is an aggregate `TreeStore` with one virtual tree per zone; per-tree detail does not change the economy.
  */
 import {
@@ -28,12 +32,12 @@ import { TOTAL_OLIVES, ZONES } from '../config/zones.ts';
 import { createAggregateTreeStore } from '../world/aggregate-tree-store.ts';
 import type { SimContext } from './context.ts';
 import { createSimContext } from './context.ts';
-import { itemAt, pricePerOlive, toolRate, workerRate } from './economy.ts';
+import { itemAt, pricePerOlive, toolRate, workerRate, workerRefund } from './economy.ts';
 import { harvestStep } from './harvest.ts';
 import { deposit, sellAll } from './inventory.ts';
 import { progressionStep } from './progression.ts';
 import type { ItemTrack, ShopItem } from './shop.ts';
-import { buy, currentPrice, findItem, isUnlocked, nextItem } from './shop.ts';
+import { buy, currentPrice, findItem, isUnlocked, nextItem, sellWorker } from './shop.ts';
 import type { GameState } from './state.ts';
 import { workersStep } from './workers.ts';
 
@@ -53,6 +57,19 @@ export interface BotPurchase {
   readonly first: boolean;
 }
 
+/** One worker unit sold back by the bot. */
+export interface BotSellBack {
+  /** Simulated time of the sale, in seconds. */
+  readonly timeS: number;
+  /** Worker id. */
+  readonly itemId: string;
+  /** Coins returned. */
+  readonly refund: number;
+}
+
+/** How the bot spends its coins. */
+export type BotStrategy = 'greedy' | 'workerSpammer';
+
 /** Outcome of a bot run. */
 export interface BotResult {
   /** Whether every olive was harvested before `maxTimeS`. */
@@ -63,6 +80,8 @@ export interface BotResult {
   readonly harvestedFraction: number;
   /** Every purchase, in order. */
   readonly purchases: readonly BotPurchase[];
+  /** Every worker unit sold back, in order (the greedy strategy never sells). */
+  readonly sellBacks: readonly BotSellBack[];
   /** Units owned per worker type at the end. */
   readonly workersOwned: readonly { readonly id: string; readonly name: string; readonly owned: number }[];
   /** Seconds in which the carried load filled up during the harvest (the carrying gear was too small). */
@@ -83,6 +102,8 @@ export interface BotOptions {
   readonly stepS?: number;
   /** Safety stop in seconds. */
   readonly maxTimeS?: number;
+  /** Spending strategy (default `greedy`). */
+  readonly strategy?: BotStrategy;
 }
 
 /** A purchase the bot is considering. */
@@ -156,6 +177,33 @@ function efficiencyCandidate(ctx: SimContext, budgetCoins: number): Candidate | 
     .sort((a, b) => a.price - b.price)[0];
 }
 
+/**
+ * Sells back worker units, the least olives per refunded coin first, until the coins cover `price` or no worker is
+ * left. Returns the sales.
+ */
+function sellBackFor(ctx: SimContext, price: number): BotSellBack[] {
+  const sales: BotSellBack[] = [];
+  const { state } = ctx;
+  while (state.coins < price) {
+    let pick = -1;
+    let pickScore = Infinity;
+    WORKERS.forEach((worker, i) => {
+      const owned = state.owned.workers[i] ?? 0;
+      if (owned < 1) return;
+      const score = worker.rate / workerRefund(i, owned);
+      if (score < pickScore) {
+        pick = i;
+        pickScore = score;
+      }
+    });
+    if (pick < 0) break;
+    const result = sellWorker(ctx, pick);
+    if (!result.ok) break;
+    sales.push({ timeS: state.timePlayedS, itemId: result.item.id, refund: result.refund });
+  }
+  return sales;
+}
+
 /** Runs the bot until the grove is empty or `maxTimeS` is reached. */
 export function runBalanceBot(options: BotOptions = {}): BotResult {
   const efficiency = options.activeEfficiency ?? BOT_ACTIVE_EFFICIENCY;
@@ -163,10 +211,12 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
   const budgetS = options.efficiencyBudgetS ?? BOT_EFFICIENCY_BUDGET_S;
   const stepS = options.stepS ?? BOT_STEP_S;
   const maxTimeS = options.maxTimeS ?? BOT_MAX_TIME_S;
+  const strategy = options.strategy ?? 'greedy';
 
   const ctx = createSimContext(createAggregateTreeStore(ZONES));
   const { state } = ctx;
   const purchases: BotPurchase[] = [];
+  const sellBacks: BotSellBack[] = [];
   let capacityLimitedS = 0;
 
   const purchase = (c: Candidate): void => {
@@ -177,6 +227,26 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     purchases.push({ timeS: state.timePlayedS, itemId: id, name, track: c.item.track, price: result.price, first });
   };
 
+  /** One shopping round of the worker spammer. */
+  const spam = (): void => {
+    const land = nextItem('land', state);
+    if (land && ownedOlivesLeft(ctx) === 0) {
+      const price = currentPrice(land, state);
+      sellBacks.push(...sellBackFor(ctx, price));
+      if (state.coins >= price) purchase({ item: land, price, payback: 0 });
+    }
+    for (;;) {
+      const candidates = rateCandidates(ctx, efficiency).sort((a, b) => a.payback - b.payback);
+      const best =
+        candidates.find((c) => c.item.track === 'worker' && c.price <= state.coins) ??
+        candidates.find((c) => c.price <= state.coins);
+      const income = (toolRate(state) * efficiency + workerRate(state)) * pricePerOlive(state);
+      const next = best ?? efficiencyCandidate(ctx, income * budgetS);
+      if (!next) break;
+      purchase(next);
+    }
+  };
+
   while (ctx.store.totalRemaining() > 0 && state.timePlayedS < maxTimeS) {
     const harvest = harvestStep(ctx, harvestTargets(ctx), stepS * efficiency);
     if (harvest.blocked === 'full') capacityLimitedS += stepS;
@@ -185,6 +255,11 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     sellAll(ctx);
     state.timePlayedS += stepS;
     progressionStep(ctx);
+
+    if (strategy === 'workerSpammer') {
+      spam();
+      continue;
+    }
 
     for (;;) {
       // Recomputed on every pass: a purchase earlier in this loop may have raised the rate.
@@ -208,6 +283,7 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     timeS: state.timePlayedS,
     harvestedFraction: 1 - ctx.store.totalRemaining() / TOTAL_OLIVES,
     purchases,
+    sellBacks,
     workersOwned: WORKERS.map((w, i) => ({ id: w.id, name: w.name, owned: state.owned.workers[i] ?? 0 })),
     capacityLimitedS,
     state,

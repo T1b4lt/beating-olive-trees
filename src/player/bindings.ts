@@ -1,10 +1,11 @@
 /**
- * Key bindings for the discrete actions of docs/GAME_DESIGN.md § 4: `E` to interact, `1`–`9` and the mouse wheel to
- * switch between owned tools. Pure functions, so the mapping and the tool cycling are unit-tested.
+ * Key bindings for the discrete actions of docs/GAME_DESIGN.md § 4: `E` to interact, `M` for the grove map, `1`–`9`
+ * and the mouse wheel to switch between owned tools. Pure functions, so the mapping and the tool cycling are unit-tested.
  */
 
 /** A discrete action triggered by a key press. */
-export type KeyAction = { readonly type: 'interact' } | { readonly type: 'tool-slot'; readonly slot: number };
+export type KeyAction =
+  { readonly type: 'interact' } | { readonly type: 'map' } | { readonly type: 'tool-slot'; readonly slot: number };
 
 /** Number of tool slots on the number keys. */
 export const TOOL_SLOTS = 9;
@@ -12,6 +13,7 @@ export const TOOL_SLOTS = 9;
 /** The action bound to a key (`KeyboardEvent.code`), or `null`. Slots are 0-based (`Digit1` is slot 0). */
 export function actionForKey(code: string): KeyAction | null {
   if (code === 'KeyE') return { type: 'interact' };
+  if (code === 'KeyM') return { type: 'map' };
   const match = /^(?:Digit|Numpad)([1-9])$/.exec(code);
   if (match?.[1]) return { type: 'tool-slot', slot: Number(match[1]) - 1 };
   return null;

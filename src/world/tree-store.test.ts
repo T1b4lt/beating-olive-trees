@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mulberry32, randomInt } from '../core/rng.ts';
 import { createAggregateTreeStore } from './aggregate-tree-store.ts';
 import { createMemoryTreeStore } from './memory-tree-store.ts';
-import type { TreeStore, ZoneSpec } from './tree-store.ts';
+import { walkFrontier, type TreeStore, type ZoneSpec } from './tree-store.ts';
 
 const ZONES: ZoneSpec[] = [
   { trees: 1, olivesPerTree: 50 },
@@ -101,5 +101,85 @@ describe('createMemoryTreeStore', () => {
 
   it('rejects trees that do not fit in 32 bits', () => {
     expect(() => createMemoryTreeStore([{ trees: 1, olivesPerTree: 2 ** 32 }])).toThrow(RangeError);
+  });
+});
+
+describe.each([
+  ['memory', createMemoryTreeStore],
+  ['aggregate', createAggregateTreeStore],
+])('%s takeFromFrontier', (_name, create) => {
+  it('walks outward, passes emptied trees and stops at the end', () => {
+    const store = create(ZONES);
+    const end = store.zoneRange(1).end;
+    const first = store.takeFromFrontier(0, end, 70);
+    expect(first.taken).toBe(70);
+    expect(store.remaining(0)).toBe(0);
+    expect(first.frontier).toBe(1);
+    const all = store.takeFromFrontier(first.frontier, end, 1e9);
+    expect(all.taken).toBe(380);
+    expect(store.zoneRemaining(1)).toBe(0);
+    expect(all.frontier).toBe(end);
+    expect(store.takeFromFrontier(all.frontier, end, 10)).toEqual({ taken: 0, frontier: end });
+  });
+
+  it('matches the generic walk under random operations', () => {
+    const a = create(ZONES);
+    const b = create(ZONES);
+    const rng = mulberry32(5);
+    let fa = 0;
+    let fb = 0;
+    for (let i = 0; i < 300; i++) {
+      const id = randomInt(rng, 0, a.treeCount);
+      const bite = randomInt(rng, 0, 30);
+      a.take(id, bite);
+      b.take(id, bite);
+      const amount = randomInt(rng, 0, 60);
+      const ra = a.takeFromFrontier(fa, a.treeCount, amount);
+      const rb = walkFrontier(b, fb, b.treeCount, amount);
+      expect(ra).toEqual(rb);
+      fa = ra.frontier;
+      fb = rb.frontier;
+    }
+  });
+});
+
+describe('createMemoryTreeStore chunks', () => {
+  /** Three chunks: ids 0–4, 5–9 and 10–14. */
+  const chunked = () => createMemoryTreeStore(ZONES, { chunkCount: 3, chunkOf: (id) => Math.floor(id / 5) });
+
+  it('marks changed chunks dirty once until drained', () => {
+    const store = chunked();
+    expect(store.drainDirtyChunks()).toEqual([]);
+    store.take(12, 1);
+    store.take(3, 1);
+    store.take(13, 1);
+    store.take(4, 0);
+    expect(store.drainDirtyChunks()).toEqual([2, 0]);
+    expect(store.drainDirtyChunks()).toEqual([]);
+    store.takeFromFrontier(0, 15, 599); // chunk 0 holds 449 now, chunk 1 holds 150
+    expect(store.drainDirtyChunks()).toEqual([0, 1]);
+  });
+
+  it('keeps aggregates and live-tree counts consistent under random operations (property test)', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const store = chunked();
+      const rng = mulberry32(seed);
+      let frontier = 0;
+      for (let i = 0; i < 1_500; i++) {
+        if (rng() < 0.8) store.take(randomInt(rng, 0, store.treeCount), randomInt(rng, 0, 60));
+        else frontier = store.takeFromFrontier(frontier, store.treeCount, randomInt(rng, 0, 120)).frontier;
+        if (i % 50 === 0) {
+          const { total, perZone } = scan(store);
+          expect(store.totalRemaining()).toBe(total);
+          perZone.forEach((v, z) => expect(store.zoneRemaining(z)).toBe(v));
+          for (let c = 0; c < 3; c++) {
+            let live = 0;
+            for (let id = c * 5; id < c * 5 + 5; id++) if (store.remaining(id) > 0) live++;
+            expect(store.chunkLiveTrees(c)).toBe(live);
+          }
+          for (let id = 0; id < frontier; id++) expect(store.remaining(id)).toBe(0);
+        }
+      }
+    }
   });
 });

@@ -1,6 +1,6 @@
 /** Derived economy values: price per olive, rates, capacity and worker prices (see docs/ECONOMY.md § 2). */
 import { CARRYING } from '../config/carrying.ts';
-import { BASE_PRICE, WORKER_PRICE_GROWTH } from '../config/constants.ts';
+import { BASE_PRICE, WORKER_PRICE_GROWTH, WORKER_REFUND_RATE } from '../config/constants.ts';
 import { MOVEMENT } from '../config/movement.ts';
 import { NETS } from '../config/nets.ts';
 import { TOOLS } from '../config/tools.ts';
@@ -44,6 +44,24 @@ export function workerRate(state: GameState): number {
 /** Price of the next unit of a worker type when `owned` units are owned: `basePrice × 1.15ⁿ`. */
 export function workerPrice(workerIndex: number, owned: number): number {
   return itemAt(WORKERS, workerIndex).price * WORKER_PRICE_GROWTH ** owned;
+}
+
+/**
+ * Coins returned for selling back one unit of a worker type when `owned` units are owned: `WORKER_REFUND_RATE` of
+ * the price paid for the last unit, `basePrice × 1.15ⁿ⁻¹ × 0.5`. 0 when none is owned.
+ */
+export function workerRefund(workerIndex: number, owned: number): number {
+  if (!(owned >= 1)) return 0;
+  return workerPrice(workerIndex, owned - 1) * WORKER_REFUND_RATE;
+}
+
+/** Coins returned for selling back every worker unit owned (the sum of each unit's refund). */
+export function totalWorkerRefund(state: GameState): number {
+  let sum = 0;
+  WORKERS.forEach((_, i) => {
+    for (let n = state.owned.workers[i] ?? 0; n >= 1; n--) sum += workerRefund(i, n);
+  });
+  return sum;
 }
 
 /** Maximum carried load of the current carrying item. */

@@ -22,6 +22,13 @@ export type SimEvents = {
   sold: { readonly amount: number; readonly coins: number; readonly auto: boolean };
   /** An item was bought. */
   purchase: { readonly itemId: string; readonly price: number };
+  /** One worker unit was sold back for `refund` coins; `owned` units of that type are left. */
+  workerSold: {
+    readonly itemId: string;
+    readonly workerIndex: number;
+    readonly refund: number;
+    readonly owned: number;
+  };
   /** The equipped tool changed. */
   equipped: { readonly toolIndex: number };
   /** Every tree in a zone is empty. */

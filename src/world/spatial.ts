@@ -1,6 +1,7 @@
 /**
- * Spatial queries on trees (docs/ARCHITECTURE.md § 5.3). Phase 3 only needs a ray against the few trees around the
- * base; the chunked version for the whole grove arrives with the layout in Phase 4.
+ * Spatial queries on trees (docs/ARCHITECTURE.md § 5.3): a ray against the trees' aiming volumes, and trees in a
+ * radius or a cone. {@link createGroveIndex} runs them on the layout's 64 m chunk index, so only the chunks that
+ * overlap the shape are visited, and chunks without olives left can be skipped.
  *
  * A tree is aimed at through a canopy-shaped volume: a thin vertical cylinder for the trunk and a flat-bottomed
  * ellipsoid for the crown, so the bare ground under and around a tree is not a hit. Buildings (as 2D colliders with a height) and the
@@ -9,6 +10,7 @@
  * Pure math on plain objects: no three.js.
  */
 import { rayColliderInterval, type Collider } from '../core/collision.ts';
+import type { GroveLayout } from './layout.ts';
 
 /** A point or direction in world space (metres, +Y up). */
 export interface Vec3 {
@@ -285,4 +287,244 @@ export function raycastTrees(
     if (distance !== null && (best === null || distance < best.distance)) best = { id: tree.id, distance };
   }
   return best;
+}
+
+/**
+ * Whether a point lies within a cone around a horizontal axis, without dividing by its distance: `along` is the
+ * point's projection on the unit axis, `d2` its squared distance from the apex (> 0) and `cosLimit` the cosine of the
+ * half-angle. Narrow cones (half-angle up to π/2) reject everything behind the apex; wider ones accept everything in
+ * front of it and the points behind it within the half-angle. Pure.
+ */
+export function insideCone(along: number, d2: number, cosLimit: number): boolean {
+  const limit2 = cosLimit * cosLimit * d2;
+  if (cosLimit >= 0) return along > 0 && along * along >= limit2;
+  return along >= 0 || along * along <= limit2;
+}
+
+/** Options for {@link createGroveIndex}. */
+export interface GroveIndexOptions {
+  readonly layout: GroveLayout;
+  /** The aiming shape of a tree (position, ground height and canopy size). Called only for trees near a ray. */
+  readonly boundsOf: (id: number) => TreeBounds;
+  /** The widest canopy of any tree, in metres: how far from a ray a tree may be and still be hit. */
+  readonly maxCanopyRadius: number;
+  /** What blocks the aim ray (buildings, terrain). */
+  readonly occlusion?: Occlusion;
+  /** Which trees still have olives (from the store). Needed by `withOlives` queries. */
+  readonly olives?: OliveLookup;
+}
+
+/** Where the index reads which trees still have olives, for `withOlives` queries. */
+export interface OliveLookup {
+  /** Whether a tree has olives left. */
+  readonly hasOlives: (id: number) => boolean;
+  /**
+   * Trees with olives left in a chunk, so queries skip empty chunks and copy full ones without testing each tree.
+   * Optional: without it every tree is tested with `hasOlives`.
+   */
+  readonly chunkLiveTrees?: (chunk: number) => number;
+}
+
+/** Filters for the radius and cone queries. */
+export interface AreaQueryOptions {
+  /**
+   * Only trees that still have olives. Needs {@link GroveIndexOptions.olives}: a query with it set on an index built
+   * without one throws, rather than silently returning every tree.
+   */
+  readonly withOlives?: boolean;
+}
+
+/**
+ * Queries on the whole grove. The id lists returned by the area queries are views into a buffer the index reuses:
+ * read (or copy) them before the next query.
+ */
+export interface GroveIndex {
+  readonly layout: GroveLayout;
+  /** The aiming shape of a tree. */
+  readonly byId: (id: number) => TreeBounds;
+  /** The nearest tree hit by a ray within `maxDistance` (`dir` normalised), stopped by buildings and terrain. */
+  readonly raycast: (origin: Vec3, dir: Vec3, maxDistance: number) => TreeHit | null;
+  /** Ids of the trees whose trunk is within `radius` of (`x`, `z`) on the ground plane, in chunk order. */
+  readonly treesInRadius: (x: number, z: number, radius: number, options?: AreaQueryOptions) => Uint32Array;
+  /**
+   * Ids of the trees within `range` of `origin` on the ground plane and within `halfAngle` of the horizontal part of
+   * `dir`. A direction pointing almost straight up or down counts as every direction.
+   */
+  readonly treesInCone: (
+    origin: Vec3,
+    dir: Vec3,
+    halfAngle: number,
+    range: number,
+    options?: AreaQueryOptions,
+  ) => Uint32Array;
+  /** The `count` trees nearest to (`x`, `z`), nearest first, searching at most `maxRadius` away. */
+  readonly nearestTrees: (x: number, z: number, count: number, maxRadius: number) => Uint32Array;
+}
+
+/** Creates the grove index. Pure: it only reads the layout and the injected callbacks. */
+export function createGroveIndex(options: GroveIndexOptions): GroveIndex {
+  const { layout, boundsOf, maxCanopyRadius } = options;
+  const { positions, chunkOffsets, chunkTreeIds, chunkGrid, chunkSize, chunkOrigin } = layout;
+  const olives = options.olives;
+  const chunkLive = olives?.chunkLiveTrees;
+  let buffer = new Uint32Array(4096);
+
+  const push = (count: number, id: number): number => {
+    if (count >= buffer.length) {
+      const bigger = new Uint32Array(buffer.length * 2);
+      bigger.set(buffer);
+      buffer = bigger;
+    }
+    buffer[count] = id;
+    return count + 1;
+  };
+
+  const cellRange = (min: number, max: number): readonly [number, number] => [
+    Math.max(0, Math.floor((min - chunkOrigin) / chunkSize)),
+    Math.min(chunkGrid - 1, Math.floor((max - chunkOrigin) / chunkSize)),
+  ];
+
+  /**
+   * Visits the trees of the chunks within `radius` of (`x`, `z`). `accept` decides per tree; chunks entirely inside
+   * the circle pass `inside = true` so the caller can skip the distance test.
+   */
+  const forChunksInCircle = (
+    x: number,
+    z: number,
+    radius: number,
+    withOlives: boolean,
+    visit: (chunk: number, inside: boolean) => void,
+  ): void => {
+    const [cx0, cx1] = cellRange(x - radius, x + radius);
+    const [cz0, cz1] = cellRange(z - radius, z + radius);
+    const r2 = radius * radius;
+    for (let cz = cz0; cz <= cz1; cz++) {
+      const minZ = chunkOrigin + cz * chunkSize;
+      const dz = Math.max(minZ - z, 0, z - (minZ + chunkSize));
+      const farZ = Math.max(Math.abs(z - minZ), Math.abs(z - minZ - chunkSize));
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const chunk = cz * chunkGrid + cx;
+        if ((chunkOffsets[chunk + 1] ?? 0) === (chunkOffsets[chunk] ?? 0)) continue;
+        if (withOlives && chunkLive && chunkLive(chunk) === 0) continue;
+        const minX = chunkOrigin + cx * chunkSize;
+        const dx = Math.max(minX - x, 0, x - (minX + chunkSize));
+        if (dx * dx + dz * dz > r2) continue;
+        const farX = Math.max(Math.abs(x - minX), Math.abs(x - minX - chunkSize));
+        visit(chunk, farX * farX + farZ * farZ <= r2);
+      }
+    }
+  };
+
+  /** The `withOlives` filter of a query, or `null` when the query does not filter. Throws without a lookup. */
+  const oliveFilter = (query: AreaQueryOptions): ((id: number) => boolean) | null => {
+    if (query.withOlives !== true) return null;
+    if (!olives) throw new Error('A withOlives query needs createGroveIndex({ olives })');
+    return olives.hasOlives;
+  };
+
+  const treesInRadius = (x: number, z: number, radius: number, query: AreaQueryOptions = {}): Uint32Array => {
+    const hasOlives = oliveFilter(query);
+    const withOlives = hasOlives !== null;
+    const r2 = radius * radius;
+    let count = 0;
+    forChunksInCircle(x, z, radius, withOlives, (chunk, inside) => {
+      const start = chunkOffsets[chunk] ?? 0;
+      const end = chunkOffsets[chunk + 1] ?? 0;
+      // A chunk fully inside whose trees all have olives is copied as it is.
+      const allLive = !withOlives || (chunkLive !== undefined && chunkLive(chunk) === end - start);
+      for (let k = start; k < end; k++) {
+        const id = chunkTreeIds[k] ?? 0;
+        if (!inside) {
+          const dx = (positions[id * 2] ?? 0) - x;
+          const dz = (positions[id * 2 + 1] ?? 0) - z;
+          if (dx * dx + dz * dz > r2) continue;
+        }
+        if (!allLive && hasOlives && !hasOlives(id)) continue;
+        count = push(count, id);
+      }
+    });
+    return buffer.subarray(0, count);
+  };
+
+  const treesInCone = (
+    origin: Vec3,
+    dir: Vec3,
+    halfAngle: number,
+    range: number,
+    query: AreaQueryOptions = {},
+  ): Uint32Array => {
+    const flat = Math.hypot(dir.x, dir.z);
+    if (flat < 1e-3 || halfAngle >= Math.PI) return treesInRadius(origin.x, origin.z, range, query);
+    const ux = dir.x / flat;
+    const uz = dir.z / flat;
+    const cosLimit = Math.cos(Math.max(0, halfAngle));
+    const hasOlives = oliveFilter(query);
+    const withOlives = hasOlives !== null;
+    const r2 = range * range;
+    let count = 0;
+    forChunksInCircle(origin.x, origin.z, range, withOlives, (chunk) => {
+      for (let k = chunkOffsets[chunk] ?? 0, end = chunkOffsets[chunk + 1] ?? 0; k < end; k++) {
+        const id = chunkTreeIds[k] ?? 0;
+        const dx = (positions[id * 2] ?? 0) - origin.x;
+        const dz = (positions[id * 2 + 1] ?? 0) - origin.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > r2) continue;
+        if (d2 > 1e-12 && !insideCone(dx * ux + dz * uz, d2, cosLimit)) continue;
+        if (hasOlives && !hasOlives(id)) continue;
+        count = push(count, id);
+      }
+    });
+    return buffer.subarray(0, count);
+  };
+
+  const raycast = (origin: Vec3, dir: Vec3, maxDistance: number): TreeHit | null => {
+    const reach = clearDistance(origin, dir, maxDistance, options.occlusion);
+    const endX = origin.x + dir.x * reach;
+    const endZ = origin.z + dir.z * reach;
+    const margin = maxCanopyRadius + MIN_TRUNK_AIM_RADIUS_M;
+    const [cx0, cx1] = cellRange(Math.min(origin.x, endX) - margin, Math.max(origin.x, endX) + margin);
+    const [cz0, cz1] = cellRange(Math.min(origin.z, endZ) - margin, Math.max(origin.z, endZ) + margin);
+    const segX = endX - origin.x;
+    const segZ = endZ - origin.z;
+    const segLength2 = segX * segX + segZ * segZ;
+    let best: TreeHit | null = null;
+    for (let cz = cz0; cz <= cz1; cz++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const chunk = cz * chunkGrid + cx;
+        for (let k = chunkOffsets[chunk] ?? 0, end = chunkOffsets[chunk + 1] ?? 0; k < end; k++) {
+          const id = chunkTreeIds[k] ?? 0;
+          // Broad phase on the ground plane: distance from the trunk to the ray's footprint.
+          const px = (positions[id * 2] ?? 0) - origin.x;
+          const pz = (positions[id * 2 + 1] ?? 0) - origin.z;
+          const t = segLength2 > 1e-12 ? Math.min(1, Math.max(0, (px * segX + pz * segZ) / segLength2)) : 0;
+          const ox = px - segX * t;
+          const oz = pz - segZ * t;
+          if (ox * ox + oz * oz > margin * margin) continue;
+          const distance = rayTreeDistance(origin, dir, boundsOf(id), best ? best.distance : reach);
+          if (distance !== null && (best === null || distance < best.distance)) best = { id, distance };
+        }
+      }
+    }
+    return best;
+  };
+
+  const nearestTrees = (x: number, z: number, count: number, maxRadius: number): Uint32Array => {
+    if (count <= 0) return buffer.subarray(0, 0);
+    // Grow the search circle until it holds enough trees (about four times the area each step).
+    let radius = Math.min(maxRadius, Math.max(chunkSize / 2, Math.sqrt(count) * 4));
+    let found = treesInRadius(x, z, radius);
+    while (found.length < count && radius < maxRadius) {
+      radius = Math.min(maxRadius, radius * 2);
+      found = treesInRadius(x, z, radius);
+    }
+    const ids = Array.from(found);
+    const d2 = new Map<number, number>();
+    for (const id of ids) d2.set(id, ((positions[id * 2] ?? 0) - x) ** 2 + ((positions[id * 2 + 1] ?? 0) - z) ** 2);
+    ids.sort((a, b) => (d2.get(a) ?? 0) - (d2.get(b) ?? 0) || a - b);
+    const n = Math.min(count, ids.length);
+    for (let i = 0; i < n; i++) buffer[i] = ids[i] ?? 0;
+    return buffer.subarray(0, n);
+  };
+
+  return { layout, byId: boundsOf, raycast, treesInRadius, treesInCone, nearestTrees };
 }

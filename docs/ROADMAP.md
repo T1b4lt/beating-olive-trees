@@ -11,7 +11,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ✅     |
 | 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ✅     |
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ✅     |
-| 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ⬜     |
+| 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ✅     |
 | 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ⬜     |
 | 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ⬜     |
 | 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ⬜     |
@@ -121,17 +121,25 @@ Goal: the full core loop works end to end on Grandpa's Tree.
 
 Goal: all 3,158,421 trees exist, stream in smoothly and can be harvested.
 
-- [ ] `world/layout.ts` + `layout.worker.ts`: exact counts per zone, radial ids, chunk CSR index, loading screen
-- [ ] Full `TreeStore` with per-zone aggregates and dirty-chunk tracking
-- [ ] `world/spatial.ts`: ray, radius and cone queries with benchmarks (≤ 2 ms for the worst Z6 query)
-- [ ] `render/trees.ts`: near and mid LOD instancing, chunk streaming with a frame budget, instance tint by remaining
-      fraction
-- [ ] `render/olives.ts`: representative olives on the nearest 200 trees
-- [ ] `render/terrain.ts`: chunked terrain + canopy progress map shader (DataTexture, throttled updates)
-- [ ] `render/walls.ts`: ring walls, gates (open when the zone is owned), locked-zone prompt
-- [ ] Outposts for Z3+ (deposit points)
-- [ ] Grove map (`M`): top-down view of the canopy map with the player position, zones and outposts
-- [ ] Performance check against the `ART_DIRECTION.md` budget on the Medium preset
+- [x] `world/layout.ts` + `layout.worker.ts`: exact counts per zone, radial ids, chunk CSR index, loading screen
+      (`ui/loading.ts`, `layout-client.ts`)
+- [x] Full `TreeStore` with per-zone aggregates and dirty-chunk tracking (`ChunkedTreeStore`, `takeFromFrontier`)
+- [x] `world/spatial.ts`: ray, radius and cone queries with benchmarks (≤ 2 ms for the worst Z6 query, `just bench`)
+- [x] `render/trees.ts`: near and mid LOD instancing, chunk streaming with a frame budget, instance tint by remaining
+      fraction (`render/tree-catalog.ts`, Elder trees at 2.5–3×)
+- [x] `render/olives.ts`: representative olives on the nearest 200 trees
+- [x] `render/terrain.ts`: chunked terrain + canopy progress map shader (DataTexture, throttled updates,
+      `render/canopy-map.ts`)
+- [x] `render/walls.ts`: ring walls, gates (open when the zone is owned), locked-zone prompt (`world/walls.ts`)
+- [x] Outposts for Z3+ (deposit points), and the player's zone fed to the simulation (pipeline auto-deposit)
+- [x] Grove map (`M`): top-down view of the canopy map with the player position, zones and outposts
+      (`ui/grove-map.ts`)
+- [x] Performance check against the `ART_DIRECTION.md` budget on the Medium preset (headless measurements in
+      `ART_DIRECTION.md` § 5; frame rate on a real GPU still to be confirmed by hand)
+- [x] Debug teleport to every zone and outpost, hover height (`debug-targets.ts`, debug panel)
+- [x] Review fixes: worker sell-back with an out-of-olives hint, so stacking workers cannot soft-lock the economy
+      (`sellWorker`, `landShortfall`, worker-spammer balance bot); the canopy map keeps up with fast worker sweeps
+      (`render/canopy-refresh.ts`)
 
 **Done when** you can teleport (debug) anywhere in the 9 km grove, frame rate holds, and harvesting anywhere updates
 the counter, the tree visuals and the canopy map.

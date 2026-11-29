@@ -32,6 +32,54 @@ export interface TreeStore {
   readonly totalRemaining: () => number;
   /** Removes up to `amount` whole olives from a tree and returns how many were actually taken. */
   readonly take: (treeId: number, amount: number) => number;
+  /**
+   * Takes up to `amount` whole olives walking ids upward from `frontier` (radial order), stopping before `end`. Trees
+   * emptied on the way are passed, so the returned `frontier` is the first id below `end` that still has olives (or
+   * `end`). This is how workers harvest (docs/ARCHITECTURE.md § 5.2): amortised O(1) per tree.
+   */
+  readonly takeFromFrontier: (frontier: number, end: number, amount: number) => FrontierTake;
+}
+
+/** Result of {@link TreeStore.takeFromFrontier}. */
+export interface FrontierTake {
+  /** Whole olives taken. */
+  readonly taken: number;
+  /** The new frontier: the lowest id at or after the old one, below `end`, that may still have olives. */
+  readonly frontier: number;
+}
+
+/**
+ * A per-tree store that also groups trees into the layout's chunks (docs/ARCHITECTURE.md § 5.2): it marks the chunk
+ * of every tree that changes as dirty for the renderer, and counts the trees with olives left in each chunk so
+ * spatial queries can skip empty chunks.
+ */
+export interface ChunkedTreeStore extends TreeStore {
+  /** Number of chunks. */
+  readonly chunkCount: number;
+  /** Returns the chunks changed since the last call (each once, in the order they first changed) and clears them. */
+  readonly drainDirtyChunks: () => number[];
+  /** Trees in a chunk that still have olives. */
+  readonly chunkLiveTrees: (chunk: number) => number;
+}
+
+/**
+ * The generic frontier walk on any store, used by stores without a faster loop of their own. It stops at the first
+ * tree that keeps olives once `amount` is used up; trees already empty are passed even then.
+ */
+export function walkFrontier(
+  store: Pick<TreeStore, 'remaining' | 'take'>,
+  frontier: number,
+  end: number,
+  amount: number,
+): FrontierTake {
+  let id = frontier;
+  let left = amount;
+  while (id < end && (left > 0 || store.remaining(id) === 0)) {
+    left -= store.take(id, left);
+    if (store.remaining(id) > 0) break;
+    id++;
+  }
+  return { taken: amount - left, frontier: id };
 }
 
 /** Olives and tree count of one zone, used to build a store. */

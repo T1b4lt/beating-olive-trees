@@ -6,7 +6,7 @@
 import type { HarvestBlock } from '../sim/harvest.ts';
 import type { Vec3 } from '../world/spatial.ts';
 
-/** Something the player can use with `E`. */
+/** Something the player can use with `E` (outposts are hoppers too). */
 export type InteractableKind = 'hopper' | 'shop';
 
 /** A spot on the ground where `E` does something, usable within `radius` metres (horizontal distance). */
@@ -42,7 +42,7 @@ export function nearestInteractable(
 }
 
 /** Which contextual prompt to show above the crosshair (the HUD turns it into text). */
-export type PromptKind = 'deposit' | 'hopper-empty' | 'shop' | 'full' | 'locked' | 'bare' | 'harvest';
+export type PromptKind = 'deposit' | 'hopper-empty' | 'shop' | 'full' | 'gate' | 'locked' | 'bare' | 'harvest';
 
 /** What {@link promptFor} decides from. */
 export interface PromptInput {
@@ -54,16 +54,19 @@ export interface PromptInput {
   readonly aimBlock: HarvestBlock | null;
   readonly carried: number;
   readonly capacity: number;
+  /** Whether the player stands at a closed gate (its zone is not owned yet). */
+  readonly closedGate?: boolean;
 }
 
 /**
  * The prompt to show, in priority order: what `E` does here, then a full load (the most important hint while
- * harvesting), then the aimed tree: locked zone, bare tree, or how to harvest it.
+ * harvesting), a closed gate, then the aimed tree: locked zone, bare tree, or how to harvest it.
  */
 export function promptFor(input: PromptInput): PromptKind | null {
   if (input.interactable === 'hopper') return input.carried > 0 ? 'deposit' : 'hopper-empty';
   if (input.interactable === 'shop') return 'shop';
   if (input.carried >= input.capacity) return 'full';
+  if (input.closedGate === true) return 'gate';
   if (!input.aimingAtTree) return null;
   switch (input.aimBlock) {
     case 'locked':

@@ -14,7 +14,16 @@ import { formatDuration, formatNumber } from '../core/format.ts';
 import { slotForTool } from '../player/bindings.ts';
 import { itemAt, pricePerOlive, toolRate } from '../sim/economy.ts';
 import { timeUntilAffordable } from '../sim/income.ts';
-import { SHOP_TABS, shopEntries, trackItems, type ItemStatus, type ShopItem, type ShopTab } from '../sim/shop.ts';
+import {
+  SHOP_TABS,
+  sellBackValue,
+  shopEntries,
+  trackItems,
+  type ItemStatus,
+  type ShopItem,
+  type ShopTab,
+} from '../sim/shop.ts';
+import type { LandShortfall } from '../sim/softlock.ts';
 import type { GameState } from '../sim/state.ts';
 
 /** Every tab of the shop overlay, in display order: Sell first, then the catalogue tabs. */
@@ -35,6 +44,17 @@ export const SHOP_TAB_LABELS: Readonly<Record<ShopTabId, string>> = {
   land: 'Land',
 };
 
+/** The hint on the Land card (and the toast) when the player is out of olives but can sell workers back. */
+export const OUT_OF_OLIVES_HINT = 'Out of olives? Sell workers back in the Workers tab';
+
+/** The sell-back button of a worker card. */
+export interface SellBackView {
+  /** Worker type to sell one unit of. */
+  readonly workerIndex: number;
+  /** For example `Sell 1 (+75 coins)`. */
+  readonly label: string;
+}
+
 /** One item card. Hidden items carry no details (they show as "???"). */
 export interface ShopCardView {
   readonly id: string;
@@ -51,6 +71,8 @@ export interface ShopCardView {
   readonly dimmed: boolean;
   /** A short line under the price: time until affordable, why it is not available, "Equipped"… */
   readonly note: string;
+  /** Sell-back button of a worker type with at least one unit hired, else `null`. */
+  readonly sellBack: SellBackView | null;
 }
 
 /** The Sell tab. */
@@ -162,11 +184,31 @@ function priceNote(affordable: boolean, wait: number): string {
   return Number.isFinite(wait) ? `Affordable in ~${formatDuration(wait)}` : 'Not affordable yet';
 }
 
+/** The sell-back button of a worker card, when at least one unit is hired. */
+function sellBackView(item: ShopItem, state: GameState): SellBackView | null {
+  if (item.track !== 'worker' || (state.owned.workers[item.index] ?? 0) < 1) return null;
+  return { workerIndex: item.index, label: `Sell 1 (+${coins(sellBackValue(item.index, state))})` };
+}
+
+/**
+ * The out-of-olives hint for a land shortfall (`landShortfall` from `sim/softlock.ts`): shown when the player is
+ * stuck before the next zone and has workers to sell back; empty otherwise.
+ */
+export function outOfOlivesHint(shortfall: LandShortfall | null): string {
+  return shortfall && shortfall.refundable > 0 ? OUT_OF_OLIVES_HINT : '';
+}
+
 /**
  * The cards of a catalogue tab, in display order, at the given income (coins per second, usually
- * `estimatedIncome` from `sim/income.ts`).
+ * `estimatedIncome` from `sim/income.ts`). With a land `shortfall` the next land's card shows the out-of-olives
+ * hint as its note.
  */
-export function shopCards(tab: ShopTab, state: GameState, income: number): ShopCardView[] {
+export function shopCards(
+  tab: ShopTab,
+  state: GameState,
+  income: number,
+  shortfall: LandShortfall | null = null,
+): ShopCardView[] {
   return shopEntries(tab, state).map((entry): ShopCardView => {
     const { item, status, price, affordable } = entry;
     if (status === 'hidden') {
@@ -180,9 +222,16 @@ export function shopCards(tab: ShopTab, state: GameState, income: number): ShopC
         canBuy: false,
         dimmed: false,
         note: '',
+        sellBack: null,
       };
     }
-    const details = { id: item.id, status, name: item.config.name, flavour: item.config.description };
+    const details = {
+      id: item.id,
+      status,
+      name: item.config.name,
+      flavour: item.config.description,
+      sellBack: sellBackView(item, state),
+    };
     const stat = keyStat(item, state);
     if (status === 'owned')
       return { ...details, stat, price: '', canBuy: false, dimmed: false, note: ownedNote(item, state) };
@@ -190,13 +239,14 @@ export function shopCards(tab: ShopTab, state: GameState, income: number): ShopC
       return { ...details, stat, price: coins(price), canBuy: false, dimmed: true, note: upcomingNote(item, state) };
     }
     const wait = timeUntilAffordable(state, price, income);
+    const hint = shortfall?.land.id === item.id ? outOfOlivesHint(shortfall) : '';
     return {
       ...details,
       stat,
       price: coins(price),
       canBuy: affordable,
       dimmed: !affordable,
-      note: priceNote(affordable, wait),
+      note: hint || priceNote(affordable, wait),
     };
   });
 }

@@ -44,6 +44,10 @@ are pale gold with a gentle emissive glow.
   whitewash), `FogExp2` with density 0.005 (under 5 % visibility at the 350 m terrain edge), and a sky dome whose
   lower half is the horizon colour so the fogged terrain melts into it. The shadow frustum is snapped to shadow-map
   texels to avoid shimmering. The keyframes live in `src/render/time-of-day.ts`.
+- Phase 4: the grove goes on for 9 km, so the fog no longer hides a terrain edge, only the LOD transitions.
+  `FogExp2` density is **0.0013** on the ground (96 % visibility at 150 m, 9 % at 1.2 km, the end of the mid trees)
+  and thins to 32 % of that at 300 m above the ground (`fogDensityAt` in `src/render/scene.ts`), so the canopy map
+  reads from the air. The camera's far plane follows the fog (where visibility drops below 0.3 %, at most 6 km).
 
 ## 4. Procedural asset list
 
@@ -58,13 +62,13 @@ are the supporting tones in `src/assets/palette.ts`.
 | Asset              | Construction                                                                                                                                                                | Variants                                               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | Olive tree (near)  | Trunk: 2–3 twisted, tapered cylinders (6 sides) with noise. Canopy: 5–9 jittered icosahedrons (detail 0–1), squashed vertically, vertex-coloured. Merged into one geometry. | 8 seeded variants per zone family, ≈ 300–600 triangles |
-| Olive tree (mid)   | One tapered cylinder plus 2–3 icosahedrons                                                                                                                                  | ≈ 60 tris                                              |
+| Olive tree (mid)   | One tapered four-sided cylinder plus 2 icosahedrons (detail 0)                                                                                                              | 48 tris                                                |
 | Olive tree (far)   | Rendered through the canopy progress map on the ground (see Architecture)                                                                                                   | —                                                      |
-| Elder tree (Z6)    | Near-tree builder at ×2.5–3 scale, a wider trunk with "hollows", silver canopy                                                                                              | 4 variants                                             |
-| Olive              | Icosahedron detail 1, scaled to an ellipsoid (1 : 1 : 1.25), radius ≈ 1.2 cm, shown at ×3 for readability                                                                   | InstancedMesh                                          |
-| Ground             | Large subdivided plane with low-amplitude simplex hills and vertex-colour soil/grass patches                                                                                | Chunked                                                |
+| Elder tree (Z6)    | Near-tree builder at ×2.5–3 scale, a 1.6× wider trunk, silver canopy (the "hollows" are left for Phase 8)                                                                   | 4 variants                                             |
+| Olive              | Icosahedron detail 1, scaled to an ellipsoid (1 : 1 : 1.25), radius ≈ 1.2 cm, shown at ×3 for readability; an octahedron (8 tris) on all but the nearest 30 trees           | InstancedMesh                                          |
+| Ground             | Quadtree of 32 × 32 tiles (128 m near the camera up to 4 km far away) with skirts, value-noise hills and vertex-colour soil/grass patches                                   | Chunked                                                |
 | Rocks, grass tufts | Jittered dodecahedrons, crossed low-poly blades                                                                                                                             | Instanced scatter                                      |
-| Stone walls        | Instanced jittered boxes along each ring boundary, with gates at N, E, S and W                                                                                              | —                                                      |
+| Stone walls        | Instanced segments of jittered stones (48 tris) along each ring boundary, whitewashed gate pillars and wooden gate leaves at N, E, S and W                                  | —                                                      |
 
 ### Base
 
@@ -114,6 +118,30 @@ animation driven by a `use` cycle.
 - Near trees: InstancedMesh per variant, ≤ 3,000 instances within about 150 m.
 - Mid trees: InstancedMesh, ≤ 40,000 instances within about 1.2 km.
 - Olives: one InstancedMesh with ≤ 60 olives × the nearest 200 trees = 12,000 instances.
+
+How Phase 4 stays within it (`src/render/trees.ts`, `src/render/olives.ts`):
+
+- Trees within 35 m (the sun's shadow frustum is 60 m across) are the only shadow casters. The other near trees are
+  culled one by one against the view frustum; mid chunks are culled as a whole.
+- Mid trees are all drawn up to 300 m, then thinned as `(300 / d)²`, which keeps them under about 25,000 on the
+  densest grid (in practice 4,000–11,000 inside the frustum). The faux canopy on the terrain fills the ground
+  between them from about 320–520 m.
+- The nearest 30 olive trees get the 80-triangle olive, the other 170 an 8-triangle octahedron.
+
+Measured in Phase 4 on the Medium preset at 1280 × 720, in headless Chrome (SwiftShader, so frame times only show
+the CPU side; GPU frame times need a manual check on real hardware). `cpu` is the JavaScript part of a frame.
+
+| Point                           | Draw calls | Triangles | Trees close / near / mid | cpu    |
+| ------------------------------- | ---------- | --------- | ------------------------ | ------ |
+| Base (spawn, looking north)     | 73         | 1.14 M    | 16 / 653 / 9,334         | 5 ms   |
+| Z3 (middle of the ring)         | 76         | 1.14 M    | 77 / 514 / 9,527         | 2–4 ms |
+| Z5 edge (12 m from the Z6 wall) | 80         | 0.76 M    | 63 / 335 / 4,657         | 3–4 ms |
+| Z6 (middle of the ring)         | 51         | 0.73 M    | 37 / 401 / 4,660         | 2–3 ms |
+| Z5, hovering 300 m up           | 56         | 0.86 M    | 0 / 0 / 11,084           | 3–4 ms |
+| Z6, hovering 120 m up           | 43         | 0.57 M    | 0 / 81 / 4,917           | 2 ms   |
+
+Olives are 12,000 instances at every point (about 0.23 M triangles). SwiftShader itself takes 320–480 ms per frame
+for these scenes, which says nothing about a real GPU.
 
 Quality presets (`src/render/renderer.ts`):
 
