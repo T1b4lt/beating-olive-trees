@@ -302,8 +302,12 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
   chunk rewrites only its own slice.
 - **Terrain** (`render/terrain.ts`): a quadtree of 32 × 32-cell tiles over a 32.8 km root, 128 m tiles (4 m cells)
   under the camera up to 4 km tiles at the horizon, split while the camera is within 0.8 × the tile size. 50–75
-  tiles, each with skirts to hide cracks between levels, built within a 1.5 ms budget (about 0.5 ms per tile); old
-  tiles stay until the new level is complete, so a level change never leaves a hole.
+  tiles, each with skirts to hide cracks between levels, built within a 1.5 ms budget (about 0.5 ms per tile),
+  nearest first. An old tile is removed as soon as the wanted tiles over its area are built (`removableTiles`), so a
+  level change never leaves a hole and old tiles do not pile up while the camera outruns the builds. If more than a
+  quarter as many stale tiles as wanted ones remain anyway, the queue builds first the tile that frees the most of
+  them (`nextTileToBuild`). Simulated at 300 m/s with one tile per frame, the scene peaks at about 135 tiles (it
+  peaked near 490 when old tiles waited for an empty queue).
 - **Canopy map** (`render/canopy-map.ts`): two bytes per texel, `G` = canopy cover and `R` = `G` × remaining
   fraction (premultiplied, so linear filtering is right at the grove's edges). Every tree is splatted bilinearly onto
   the four texels around it. The full map takes about 0.2 s at startup; a dirty chunk recomputes only its texels

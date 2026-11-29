@@ -7,7 +7,8 @@
  *   Zone 1 ring are perfectly flat; beyond them gentle seeded hills rise, with broad valleys further out.
  * - The ground is a quadtree of square tiles, each a 32 × 32 grid: 128 m tiles (4 m cells) near the camera, up to
  *   4 km tiles far away ({@link selectTerrainTiles}, pure and tested). Tiles have skirts that hide the cracks
- *   between levels, and are built within a per-frame time budget.
+ *   between levels, and are built within a per-frame time budget. An old tile is removed as soon as the new tiles
+ *   over its area exist ({@link removableTiles}), so there is never a hole and stale tiles do not pile up.
  * - The terrain material samples the canopy progress map (`canopy-map.ts`) and paints faux canopy blobs on the
  *   ground beyond the full mid-LOD trees, coloured loaded or harvested. Fog hides the transitions.
  */
@@ -121,6 +122,64 @@ export function selectTerrainTiles(x: number, z: number, height: number, range: 
   };
   visit(-TERRAIN_ROOT_M / 2, -TERRAIN_ROOT_M / 2, TERRAIN_ROOT_M);
   return tiles;
+}
+
+/** Whether two tiles share some area (touching edges do not count). Pure. */
+export function tilesOverlap(a: TerrainTile, b: TerrainTile): boolean {
+  return a.x0 < b.x0 + b.size && b.x0 < a.x0 + a.size && a.z0 < b.z0 + b.size && b.z0 < a.z0 + a.size;
+}
+
+/**
+ * The tiles in the scene that can be removed now: the ones no longer wanted whose whole area is covered by wanted
+ * tiles that are already built (`built` holds the {@link tileKey}s in the scene). A stale tile over a wanted tile
+ * still in the build queue stays, so the ground never shows a hole; every other stale tile goes at once, so they do
+ * not pile up (z-fighting, memory, draw calls) while the camera moves faster than tiles are built. Pure.
+ */
+export function removableTiles(
+  present: Iterable<TerrainTile>,
+  wanted: readonly TerrainTile[],
+  built: ReadonlySet<string>,
+): TerrainTile[] {
+  const wantedKeys = new Set(wanted.map(tileKey));
+  const missing = wanted.filter((t) => !built.has(tileKey(t)));
+  const removable: TerrainTile[] = [];
+  for (const tile of present) {
+    if (wantedKeys.has(tileKey(tile))) continue;
+    if (missing.some((m) => tilesOverlap(m, tile))) continue;
+    removable.push(tile);
+  }
+  return removable;
+}
+
+/**
+ * Stale tiles allowed, as a share of the wanted tiles, before the build queue puts first the tile that frees the
+ * most of them ({@link nextTileToBuild}). Below it the queue is nearest first.
+ */
+export const STALE_TILE_SOFT_CAP = 0.25;
+
+/**
+ * Which queued tile to build next: the first (nearest), unless the stale tiles exceed the soft cap
+ * ({@link STALE_TILE_SOFT_CAP} of `wantedCount`, at least 8). Then it is the queued tile overlapping the most stale
+ * tiles, since building it lets {@link removableTiles} drop them. Returns −1 for an empty queue. Pure.
+ */
+export function nextTileToBuild(
+  queue: readonly TerrainTile[],
+  stale: readonly TerrainTile[],
+  wantedCount: number,
+): number {
+  if (queue.length === 0) return -1;
+  if (stale.length <= Math.max(8, wantedCount * STALE_TILE_SOFT_CAP)) return 0;
+  let best = 0;
+  let bestFreed = -1;
+  queue.forEach((tile, i) => {
+    let freed = 0;
+    for (const old of stale) if (tilesOverlap(tile, old)) freed++;
+    if (freed > bestFreed) {
+      best = i;
+      bestFreed = freed;
+    }
+  });
+  return best;
 }
 
 /** Linear-space ground colours, resolved once. */
@@ -342,8 +401,9 @@ export function createTerrain(options: TerrainOptions): Terrain {
   };
   material.customProgramCacheKey = () => 'terrain-canopy';
 
-  const tiles = new Map<string, Mesh>();
+  const tiles = new Map<string, { readonly tile: TerrainTile; readonly mesh: Mesh }>();
   let wanted: TerrainTile[] = [];
+  let wantedKeys = new Set<string>();
   let queue: TerrainTile[] = [];
   const selectedAt = new Vector3(Infinity, 0, Infinity);
   let selectedRange = 0;
@@ -354,16 +414,20 @@ export function createTerrain(options: TerrainOptions): Terrain {
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    tiles.set(tileKey(tile), mesh);
+    tiles.set(tileKey(tile), { tile, mesh });
     group.add(mesh);
   };
 
-  const removeUnwanted = (): void => {
-    const keep = new Set(wanted.map(tileKey));
-    for (const [key, mesh] of tiles) {
-      if (keep.has(key)) continue;
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
+  /** Removes the stale tiles whose area the wanted tiles already cover ({@link removableTiles}). */
+  const removeCovered = (): void => {
+    const built = new Set(tiles.keys());
+    const present = Array.from(tiles.values(), (t) => t.tile);
+    for (const tile of removableTiles(present, wanted, built)) {
+      const key = tileKey(tile);
+      const entry = tiles.get(key);
+      if (!entry) continue;
+      entry.mesh.removeFromParent();
+      entry.mesh.geometry.dispose();
       tiles.delete(key);
     }
   };
@@ -374,22 +438,33 @@ export function createTerrain(options: TerrainOptions): Terrain {
     selectedRange = range;
     const height = p.y - heightAt(p.x, p.z);
     wanted = selectTerrainTiles(p.x, p.z, height, range);
+    wantedKeys = new Set(wanted.map(tileKey));
     const centre = (t: TerrainTile): number => Math.hypot(t.x0 + t.size / 2 - p.x, t.z0 + t.size / 2 - p.z);
     queue = wanted.filter((t) => !tiles.has(tileKey(t))).sort((a, b) => centre(a) - centre(b));
   };
 
   const update = (camera: PerspectiveCamera, range: number, budgetMs = 1.5): void => {
     uniforms.canopyCamera.value.copy(camera.position);
+    let changed = false;
     if (selectedAt.distanceTo(camera.position) > RESELECT_MOVE_M || Math.abs(range - selectedRange) > range * 0.1) {
       select(camera, range);
+      changed = true;
     }
     const start = performance.now();
+    // Nearest first; while stale tiles pile up (the camera outruns the builds), the tile that frees the most first.
+    const stale: TerrainTile[] = [];
+    for (const [key, { tile }] of tiles) if (!wantedKeys.has(key)) stale.push(tile);
+    const first = nextTileToBuild(queue, stale, wanted.length);
+    if (first > 0) queue.unshift(...queue.splice(first, 1));
     while (queue.length > 0 && performance.now() - start < budgetMs) {
       const tile = queue.shift();
-      if (tile && !tiles.has(tileKey(tile))) addTile(tile);
+      if (tile && !tiles.has(tileKey(tile))) {
+        addTile(tile);
+        changed = true;
+      }
     }
-    // Old tiles stay until every wanted tile exists, so a level change never leaves a hole.
-    if (queue.length === 0) removeUnwanted();
+    // An old tile goes as soon as the new tiles over it exist, so a level change never leaves a hole.
+    if (changed) removeCovered();
   };
 
   const prime = (camera: PerspectiveCamera, range: number): void => {
@@ -397,7 +472,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
     select(camera, range);
     for (const tile of queue) if (!tiles.has(tileKey(tile))) addTile(tile);
     queue = [];
-    removeUnwanted();
+    removeCovered();
   };
 
   const uploadCanopy = (): void => {
@@ -422,7 +497,7 @@ export function createTerrain(options: TerrainOptions): Terrain {
     tileCount: () => tiles.size,
     dispose: () => {
       group.removeFromParent();
-      for (const mesh of tiles.values()) mesh.geometry.dispose();
+      for (const { mesh } of tiles.values()) mesh.geometry.dispose();
       tiles.clear();
       material.dispose();
       texture.dispose();
