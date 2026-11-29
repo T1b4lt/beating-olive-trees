@@ -11,7 +11,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 1     | Headless simulation and balance       | `feat/phase-1-simulation`       | ✅     |
 | 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ✅     |
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ✅     |
-| 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | 🟨     |
+| 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ✅     |
 | 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ⬜     |
 | 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ⬜     |
 | 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ⬜     |
