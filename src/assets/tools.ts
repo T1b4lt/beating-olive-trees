@@ -1,23 +1,78 @@
 /**
  * First-person tool models (docs/ART_DIRECTION.md § 4 "Tools (viewmodels)", docs/UPGRADES.md § 1).
  *
- * Phase 3 ships the hand rake (T2) and a generic wooden pole that stands in for every later tool until their own
- * models arrive in Phase 5. Local space matches the hands: the grip is at the origin, the tool points towards -Z
- * (away from the camera) and up is +Y. Units are metres.
+ * Two kinds of models:
+ *
+ * - **Handheld** tools (T2–T7) ride in the right hand. Local space matches the hands: the grip is at the origin, the
+ *   tool points towards -Z (away from the camera) and up is +Y. The pneumatic comb rig also puts a second comb in
+ *   the left hand.
+ * - **Cab** tools (T8–T10) are vehicles: the player sits in a cab drawn in camera space (the camera at the origin
+ *   looking down -Z) and the hands are hidden. A cab has a static body plus the moving parts its use animation
+ *   drives: the trunk shakers' clamp arm (its pivot at the origin of its geometry, extending along -Z) and the
+ *   umbrella (opening around its centre).
+ *
+ * Fantasy and sci-fi tools (T11–T15) show the vara until their own models arrive in Phase 6. Units are metres.
  */
-import { BoxGeometry, CylinderGeometry, type BufferGeometry, type ColorRepresentation } from 'three';
+import {
+  BoxGeometry,
+  CatmullRomCurve3,
+  ConeGeometry,
+  CylinderGeometry,
+  TorusGeometry,
+  TubeGeometry,
+  Vector3,
+  type BufferGeometry,
+  type ColorRepresentation,
+} from 'three';
 import { mulberry32, randomRange } from '../core/rng.ts';
-import { mergeParts, part, shade } from './geometry.ts';
-import { SUPPORT_COLORS } from './palette.ts';
+import { flipWinding, mergeParts, part, segment, shade } from './geometry.ts';
+import { PALETTE, SUPPORT_COLORS } from './palette.ts';
+
+/** Tools held in the hand. */
+export type HandheldModel = 'rake' | 'vara' | 'telescopic' | 'electric-rake' | 'pneumatic-comb' | 'branch-shaker';
+
+/** Tools that are vehicles with a cab. */
+export type CabModel = 'trunk-shaker' | 'umbrella-shaker' | 'straddle';
 
 /** Which model a tool shows in first person. */
-export type ToolModel = 'hands' | 'rake' | 'pole';
+export type ToolModel = 'hands' | HandheldModel | CabModel;
 
-/** The model for a tool index: bare hands (0), the hand rake (1), and the generic pole for everything else. */
+/** The model of each tool index (T1 … T10). Later tools fall back to the vara (see {@link toolModelFor}). */
+export const TOOL_MODELS: readonly ToolModel[] = [
+  'hands',
+  'rake',
+  'vara',
+  'telescopic',
+  'electric-rake',
+  'pneumatic-comb',
+  'branch-shaker',
+  'trunk-shaker',
+  'umbrella-shaker',
+  'straddle',
+];
+
+/** Every handheld model, for builders and tests. */
+export const HANDHELD_MODELS: readonly HandheldModel[] = [
+  'rake',
+  'vara',
+  'telescopic',
+  'electric-rake',
+  'pneumatic-comb',
+  'branch-shaker',
+];
+
+/** Every cab model. */
+export const CAB_MODELS: readonly CabModel[] = ['trunk-shaker', 'umbrella-shaker', 'straddle'];
+
+/** The model for a tool index: its own model for T1–T10, the vara for the fantasy tools until Phase 6. */
 export function toolModelFor(toolIndex: number): ToolModel {
   if (toolIndex <= 0) return 'hands';
-  if (toolIndex === 1) return 'rake';
-  return 'pole';
+  return TOOL_MODELS[toolIndex] ?? 'vara';
+}
+
+/** Whether a model is a vehicle cab (the hands are hidden and the cab is drawn in camera space). */
+export function isCabModel(model: ToolModel): model is CabModel {
+  return (CAB_MODELS as readonly string[]).includes(model);
 }
 
 /** A cylinder lying along -Z from `z0` to `z1` (`z1 < z0`). */
@@ -28,7 +83,28 @@ function rod(radius: number, z0: number, z1: number, sides: number, color: Color
   });
 }
 
-/** The hand rake: a short wooden handle and a red plastic comb with seven tines pointing down and forward. */
+/** A hose through the given points (a low-poly tube). */
+function hose(points: readonly [number, number, number][], radius: number, color: ColorRepresentation) {
+  const curve = new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z)));
+  return part(new TubeGeometry(curve, 10, radius, 5, false), color);
+}
+
+/** A comb head: a bar across the end of a pole with `tines` fingers pointing forward and down. */
+function combHead(width: number, tines: number, z: number, color: ColorRepresentation): BufferGeometry[] {
+  const parts: BufferGeometry[] = [part(new BoxGeometry(width, 0.03, 0.04), color, { position: [0, 0, z] })];
+  for (let i = 0; i < tines; i++) {
+    const x = -width / 2 + (width * i) / Math.max(1, tines - 1);
+    parts.push(
+      part(new BoxGeometry(0.01, 0.01, 0.12), shade(color, 0.85), {
+        position: [x, -0.025, z - 0.05],
+        rotation: [0.5, 0, 0],
+      }),
+    );
+  }
+  return parts;
+}
+
+/** The hand rake (T2): a short wooden handle and a red plastic comb with seven tines pointing down and forward. */
 export function buildHandRake(seed: number): BufferGeometry {
   const rng = mulberry32(seed);
   const wood = shade(SUPPORT_COLORS.wood, randomRange(rng, 0.9, 1.1));
@@ -49,14 +125,276 @@ export function buildHandRake(seed: number): BufferGeometry {
   return mergeParts(parts);
 }
 
-/** The generic stand-in tool: a long, slightly tapered wooden pole with a dark band at the grip. */
-export function buildToolPole(seed: number): BufferGeometry {
+/** The vara (T3): a long olive-wood pole, slightly curved, tapering towards the tip, with a worn grip. */
+export function buildVara(seed: number): BufferGeometry {
   const rng = mulberry32(seed);
   const wood = shade(SUPPORT_COLORS.woodLight, randomRange(rng, 0.9, 1.05));
-  const pole = part(new CylinderGeometry(0.014, 0.02, 1.4, 6), wood, {
-    position: [0, 0, -0.55],
-    rotation: [Math.PI / 2, 0, 0],
+  const bend = randomRange(rng, 0.03, 0.06);
+  // Three segments with a gentle upward bend.
+  const points: [number, number, number][] = [
+    [0, 0, 0.15],
+    [0, bend * 0.4, -0.7],
+    [0, bend, -1.5],
+    [0, bend * 0.6, -2.3],
+  ];
+  const radii = [0.022, 0.019, 0.015, 0.011];
+  const parts: BufferGeometry[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (!a || !b) continue;
+    parts.push(segment(a, b, radii[i] ?? 0.02, radii[i + 1] ?? 0.01, 6, shade(wood, 1 - i * 0.04)));
+  }
+  parts.push(rod(0.024, 0.05, -0.06, 6, shade(SUPPORT_COLORS.wood, 0.55)));
+  return mergeParts(parts);
+}
+
+/** The telescopic fibreglass pole (T4): yellow sections getting thinner, black grip tape and collars. */
+export function buildTelescopicPole(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const glass = shade(SUPPORT_COLORS.fibreglass, randomRange(rng, 0.92, 1.05));
+  const sections: [number, number, number][] = [
+    [0.022, 0.18, -0.9],
+    [0.017, -0.9, -1.9],
+    [0.013, -1.9, -2.9],
+  ];
+  const parts: BufferGeometry[] = [];
+  sections.forEach(([r, z0, z1], i) => {
+    parts.push(rod(r, z0, z1, 6, shade(glass, 1 - i * 0.06)));
+    // A collar where the next section slides out.
+    parts.push(rod(r + 0.006, z1 + 0.04, z1 - 0.02, 6, SUPPORT_COLORS.rubber));
   });
-  const band = rod(0.023, 0.04, -0.04, 6, shade(SUPPORT_COLORS.wood, 0.5));
-  return mergeParts([pole, band]);
+  parts.push(rod(0.026, 0.1, -0.12, 6, SUPPORT_COLORS.rubber));
+  // A small beating hook at the tip.
+  parts.push(segment([0, 0, -2.9], [0, 0.08, -3.02], 0.01, 0.008, 4, SUPPORT_COLORS.rubber));
+  return mergeParts(parts);
+}
+
+/** The electric vibrating rake (T5): a pole, a motor head with two buzzing combs, and a cable to the belt battery. */
+export function buildElectricRake(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const pole = shade(SUPPORT_COLORS.steel, randomRange(rng, 0.95, 1.05));
+  const parts: BufferGeometry[] = [rod(0.016, 0.12, -1.7, 6, pole)];
+  parts.push(rod(0.024, 0.08, -0.16, 6, SUPPORT_COLORS.rubber));
+  // Motor head and the two combs fanning out in a V.
+  parts.push(part(new BoxGeometry(0.08, 0.07, 0.12), SUPPORT_COLORS.batteryBlue, { position: [0, 0, -1.74] }));
+  for (const side of [-1, 1]) {
+    const comb = combHead(0.16, 5, -1.86, SUPPORT_COLORS.rakePlastic);
+    for (const p of comb) {
+      p.rotateZ(side * 0.45);
+      p.translate(side * 0.05, 0.02, 0);
+    }
+    parts.push(...comb);
+  }
+  // The switch box at the grip and the cable running down to the belt (out of view).
+  parts.push(part(new BoxGeometry(0.05, 0.05, 0.08), SUPPORT_COLORS.batteryBlue, { position: [0, -0.04, -0.25] }));
+  parts.push(
+    hose(
+      [
+        [0, -0.06, -0.25],
+        [0.02, -0.16, -0.12],
+        [0.03, -0.3, 0.05],
+      ],
+      0.006,
+      SUPPORT_COLORS.rubber,
+    ),
+  );
+  return mergeParts(parts);
+}
+
+/** One pneumatic comb (T6): a short pole with a wide comb, and the air hose running back from the grip. */
+export function buildPneumaticComb(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const pole = shade(SUPPORT_COLORS.steel, randomRange(rng, 0.9, 1.05));
+  const parts: BufferGeometry[] = [rod(0.015, 0.1, -1.3, 6, pole)];
+  parts.push(rod(0.023, 0.06, -0.12, 6, SUPPORT_COLORS.rubber));
+  parts.push(part(new BoxGeometry(0.06, 0.06, 0.1), SUPPORT_COLORS.steelDark, { position: [0, 0, -1.34] }));
+  parts.push(...combHead(0.24, 7, -1.42, SUPPORT_COLORS.rakePlastic));
+  parts.push(
+    hose(
+      [
+        [0, -0.02, 0.06],
+        [0.02, -0.12, 0.12],
+        [0.05, -0.3, 0.1],
+        [0.1, -0.5, 0.05],
+      ],
+      0.012,
+      SUPPORT_COLORS.rubber,
+    ),
+  );
+  return mergeParts(parts);
+}
+
+/** The portable branch shaker (T7): a long shaft from the backpack motor, a grip handle and a hook at the tip. */
+export function buildBranchShaker(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const shaft = shade(SUPPORT_COLORS.steel, randomRange(rng, 0.9, 1.05));
+  const parts: BufferGeometry[] = [rod(0.02, 0.1, -2.2, 6, shaft)];
+  // The gearbox and throttle at the grip, the motor's flexible drive running back over the shoulder.
+  parts.push(part(new BoxGeometry(0.07, 0.08, 0.14), SUPPORT_COLORS.motorOrange, { position: [0, 0.01, -0.2] }));
+  parts.push(part(new BoxGeometry(0.03, 0.06, 0.04), SUPPORT_COLORS.rubber, { position: [0, -0.06, -0.12] }));
+  parts.push(
+    hose(
+      [
+        [0, 0.03, -0.12],
+        [-0.02, 0.1, 0.0],
+        [-0.06, 0.12, 0.12],
+      ],
+      0.014,
+      SUPPORT_COLORS.rubber,
+    ),
+  );
+  // The hook: an open half ring at the end of the shaft.
+  const hook = part(new TorusGeometry(0.07, 0.012, 4, 8, Math.PI * 1.25), SUPPORT_COLORS.steelDark, {
+    position: [0, 0.07, -2.24],
+    rotation: [0, Math.PI / 2, 0],
+  });
+  parts.push(hook);
+  return mergeParts(parts);
+}
+
+/** The geometry a handheld model puts in the right hand. */
+export function buildHandTool(model: HandheldModel, seed: number): BufferGeometry {
+  switch (model) {
+    case 'rake':
+      return buildHandRake(seed);
+    case 'vara':
+      return buildVara(seed);
+    case 'telescopic':
+      return buildTelescopicPole(seed);
+    case 'electric-rake':
+      return buildElectricRake(seed);
+    case 'pneumatic-comb':
+      return buildPneumaticComb(seed);
+    case 'branch-shaker':
+      return buildBranchShaker(seed);
+  }
+}
+
+/** The geometry a handheld model puts in the left hand (only the pneumatic rig's second comb), or `null`. */
+export function buildLeftHandTool(model: HandheldModel, seed: number): BufferGeometry | null {
+  return model === 'pneumatic-comb' ? buildPneumaticComb(seed + 7) : null;
+}
+
+/** The parts of a cab: the static body, and the parts the use animation moves (`null` when the cab has none). */
+export interface CabParts {
+  readonly body: BufferGeometry;
+  /** The clamp arm: pivot at the origin, extending along -Z (placed at {@link CAB_ARM_PIVOT}). */
+  readonly arm: BufferGeometry | null;
+  /** The inverted umbrella, centred on the origin (placed at {@link CAB_UMBRELLA_CENTRE}). */
+  readonly umbrella: BufferGeometry | null;
+}
+
+/** Where the clamp arm's pivot sits in camera space. */
+export const CAB_ARM_PIVOT = [0.75, -1.0, -1.3] as const;
+
+/** Where the umbrella's centre sits in camera space (around the clamped trunk ahead). */
+export const CAB_UMBRELLA_CENTRE = [0.4, -1.25, -4.2] as const;
+
+/** How far up the straddle harvester's cab lifts the camera, in metres. */
+export const STRADDLE_EYE_LIFT_M = 2.2;
+
+/** Window pillars, roof edge, dashboard and steering wheel shared by the tractor cabs. */
+function tractorCab(paint: ColorRepresentation, rng: () => number): BufferGeometry[] {
+  const frame = shade(SUPPORT_COLORS.rubber, randomRange(rng, 0.9, 1.2));
+  const parts: BufferGeometry[] = [];
+  // A-pillars leaning back, and the roof edge across the top.
+  for (const side of [-1, 1]) {
+    parts.push(segment([side * 0.78, -0.55, -0.85], [side * 0.72, 0.65, -0.55], 0.035, 0.035, 4, frame));
+    parts.push(segment([side * 0.9, -0.6, 0.1], [side * 0.9, 0.7, 0.05], 0.035, 0.035, 4, frame));
+  }
+  parts.push(segment([-0.75, 0.66, -0.56], [0.75, 0.66, -0.56], 0.04, 0.04, 4, frame));
+  parts.push(part(new BoxGeometry(1.9, 0.06, 0.8), shade(paint, 0.9), { position: [0, 0.72, -0.2] }));
+  // Dashboard, steering column and wheel.
+  parts.push(part(new BoxGeometry(1.4, 0.18, 0.3), SUPPORT_COLORS.rubber, { position: [0, -0.52, -0.78] }));
+  parts.push(segment([0, -0.6, -0.72], [0, -0.38, -0.5], 0.025, 0.025, 5, SUPPORT_COLORS.steelDark));
+  parts.push(
+    part(new TorusGeometry(0.17, 0.018, 4, 12), SUPPORT_COLORS.rubber, {
+      position: [0, -0.36, -0.48],
+      rotation: [-0.9, 0, 0],
+    }),
+  );
+  // The hood ahead, with the exhaust pipe on the right.
+  parts.push(part(new BoxGeometry(0.8, 0.45, 1.6), paint, { position: [0, -0.9, -1.75] }));
+  parts.push(part(new BoxGeometry(0.84, 0.08, 1.64), shade(paint, 0.8), { position: [0, -0.66, -1.75] }));
+  parts.push(segment([0.3, -0.65, -1.2], [0.3, 0.1, -1.2], 0.035, 0.03, 5, SUPPORT_COLORS.steelDark));
+  // Mudguards over the big rear wheels at the sides.
+  for (const side of [-1, 1]) {
+    parts.push(part(new BoxGeometry(0.4, 0.06, 1.1), paint, { position: [side * 1.0, -0.62, 0.05] }));
+  }
+  return parts;
+}
+
+/** The clamp arm of a trunk shaker: a boom along -Z with a shaker head and two padded jaws at its end. */
+function clampArm(): BufferGeometry {
+  const parts: BufferGeometry[] = [
+    segment([0, 0, 0], [-0.1, 0.1, -1.6], 0.07, 0.06, 6, SUPPORT_COLORS.harvesterYellow),
+    part(new BoxGeometry(0.34, 0.3, 0.4), SUPPORT_COLORS.harvesterYellow, { position: [-0.12, 0.12, -1.8] }),
+  ];
+  for (const side of [-1, 1]) {
+    parts.push(segment([-0.12 + side * 0.12, 0.1, -1.95], [-0.12 + side * 0.24, 0.1, -2.3], 0.04, 0.04, 5, '#333'));
+    parts.push(
+      part(new BoxGeometry(0.07, 0.22, 0.18), SUPPORT_COLORS.rubber, {
+        position: [-0.12 + side * 0.22, 0.1, -2.38],
+      }),
+    );
+  }
+  return mergeParts(parts);
+}
+
+/** An inverted umbrella: a shallow cone of fabric panels on steel ribs, open side up, centred on the origin. */
+export function buildUmbrella(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const fabric = shade(PALETTE.net, randomRange(rng, 0.85, 1));
+  const radius = 2.6;
+  const depth = 0.9;
+  // A cone pointing down (apex at the trunk), seen from above: flip it so the inside faces up.
+  const cone = part(new ConeGeometry(radius, depth, 10, 1, true), fabric, {
+    position: [0, depth / 2, 0],
+    rotation: [Math.PI, 0, 0],
+  });
+  const inside = flipWinding(cone.clone());
+  const parts: BufferGeometry[] = [cone, inside];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    parts.push(
+      segment([0, 0, 0], [Math.cos(a) * radius, depth, Math.sin(a) * radius], 0.025, 0.02, 3, SUPPORT_COLORS.steel),
+    );
+  }
+  return mergeParts(parts);
+}
+
+/** The straddle harvester's high cab: a big windscreen frame, the yellow body and the legs going down each side. */
+function straddleCab(rng: () => number): BufferGeometry[] {
+  const yellow = shade(SUPPORT_COLORS.harvesterYellow, randomRange(rng, 0.92, 1.05));
+  const frame = SUPPORT_COLORS.rubber;
+  const parts: BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    parts.push(segment([side * 0.85, -0.7, -0.95], [side * 0.8, 0.6, -0.7], 0.04, 0.04, 4, frame));
+    // The machine's legs, straddling the row, going down out of view.
+    parts.push(segment([side * 1.4, -0.9, -0.6], [side * 1.6, -3.2, -1.6], 0.14, 0.12, 6, yellow));
+    parts.push(part(new BoxGeometry(0.5, 0.5, 1.6), yellow, { position: [side * 1.35, -1.0, -0.4] }));
+  }
+  parts.push(segment([-0.8, 0.61, -0.71], [0.8, 0.61, -0.71], 0.045, 0.045, 4, frame));
+  parts.push(part(new BoxGeometry(2.2, 0.08, 1.2), yellow, { position: [0, 0.68, -0.25] }));
+  // The low window frame (the view down to the hedgerow) and the dashboard with a joystick.
+  parts.push(segment([-0.8, -0.72, -0.96], [0.8, -0.72, -0.96], 0.04, 0.04, 4, frame));
+  parts.push(part(new BoxGeometry(1.2, 0.12, 0.3), SUPPORT_COLORS.rubber, { position: [0, -0.62, -0.75] }));
+  parts.push(segment([0.42, -0.6, -0.65], [0.42, -0.45, -0.6], 0.012, 0.012, 4, SUPPORT_COLORS.steelDark));
+  parts.push(part(new BoxGeometry(0.05, 0.05, 0.05), SUPPORT_COLORS.tractorRed, { position: [0.42, -0.43, -0.6] }));
+  // The front beam that crosses over the row below the cab.
+  parts.push(part(new BoxGeometry(3.4, 0.3, 0.35), yellow, { position: [0, -1.55, -2.0] }));
+  return parts;
+}
+
+/** Builds a cab model's parts in camera space. */
+export function buildCab(model: CabModel, seed: number): CabParts {
+  const rng = mulberry32(seed);
+  if (model === 'straddle') return { body: mergeParts(straddleCab(rng)), arm: null, umbrella: null };
+  const paint = shade(SUPPORT_COLORS.tractorRed, randomRange(rng, 0.92, 1.05));
+  return {
+    body: mergeParts(tractorCab(paint, rng)),
+    arm: clampArm(),
+    umbrella: model === 'umbrella-shaker' ? buildUmbrella(seed + 3) : null,
+  };
 }

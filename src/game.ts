@@ -55,6 +55,7 @@ import { createTerrain } from './render/terrain.ts';
 import { sampleTimeOfDay } from './render/time-of-day.ts';
 import { createTreeCatalog } from './render/tree-catalog.ts';
 import { createTreeLayer, createTreeMaterial } from './render/trees.ts';
+import { createTreeShakes, TOOL_SHAKE } from './render/tree-shake.ts';
 import { createViewmodel } from './render/viewmodel.ts';
 import { createWalls } from './render/walls.ts';
 import { createSimContext, type SimContext } from './sim/context.ts';
@@ -87,8 +88,12 @@ import { closedGateNear, wallCollidersNear } from './world/walls.ts';
 /** How often the HUD (and the open shop) refresh, in seconds: about 10 Hz. */
 const HUD_INTERVAL_S = 0.1;
 
-/** Most olives flying from a tree to the player per frame, so fast tools do not flood the particle pool. */
-const MAX_PICKS_PER_FRAME = 3;
+/** Most olives flying from a tree to the player (or falling to the ground) per frame, so fast tools do not flood the
+ * particle pool. */
+const MAX_PICKS_PER_FRAME = 4;
+
+/** How long a harvested tree keeps shaking after each harvest step, in seconds. */
+const SHAKE_HOLD_S = 0.15;
 
 /** Most representative-olive pops started per frame (workers or debug jumps can empty trees at once). */
 const MAX_POPS_PER_FRAME = 12;
@@ -261,7 +266,8 @@ export function createGame(options: GameOptions): Game {
 
   // The grove: shared variants, streamed instances, walls, and the spatial index for aiming.
   const catalog = createTreeCatalog(layout, heightAt);
-  const treeMaterial = createTreeMaterial();
+  const treeShakes = createTreeShakes();
+  const treeMaterial = createTreeMaterial(treeShakes.uniforms);
   const trees = createTreeLayer({ layout, catalog, material: treeMaterial, fraction });
   /** Passes the chunks the store changed to the tree tints (at once) and the canopy refresher (queued). */
   const syncChangedTrees = (): void => {
@@ -322,6 +328,8 @@ export function createGame(options: GameOptions): Game {
   const tuningFor = (s: GameState): PlayerTuning => ({ ...DEFAULT_TUNING, walkSpeed: movementSpeed(s) });
   let tuning = tuningFor(state);
   let tuningMovement = state.owned.movement;
+  viewmodel.setRide(tuningMovement);
+  viewmodel.setTool(state.owned.equippedTool);
   const gateOpen = (zone: number): boolean => zone <= state.owned.zones;
 
   // Deposit spots and outposts follow the owned zones.
@@ -459,11 +467,18 @@ export function createGame(options: GameOptions): Game {
   let pourTarget: Vec3 = HOPPER_MOUTH;
   const unsubscribers = [
     ctx.events.on('harvested', ({ trees: harvested }) => {
+      // Hands and the rake pick olives into the load; beating and shaking tools make them rain onto the ground.
+      const beating = itemAt(TOOLS, state.owned.equippedTool).usesNets;
+      const sway = TOOL_SHAKE[viewmodel.tool()];
       for (const tree of harvested) {
+        const x = layout.positions[tree.treeId * 2] ?? 0;
+        const z = layout.positions[tree.treeId * 2 + 1] ?? 0;
+        if (tree.treeId !== 0) treeShakes.shake(tree.treeId, x, z, sway, SHAKE_HOLD_S);
         for (let i = 0; i < Math.min(tree.amount, 2) && picksThisFrame < MAX_PICKS_PER_FRAME; i++) {
           const from = olives.visibleOlive(tree.treeId, fxRng());
           if (!from) continue;
-          effects.pick(from, handPosition(), effectColor());
+          if (beating) effects.fall(from, heightAt(from.x, from.z) + 0.05, effectColor());
+          else effects.pick(from, handPosition(), effectColor());
           picksThisFrame++;
         }
       }
@@ -535,7 +550,7 @@ export function createGame(options: GameOptions): Game {
 
   /** Puts the camera at the player's eyes and fits the fog and the far plane to the height above the ground. */
   const syncCamera = (): Vector3 => {
-    camera.position.set(player.x, player.y + EYE_HEIGHT_M, player.z);
+    camera.position.set(player.x, player.y + EYE_HEIGHT_M + viewmodel.eyeLift(), player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
     fog.density = fogDensityAt(fogBase, camera.position.y - heightAt(player.x, player.z));
     const range = viewRangeFor(fog.density);
@@ -621,6 +636,7 @@ export function createGame(options: GameOptions): Game {
     if (state.owned.movement !== tuningMovement) {
       tuningMovement = state.owned.movement;
       tuning = tuningFor(state);
+      viewmodel.setRide(tuningMovement);
     }
     const before = player;
     const env: PlayerEnvironment = {
@@ -688,6 +704,7 @@ export function createGame(options: GameOptions): Game {
     const popped = olives.update();
     for (const olive of popped.slice(0, MAX_POPS_PER_FRAME)) effects.pop(olive.position, olive.normal, olive.color);
     effects.update(dtS);
+    treeShakes.update(dtS);
     viewmodel.update({
       dtS,
       speed: horizontalSpeed(player),

@@ -7,6 +7,7 @@ import {
   mergeParts,
   paintFaces,
   part,
+  segment,
   triangleCount,
 } from './geometry.ts';
 
@@ -64,5 +65,18 @@ describe('paintFaces and flipWinding', () => {
     const before = p.getAttribute('normal').getX(0);
     flipWinding(p);
     expect(p.getAttribute('normal').getX(0)).toBeCloseTo(-before);
+  });
+});
+
+describe('segment', () => {
+  it('runs from one point to the other, whatever the direction', () => {
+    const geometry = segment([1, 0, 0], [1, 2, -2], 0.1, 0.1, 6, '#ffffff');
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox;
+    expect(box?.min.y).toBeCloseTo(-0.07, 1);
+    expect(box?.max.y).toBeCloseTo(2.07, 1);
+    expect(box?.min.z).toBeCloseTo(-2.07, 1);
+    expect(box?.min.x).toBeCloseTo(0.9, 1);
+    expect(hasInvalidPositions(geometry)).toBe(false);
   });
 });

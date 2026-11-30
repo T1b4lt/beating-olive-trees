@@ -11,7 +11,7 @@ import { mulberry32, randomRange } from '../core/rng.ts';
 import type { Vec3 } from '../world/spatial.ts';
 
 /** What a particle is doing; it sets the scale envelope. */
-export type ParticleKind = 'pop' | 'pick' | 'pour';
+export type ParticleKind = 'pop' | 'pick' | 'pour' | 'fall';
 
 /** Most particles alive at once; extra requests are dropped. */
 export const MAX_PARTICLES = 256;
@@ -68,8 +68,17 @@ export function particleScale(kind: ParticleKind, t: number, life: number): numb
     case 'pick':
       return f > 0.6 ? Math.max(0, 1 - (f - 0.6) / 0.4) * 0.9 + 0.1 : 1;
     case 'pour':
+    case 'fall':
       return f > 0.9 ? Math.max(0, 1 - (f - 0.9) / 0.1) : 1;
   }
+}
+
+/**
+ * Seconds for a particle thrown up at `vy` m/s to fall `drop` metres under `gravity` (the positive root of
+ * `drop + vy·t − g·t²/2 = 0`).
+ */
+export function fallTime(drop: number, vy: number, gravity: number): number {
+  return (vy + Math.sqrt(vy * vy + 2 * gravity * Math.max(drop, 0))) / gravity;
 }
 
 /** The particle layer. */
@@ -79,6 +88,11 @@ export interface Effects {
   readonly pop: (position: Vec3, normal: Vec3, color: Color) => void;
   /** An olive flying from the tree (`from`) to the player (`to`). */
   readonly pick: (from: Vec3, to: Vec3, color: Color) => void;
+  /**
+   * An olive beaten off a tree at `from`, falling with a little sideways drift onto the ground (or the nets) at
+   * height `groundY`.
+   */
+  readonly fall: (from: Vec3, groundY: number, color: Color) => void;
   /** A stream of `count` olives poured from `from` into the hopper mouth `to`, with a little spread. */
   readonly pour: (from: Vec3, to: Vec3, count: number) => void;
   /** Number of live particles. */
@@ -133,6 +147,19 @@ export function createEffects(material: Material, seed: number): Effects {
         gravity: 6,
         delay: 0,
         life: time,
+        color,
+      });
+    },
+    fall: (from, groundY, color) => {
+      const drop = Math.max(from.y - groundY, 0.05);
+      const vy = randomRange(rng, 0, 0.8);
+      spawn({
+        kind: 'fall',
+        start: from,
+        velocity: { x: randomRange(rng, -0.6, 0.6), y: vy, z: randomRange(rng, -0.6, 0.6) },
+        gravity: PARTICLE_GRAVITY,
+        delay: randomRange(rng, 0, 0.12),
+        life: fallTime(drop, vy, PARTICLE_GRAVITY),
         color,
       });
     },

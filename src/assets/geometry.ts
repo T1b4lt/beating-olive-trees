@@ -8,6 +8,7 @@
 import {
   BufferAttribute,
   Color,
+  CylinderGeometry,
   Euler,
   Matrix4,
   Quaternion,
@@ -115,6 +116,30 @@ export function jitterVertices(geometry: BufferGeometry, amount: number, seed: n
   position.needsUpdate = true;
   geometry.computeVertexNormals();
   return geometry;
+}
+
+/**
+ * A cylinder (a part) from point `a` to point `b` with radii `radiusA` at `a` and `radiusB` at `b`. Handy for poles,
+ * legs, pillars and booms that do not run along an axis.
+ */
+export function segment(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  radiusA: number,
+  radiusB: number,
+  sides: number,
+  color: ColorRepresentation,
+): BufferGeometry {
+  const from = new Vector3(...a);
+  const to = new Vector3(...b);
+  const axis = to.clone().sub(from);
+  const length = Math.max(axis.length(), 1e-6);
+  // CylinderGeometry's top is at +Y: radiusB goes on top, so the cylinder points from `a` to `b`.
+  const geometry = new CylinderGeometry(radiusB, radiusA, length, sides);
+  const rotation = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis.normalize());
+  const euler = new Euler().setFromQuaternion(rotation);
+  const mid = from.add(to).multiplyScalar(0.5);
+  return part(geometry, color, { position: [mid.x, mid.y, mid.z], rotation: [euler.x, euler.y, euler.z] });
 }
 
 /** Merges parts into one geometry and disposes the inputs. Throws if the parts are not compatible. */

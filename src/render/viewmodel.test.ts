@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { MeshStandardMaterial } from 'three';
-import { actionPose, createViewmodel, swayStep, viewmodelPose } from './viewmodel.ts';
+import { HANDHELD_MODELS, CAB_MODELS } from '../assets/tools.ts';
+import {
+  actionPose,
+  cabPose,
+  createViewmodel,
+  ridePose,
+  swapStep,
+  SWAP_S,
+  swayStep,
+  viewmodelPose,
+} from './viewmodel.ts';
 
 const rest = { timeS: 0, walkPhase: 0, moveFactor: 0, swayX: 0, swayY: 0 };
 
@@ -47,7 +57,7 @@ describe('swayStep', () => {
 
 describe('actionPose', () => {
   it('is still at rest', () => {
-    for (const model of ['hands', 'rake', 'pole'] as const) {
+    for (const model of ['hands', ...HANDHELD_MODELS, ...CAB_MODELS] as const) {
       const pose = actionPose(model, 1.3, 0);
       expect(pose.right).toEqual({ x: 0, y: 0, z: 0, rx: 0, rz: 0 });
       expect(pose.left).toEqual({ x: 0, y: 0, z: 0, rx: 0, rz: 0 });
@@ -55,7 +65,7 @@ describe('actionPose', () => {
   });
 
   it('moves the hands while in use and stays bounded', () => {
-    for (const model of ['hands', 'rake', 'pole'] as const) {
+    for (const model of ['hands', ...HANDHELD_MODELS] as const) {
       let moved = 0;
       for (let p = 0; p < Math.PI * 2; p += 0.05) {
         const { right, left } = actionPose(model, p, 3); // amount clamped to 1
@@ -70,6 +80,75 @@ describe('actionPose', () => {
   });
 });
 
+describe('cabPose', () => {
+  it('rests when idle and for handheld tools', () => {
+    expect(cabPose('trunk-shaker', 2, 0)).toEqual({ x: 0, y: 0, rz: 0, arm: 0, umbrella: 0 });
+    expect(cabPose('vara', 2, 1)).toEqual({ x: 0, y: 0, rz: 0, arm: 0, umbrella: 0 });
+  });
+
+  it('clamps first, then shakes; only the umbrella shaker opens its umbrella', () => {
+    const start = cabPose('trunk-shaker', 0.05, 1);
+    expect(start.arm).toBeLessThan(0.1);
+    let maxShake = 0;
+    for (let p = Math.PI * 0.6; p < Math.PI * 1.8; p += 0.01) {
+      const pose = cabPose('trunk-shaker', p, 1);
+      expect(pose.arm).toBeCloseTo(1);
+      expect(pose.umbrella).toBe(0);
+      maxShake = Math.max(maxShake, Math.abs(pose.y));
+    }
+    expect(maxShake).toBeGreaterThan(0.01);
+    expect(cabPose('umbrella-shaker', Math.PI, 1).umbrella).toBeCloseTo(1);
+  });
+
+  it('stays bounded for every cab', () => {
+    for (const model of CAB_MODELS) {
+      for (let p = 0; p < Math.PI * 4; p += 0.03) {
+        const pose = cabPose(model, p, 1);
+        expect(Math.abs(pose.x)).toBeLessThan(0.03);
+        expect(Math.abs(pose.y)).toBeLessThan(0.03);
+        expect(Math.abs(pose.rz)).toBeLessThan(0.03);
+        for (const v of [pose.arm, pose.umbrella]) {
+          expect(v).toBeGreaterThanOrEqual(0);
+          expect(v).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+});
+
+describe('ridePose', () => {
+  it('only bumps while moving and leans into turns', () => {
+    expect(ridePose(1.3, 0, 0).y).toBeCloseTo(0);
+    let bumped = 0;
+    for (let t = 0; t < 2; t += 0.01) bumped = Math.max(bumped, Math.abs(ridePose(t, 1, 0).y));
+    expect(bumped).toBeGreaterThan(0.002);
+    expect(bumped).toBeLessThan(0.02);
+    expect(ridePose(0, 0, 0.02).rz).toBeLessThan(0);
+  });
+});
+
+describe('swapStep', () => {
+  it('lowers the shown rig, switches at the bottom and raises the new one', () => {
+    let state = { shown: 'tool:hands', lower: 0 };
+    state = swapStep(state, 'ride:bicycle', SWAP_S / 2);
+    expect(state).toEqual({ shown: 'tool:hands', lower: 0.5 });
+    state = swapStep(state, 'ride:bicycle', SWAP_S);
+    expect(state).toEqual({ shown: 'ride:bicycle', lower: 1 });
+    state = swapStep(state, 'ride:bicycle', SWAP_S / 4);
+    expect(state.shown).toBe('ride:bicycle');
+    expect(state.lower).toBeCloseTo(0.75);
+    state = swapStep(state, 'ride:bicycle', 10);
+    expect(state.lower).toBe(0);
+  });
+
+  it('turns back without switching when the wanted rig changes back mid-way', () => {
+    let state = swapStep({ shown: 'tool:vara', lower: 0 }, 'tool:rake', SWAP_S / 2);
+    state = swapStep(state, 'tool:vara', SWAP_S / 4);
+    expect(state.shown).toBe('tool:vara');
+    expect(state.lower).toBeCloseTo(0.25);
+  });
+});
+
 describe('createViewmodel', () => {
   it('switches tool models and animates without errors', () => {
     const viewmodel = createViewmodel(1, new MeshStandardMaterial());
@@ -77,9 +156,31 @@ describe('createViewmodel', () => {
     viewmodel.setTool(1);
     expect(viewmodel.tool()).toBe('rake');
     viewmodel.setTool(7);
-    expect(viewmodel.tool()).toBe('pole');
+    expect(viewmodel.tool()).toBe('trunk-shaker');
     const frame = { dtS: 1 / 60, speed: 0, maxSpeed: 6, grounded: true, lookDx: 0, lookDy: 0, using: true };
     for (let i = 0; i < 30; i++) viewmodel.update(frame);
+    expect(viewmodel.shown()).toBe('tool:trunk-shaker');
+    for (let tool = 0; tool < 15; tool++) {
+      viewmodel.setTool(tool);
+      for (let i = 0; i < 30; i++) viewmodel.update(frame);
+    }
+    viewmodel.dispose();
+  });
+
+  it('shows the ride while moving and the tool when using it; the straddle cab lifts the eyes', () => {
+    const viewmodel = createViewmodel(2, new MeshStandardMaterial());
+    viewmodel.setTool(3);
+    viewmodel.setRide(2); // bicycle
+    const frame = { dtS: 1 / 60, speed: 10, maxSpeed: 15, grounded: true, lookDx: 0, lookDy: 0, using: false };
+    for (let i = 0; i < 40; i++) viewmodel.update(frame);
+    expect(viewmodel.shown()).toBe('ride:bicycle');
+    for (let i = 0; i < 40; i++) viewmodel.update({ ...frame, using: true });
+    expect(viewmodel.shown()).toBe('tool:telescopic');
+    viewmodel.setRide(5);
+    viewmodel.setTool(9); // the straddle harvester keeps its own cab while driving
+    for (let i = 0; i < 300; i++) viewmodel.update(frame);
+    expect(viewmodel.shown()).toBe('tool:straddle');
+    expect(viewmodel.eyeLift()).toBeGreaterThan(2);
     viewmodel.dispose();
   });
 });

@@ -1,6 +1,6 @@
 import { Color, MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
-import { createEffects, launchVelocity, MAX_PARTICLES, particlePosition, particleScale } from './effects.ts';
+import { createEffects, fallTime, launchVelocity, MAX_PARTICLES, particlePosition, particleScale } from './effects.ts';
 
 describe('ballistics', () => {
   it('lands on the target after the flight time', () => {
@@ -17,6 +17,15 @@ describe('ballistics', () => {
     const start = { x: 0, y: 3, z: 0 };
     expect(particlePosition(start, { x: 0, y: 0, z: 0 }, 10, 0)).toEqual(start);
     expect(particlePosition(start, { x: 0, y: 0, z: 0 }, 10, 1).y).toBeCloseTo(-2);
+  });
+});
+
+describe('fallTime', () => {
+  it('lands a thrown particle exactly on the ground', () => {
+    const t = fallTime(3, 0.4, 12);
+    const at = particlePosition({ x: 0, y: 3, z: 0 }, { x: 0, y: 0.4, z: 0 }, 12, t);
+    expect(at.y).toBeCloseTo(0, 6);
+    expect(fallTime(0, 0, 12)).toBe(0);
   });
 });
 

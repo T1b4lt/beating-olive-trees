@@ -27,12 +27,14 @@ import {
   Quaternion,
   Sphere,
   Vector3,
+  Vector4,
   type BufferGeometry,
   type PerspectiveCamera,
 } from 'three';
 import { PALETTE } from '../assets/palette.ts';
 import { treeThinningKey, type GroveLayout } from '../world/layout.ts';
 import { TREE_VARIANT_COUNT, type TreeCatalog } from './tree-catalog.ts';
+import { MAX_SHAKES, type TreeShakeUniforms } from './tree-shake.ts';
 
 /** Trees nearer than this cast shadows (the sun's shadow frustum is 60 m across). */
 export const CLOSE_RADIUS_M = 35;
@@ -129,18 +131,48 @@ export function writeTreeMatrix(
 /**
  * The tree material: the shared flat, vertex-coloured look, plus a tint from the instance colour's red channel,
  * read as the tree's remaining fraction. Leaves (vertices greener than red) go from dark and loaded (1) to plain
- * silver-green (0); bark is untouched.
+ * silver-green (0); bark is untouched. With `shake` (render/tree-shake.ts) the instances standing on a shake slot sway.
  */
-export function createTreeMaterial(): MeshStandardMaterial {
+export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
   const harvested = new Color(PALETTE.leafSilver);
   const leaf = new Color(PALETTE.leaf);
   const leafLuma = 0.2126 * leaf.r + 0.7152 * leaf.g + 0.0722 * leaf.b;
+  // Without a shake controller the slots stay empty (amplitude 0), so the same shader works everywhere.
+  const shakeUniforms = shake ?? {
+    treeShakes: { value: Array.from({ length: MAX_SHAKES }, () => new Vector4()) },
+    treeTime: { value: 0 },
+  };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.treeHarvested = { value: harvested };
     shader.uniforms.treeLeafLuma = { value: leafLuma };
+    shader.uniforms.treeShakes = shakeUniforms.treeShakes;
+    shader.uniforms.treeTime = shakeUniforms.treeTime;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 treeHarvested;\nuniform float treeLeafLuma;')
+      .replace(
+        '#include <common>',
+        `#include <common>\nuniform vec3 treeHarvested;\nuniform float treeLeafLuma;\nuniform vec4 treeShakes[${MAX_SHAKES}];\nuniform float treeTime;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `
+#include <begin_vertex>
+#ifdef USE_INSTANCING
+  // Shaking trees (render/tree-shake.ts): an instance standing on a shake slot sways, more the higher the vertex.
+  vec2 treeAt = vec2( instanceMatrix[ 3 ][ 0 ], instanceMatrix[ 3 ][ 2 ] );
+  float treeSway = 0.0;
+  for ( int i = 0; i < ${MAX_SHAKES}; i ++ ) {
+    vec2 treeOff = treeAt - treeShakes[ i ].xy;
+    treeSway += step( dot( treeOff, treeOff ), 0.04 ) * treeShakes[ i ].z;
+  }
+  if ( treeSway > 0.0 ) {
+    float treeLift = max( transformed.y - 0.5, 0.0 );
+    transformed.x += sin( treeTime * 41.0 + transformed.y * 2.3 ) * treeSway * treeLift;
+    transformed.z += cos( treeTime * 33.0 + transformed.y * 1.9 ) * treeSway * treeLift;
+  }
+#endif
+`,
+      )
       .replace(
         '#include <color_vertex>',
         /* glsl */ `
@@ -160,7 +192,7 @@ export function createTreeMaterial(): MeshStandardMaterial {
 `,
       );
   };
-  material.customProgramCacheKey = () => 'tree-remaining-tint';
+  material.customProgramCacheKey = () => 'tree-remaining-tint-shake';
   return material;
 }
 

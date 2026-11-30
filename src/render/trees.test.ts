@@ -1,7 +1,15 @@
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import {
+  Matrix4,
+  Quaternion,
+  ShaderLib,
+  Vector3,
+  type WebGLProgramParametersWithUniforms,
+  type WebGLRenderer,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   chunkLodFor,
+  createTreeMaterial,
   drawsNear,
   type ChunkLod,
   keepFraction,
@@ -11,6 +19,7 @@ import {
   THIN_START_M,
   writeTreeMatrix,
 } from './trees.ts';
+import { createTreeShakes } from './tree-shake.ts';
 
 describe('tree LOD rules', () => {
   it('picks the near LOD, then the mid LOD, then nothing', () => {
@@ -104,5 +113,23 @@ describe('drawsNear', () => {
   it('drops chunks beyond the mid radius from the near meshes', () => {
     expect(drawsNear(null, 'near', false)).toBe(false);
     expect(drawsNear(null, 'near', true)).toBe(false);
+  });
+});
+
+describe('createTreeMaterial', () => {
+  it('patches the standard shader with the remaining tint and the shake slots', () => {
+    const shakes = createTreeShakes();
+    const material = createTreeMaterial(shakes.uniforms);
+    const shader = {
+      uniforms: {},
+      vertexShader: ShaderLib.standard.vertexShader,
+      fragmentShader: ShaderLib.standard.fragmentShader,
+    } as unknown as WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader, {} as WebGLRenderer);
+    expect(shader.vertexShader).toContain('uniform vec4 treeShakes[');
+    expect(shader.vertexShader).toContain('treeRemaining');
+    expect(shader.vertexShader).toContain('treeSway');
+    expect(shader.uniforms.treeShakes).toBe(shakes.uniforms.treeShakes);
+    material.dispose();
   });
 });
