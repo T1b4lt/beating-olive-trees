@@ -128,9 +128,16 @@ export function createPlayerState(
 }
 
 /** Applies a mouse movement of (`dx`, `dy`) pixels. Pitch is clamped so the view never flips. */
-export function applyLook(state: PlayerState, dx: number, dy: number, sensitivity: number): PlayerState {
+export function applyLook(
+  state: PlayerState,
+  dx: number,
+  dy: number,
+  sensitivity: number,
+  invertY = false,
+): PlayerState {
   const yaw = wrapAngle(state.yaw - dx * sensitivity);
-  const pitch = Math.min(Math.max(state.pitch - dy * sensitivity, -MAX_PITCH_RAD), MAX_PITCH_RAD);
+  const signedDy = invertY ? -dy : dy;
+  const pitch = Math.min(Math.max(state.pitch - signedDy * sensitivity, -MAX_PITCH_RAD), MAX_PITCH_RAD);
   return { ...state, yaw, pitch };
 }
 

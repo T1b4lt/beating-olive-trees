@@ -7,12 +7,9 @@
  * it only changes on the next page load (the preset is read from `?quality=`).
  */
 import { NeutralToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer, type ShadowMapType } from 'three';
+import { DEFAULT_QUALITY, parseQuality, QUALITY_NAMES, type QualityName } from '../config/settings.ts';
 
-/** Quality preset names. */
-export type QualityName = 'low' | 'medium' | 'high';
-
-/** All preset names, in order. */
-export const QUALITY_NAMES: readonly QualityName[] = ['low', 'medium', 'high'];
+export { DEFAULT_QUALITY, parseQuality, QUALITY_NAMES, type QualityName };
 
 /** What a preset controls. */
 export interface QualityPreset {
@@ -42,15 +39,6 @@ export const QUALITY_PRESETS: Readonly<Record<QualityName, QualityPreset>> = {
  * needs extra blur passes and leaks light at contact points, which hurts the low-poly look.
  */
 export const SHADOW_MAP_TYPE: ShadowMapType = PCFShadowMap;
-
-/** Default preset when none is requested. */
-export const DEFAULT_QUALITY: QualityName = 'medium';
-
-/** Reads a preset name, falling back to {@link DEFAULT_QUALITY} for missing or unknown values. */
-export function parseQuality(value: string | null | undefined): QualityName {
-  const lower = value?.toLowerCase();
-  return QUALITY_NAMES.find((name) => name === lower) ?? DEFAULT_QUALITY;
-}
 
 /** The pixel ratio to use on a device: its own ratio, capped by the preset, and never below 0.5. */
 export function pixelRatioFor(preset: QualityPreset, devicePixelRatio: number): number {

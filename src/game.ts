@@ -24,6 +24,7 @@ import { OLIVE_COLORS } from './assets/olive.ts';
 import { CARRYING, PIPELINE_MIN_ZONE } from './config/carrying.ts';
 import { SIM_HZ } from './config/constants.ts';
 import { EYE_HEIGHT_M, MOUSE_SENSITIVITY_RAD_PER_PX } from './config/player.ts';
+import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './config/settings.ts';
 import { MOVEMENT } from './config/movement.ts';
 import { TOOLS } from './config/tools.ts';
 import { ZONES } from './config/zones.ts';
@@ -98,11 +99,15 @@ import { createGroveMap } from './ui/grove-map.ts';
 import { GROVE_MAP_MIN_ZONE, mapAvailable } from './ui/grove-map-view.ts';
 import { createHud } from './ui/hud.ts';
 import { hudView } from './ui/hud-view.ts';
-import { createOverlay } from './ui/overlay.ts';
+import { createMenus } from './ui/menus.ts';
+import { exportFilename, formatSaveSummary } from './ui/menus-view.ts';
+import { createSaveIndicator } from './ui/save-indicator.ts';
 import { createShop } from './ui/shop.ts';
 import { outOfOlivesHint } from './ui/shop-view.ts';
 import { toastFor, type ToastEvent } from './ui/toast-messages.ts';
 import { createToasts } from './ui/toasts.ts';
+import { createSaveRecord, exportSave, importSave, type SaveRecord } from './persistence/save.ts';
+import { createAutosaver, createSaveStorage, type LoadSaveResult, type SaveStorage } from './persistence/storage.ts';
 import { chunkOfTree, zoneAtPoint, zoneOfTree, type GroveLayout } from './world/layout.ts';
 import { BEACON_SPOT_M, beaconIndexAt, beaconSites, type BeaconSite } from './world/beacons.ts';
 import { createMemoryTreeStore } from './world/memory-tree-store.ts';
@@ -255,6 +260,12 @@ export interface GameOptions {
   readonly layout: GroveLayout;
   /** How long the layout took, for the startup log. */
   readonly layoutMs?: number;
+  /** Save storage adapter (defaults to `createSaveStorage()`). */
+  readonly storage?: SaveStorage;
+  /** Save loaded at startup in parallel with the layout worker. */
+  readonly loadedSave?: LoadSaveResult;
+  /** Standalone settings loaded from `localStorage` at startup. */
+  readonly initialSettings?: Settings | null;
 }
 
 /** The running game. */
@@ -269,6 +280,7 @@ export interface Game {
 export function createGame(options: GameOptions): Game {
   const { canvas, uiRoot, launch, layout } = options;
   const { seed } = launch;
+  const storage = options.storage ?? createSaveStorage();
   const initialOlives = (zone: number): number => itemAt(ZONES, zone).olivesPerTree;
 
   // Simulation: the per-tree store covers the whole grove and tracks the layout's chunks for rendering.
@@ -276,7 +288,12 @@ export function createGame(options: GameOptions): Game {
     chunkCount: layout.chunkGrid * layout.chunkGrid,
     chunkOf: (id) => chunkOfTree(layout, id),
   });
-  const ctx = createSimContext(store, createInitialState({ seed }));
+  const startingSettings = sanitizeSettings({
+    ...DEFAULT_SETTINGS,
+    ...options.initialSettings,
+    ...(launch.explicitQuality ? { quality: launch.quality } : {}),
+  });
+  const ctx = createSimContext(store, createInitialState({ seed, settings: startingSettings }));
   const { state } = ctx;
   const clock = new FixedStepClock({ hz: SIM_HZ });
   const fraction = (id: number): number => store.remaining(id) / initialOlives(zoneOfTree(layout, id));
@@ -286,7 +303,7 @@ export function createGame(options: GameOptions): Game {
   const { renderer } = gameRenderer;
   const { scene, fog } = createWorldScene();
   let fogBase = fog.density;
-  const camera = new PerspectiveCamera(70, 1, 0.15, 3_000);
+  const camera = new PerspectiveCamera(state.settings.fov, 1, 0.15, 3_000);
   camera.rotation.order = 'YXZ';
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
   const initialQuality = gameRenderer.quality();
@@ -518,7 +535,7 @@ export function createGame(options: GameOptions): Game {
     return list;
   };
 
-  // Screens: start, playing, shop, resuming, paused, map.
+  // Screens: start, playing, shop, resuming, paused, map, travel.
   let mode: GameMode = 'start';
   /** The mode, read through a function so type narrowing does not assume `setMode` left it unchanged. */
   const currentMode = (): GameMode => mode;
@@ -530,11 +547,198 @@ export function createGame(options: GameOptions): Game {
   const hud = createHud(uiRoot);
   hud.setVisible(false);
   const toasts = createToasts(uiRoot);
-  const overlay = createOverlay(uiRoot, () => {
-    void input.requestLock().then((ok) => {
-      if (!ok) overlay.hint('The browser needs a moment after Esc. Click again.');
+  const saveIndicator = createSaveIndicator(uiRoot);
+
+  /** Triggers a browser file download of `text` as `filename`. */
+  const downloadText = (filename: string, text: string): void => {
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  };
+
+  const setQuality = (name: QualityName): boolean => {
+    const needsReload = gameRenderer.setQuality(name);
+    const preset = QUALITY_PRESETS[name];
+    sky.setShadowQuality(preset.shadowMapSize, preset.shadowRadius);
+    state.settings.quality = name;
+    storage.saveSettings(state.settings);
+    // Keep `?quality=` in sync only when it was explicitly passed in the URL.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('quality')) {
+      url.searchParams.set('quality', name);
+      window.history.replaceState(null, '', url);
+    }
+    return needsReload;
+  };
+
+  /** Applies a partial settings change live and persists it. */
+  const updateSettings = (patch: Partial<Settings>): boolean => {
+    const next = sanitizeSettings({ ...state.settings, ...patch });
+    state.settings = next;
+    storage.saveSettings(next);
+    if (camera.fov !== next.fov) {
+      camera.fov = next.fov;
+      camera.updateProjectionMatrix();
+    }
+    return patch.quality !== undefined ? setQuality(next.quality) : false;
+  };
+
+  /** Syncs all world visuals (base upgrades, walls, viewmodel, canopy, tree tints) after a load or reset. */
+  const syncAfterStateSwap = (): void => {
+    tuning = tuningFor(state);
+    tuningMovement = state.owned.movement;
+    viewmodel.setRide(tuningMovement);
+    viewmodel.setTool(state.owned.equippedTool);
+    syncOwnedZones();
+    base.setUpgrades({
+      washer: state.owned.value >= 2,
+      weighbridge: state.owned.autoSell,
+      mill: state.owned.value >= 4,
+      bottling: state.owned.value >= 5,
+      exchange: state.owned.value >= 6,
     });
+    syncAimBlockers();
+    canopy.rebuild();
+    terrain.uploadCanopy();
+    trees.refreshAll();
+    followers.reset(player.x, player.z, player.yaw);
+    outOfOlivesShown = false;
+    if (camera.fov !== state.settings.fov) {
+      camera.fov = state.settings.fov;
+      camera.updateProjectionMatrix();
+    }
+    if (gameRenderer.quality().name !== state.settings.quality) {
+      setQuality(state.settings.quality);
+    }
+    if (running) primeWorld();
+  };
+
+  let savedSummary: string | null = null;
+
+  /** Replaces the live state, tree store and player pose from a validated save record and tree array. */
+  const applyLoadedSave = (record: SaveRecord, treeData: Uint32Array): void => {
+    const mergedSettings = sanitizeSettings({
+      ...record.state.settings,
+      ...(launch.explicitQuality ? { quality: launch.quality } : {}),
+    });
+    Object.assign(state, structuredClone(record.state), { settings: mergedSettings });
+    store.restore(treeData);
+    if (record.player) {
+      const ground = heightAt(record.player.x, record.player.z);
+      const y = Math.max(record.player.y, ground);
+      player = {
+        x: record.player.x,
+        y,
+        z: record.player.z,
+        vx: 0,
+        vz: 0,
+        vy: 0,
+        yaw: record.player.yaw,
+        pitch: record.player.pitch,
+        grounded: y <= ground + 0.05,
+      };
+    } else {
+      player = createPlayerState(SPAWN.x, SPAWN.z, SPAWN.yaw, heightAt);
+    }
+    savedSummary = formatSaveSummary(record);
+    syncAfterStateSwap();
+  };
+
+  /** Builds a `SaveRecord` from the live game state and writes it to storage. */
+  const writeCurrentSave = async (): Promise<void> => {
+    const record = createSaveRecord(state, store, {
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: player.yaw,
+      pitch: player.pitch,
+    });
+    await storage.writeSave(record, store.exportRemaining());
+    savedSummary = formatSaveSummary(record);
+    menus.refresh();
+  };
+
+  const autosaver = createAutosaver({
+    save: writeCurrentSave,
+    onStatus: (status) => saveIndicator.setStatus(status),
   });
+
+  const requestPlayLock = (): void => {
+    void input.requestLock().then((ok) => {
+      if (!ok) menus.hint('The browser needs a moment after Esc. Click again.');
+    });
+  };
+
+  const menus = createMenus(uiRoot, {
+    getSettings: () => state.settings,
+    updateSettings,
+    getSaveSummary: () => savedSummary,
+    onContinue: () => requestPlayLock(),
+    onNewGame: async () => {
+      const preserved = { ...state.settings };
+      Object.assign(state, createInitialState({ seed, settings: preserved }));
+      store.reset();
+      player = createPlayerState(SPAWN.x, SPAWN.z, SPAWN.yaw, heightAt);
+      savedSummary = null;
+      autosaver.resetTimer();
+      await storage.deleteSave();
+      syncAfterStateSwap();
+      menus.refresh();
+      requestPlayLock();
+    },
+    onResume: () => requestPlayLock(),
+    onSave: () => autosaver.flush(),
+    onExport: async () => {
+      try {
+        const record = createSaveRecord(state, store, {
+          x: player.x,
+          y: player.y,
+          z: player.z,
+          yaw: player.yaw,
+          pitch: player.pitch,
+        });
+        const text = await exportSave(record, store.exportRemaining());
+        downloadText(exportFilename(), text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    onImport: async (file) => {
+      const text = await file.text();
+      const result = await importSave(text);
+      if (!result.ok) return { ok: false, message: result.error };
+      const { record, trees: importedTrees } = result.value;
+      await storage.writeSave(record, importedTrees);
+      storage.saveSettings(record.state.settings);
+      if (record.state.seed !== layout.seed) {
+        window.location.reload();
+        return { ok: true, message: 'Reloading grove for imported seed…' };
+      }
+      applyLoadedSave(record, importedTrees);
+      autosaver.resetTimer();
+      return { ok: true, message: 'Save imported.' };
+    },
+    onQuitToTitle: async () => {
+      await autosaver.flush();
+      setMode('quit-to-title');
+      menus.refresh();
+    },
+  });
+
+  const onVisibilityChange = (): void => {
+    if (document.visibilityState === 'hidden' && mode !== 'start') {
+      void autosaver.flush();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   const groveMap = createGroveMap(uiRoot, {
     layout,
     canopy,
@@ -547,12 +751,12 @@ export function createGame(options: GameOptions): Game {
     const previous = mode;
     mode = nextMode(mode, event);
     if (mode === previous) return;
-    overlay.show(overlayFor(mode));
+    menus.show(overlayFor(mode));
     hud.setVisible(mode !== 'start');
     if (mode !== 'shop' && shop.isOpen()) shop.close();
     if (mode !== 'map' && groveMap.isOpen()) groveMap.close();
     if (mode !== 'travel' && fastTravel.isOpen()) fastTravel.close();
-    if (mode === 'paused') overlay.hint(previous === 'resuming' ? 'Click to take the controls back.' : '');
+    if (mode === 'paused') menus.hint(previous === 'resuming' ? 'Click Resume to take the controls back.' : '');
   };
   const shop = createShop(uiRoot, {
     getState: () => state,
@@ -683,7 +887,11 @@ export function createGame(options: GameOptions): Game {
       for (let i = 0; i < 3; i++) effects.pick({ ...hand, y: hand.y + 0.1 * i }, hip, effectColor());
     }),
     ctx.events.on('equipped', ({ toolIndex }) => viewmodel.setTool(toolIndex)),
-    ctx.events.on('purchase', (payload) => showToast({ type: 'purchase', payload })),
+    ctx.events.on('purchase', (payload) => {
+      showToast({ type: 'purchase', payload });
+      autosaver.schedule();
+    }),
+    ctx.events.on('workerSold', () => autosaver.schedule()),
     ctx.events.on('zoneCompleted', (payload) => {
       canopyFlush = true;
       showToast({ type: 'zoneCompleted', payload });
@@ -704,17 +912,6 @@ export function createGame(options: GameOptions): Game {
     viewmodel.applyLighting(sample);
   };
   setTimeOfDay(timeOfDay);
-
-  const setQuality = (name: QualityName): boolean => {
-    const needsReload = gameRenderer.setQuality(name);
-    const preset = QUALITY_PRESETS[name];
-    sky.setShadowQuality(preset.shadowMapSize, preset.shadowRadius);
-    // Remember the choice in the URL, so a reload (needed for antialiasing) keeps it.
-    const url = new URL(window.location.href);
-    url.searchParams.set('quality', name);
-    window.history.replaceState(null, '', url);
-    return needsReload;
-  };
 
   const setTimeScale = (scale: number): void => {
     clock.timeScale = Math.min(Math.max(Number.isFinite(scale) ? scale : 1, 1), MAX_TIME_SCALE);
@@ -779,6 +976,28 @@ export function createGame(options: GameOptions): Game {
     sky.follow(camera.position);
     pickOliveTrees();
   };
+
+  // Restore any valid save loaded at startup, or surface a corrupt-save toast with a download action.
+  const loadedSave = options.loadedSave;
+  if (loadedSave?.status === 'ok') {
+    if (loadedSave.record.state.seed === layout.seed) {
+      applyLoadedSave(loadedSave.record, loadedSave.trees);
+      menus.refresh();
+    } else {
+      savedSummary = formatSaveSummary(loadedSave.record);
+      menus.refresh();
+    }
+  } else if (loadedSave?.status === 'corrupt') {
+    const brokenRaw = loadedSave.raw;
+    toasts.show({
+      text: `Saved game could not be loaded (${loadedSave.error}). Starting fresh.`,
+      tone: 'info',
+      action: {
+        label: 'Download broken save',
+        onClick: () => downloadText('beating-olive-trees-broken-save.json', brokenRaw),
+      },
+    });
+  }
 
   const teleport = (x: number, z: number, yaw = player.yaw): void => {
     // Step out of any trunk, wall or building at the target.
@@ -845,7 +1064,13 @@ export function createGame(options: GameOptions): Game {
       for (const code of presses) if (currentMode() === 'travel') travelInput(code, 0);
       input.consumeMouseDelta();
     } else if (lookActive) {
-      player = applyLook(player, look.dx, look.dy, MOUSE_SENSITIVITY_RAD_PER_PX);
+      player = applyLook(
+        player,
+        look.dx,
+        look.dy,
+        MOUSE_SENSITIVITY_RAD_PER_PX * state.settings.sensitivity,
+        state.settings.invertY,
+      );
       for (const code of presses) if (mode === 'playing') handleKey(code);
       if (wheel !== 0 && mode === 'playing') equip(ctx, cycleTool(state.owned.equippedTool, state.owned.tool, wheel));
     }
@@ -889,6 +1114,7 @@ export function createGame(options: GameOptions): Game {
     if (simRuns(mode)) {
       const playerZone = zoneAtPoint(layout, player.x, player.z);
       clock.advance(dtS, (stepS) => simTick(ctx, { targets: usingTool ? targets : [], playerZone }, stepS));
+      autosaver.tick(dtS, true);
     }
 
     // Streaming: terrain tiles, tree chunks and walls around the camera, within the frame budget.
@@ -1034,12 +1260,15 @@ export function createGame(options: GameOptions): Game {
       running = false;
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      autosaver.dispose();
       unsubscribeLock();
       for (const unsubscribe of unsubscribers) unsubscribe();
       ctx.events.clear();
       input.exitLock();
       input.dispose();
-      overlay.dispose();
+      menus.dispose();
+      saveIndicator.dispose();
       shop.dispose();
       groveMap.dispose();
       fastTravel.dispose();

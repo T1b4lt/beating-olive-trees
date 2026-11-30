@@ -283,6 +283,8 @@ export interface TreeLayer {
   readonly prime: (camera: PerspectiveCamera) => void;
   /** Re-reads the remaining fraction of the trees of these chunks. */
   readonly refreshChunks: (chunks: Iterable<number>) => void;
+  /** Rewrites the remaining-fraction tint for every currently cached chunk (after a save restore or new game). */
+  readonly refreshAll: () => void;
   readonly stats: () => TreeLayerStats;
   readonly dispose: () => void;
 }
@@ -702,6 +704,7 @@ export function createTreeLayer(options: TreeLayerOptions): TreeLayer {
     update,
     prime,
     refreshChunks,
+    refreshAll: () => refreshChunks(cache.keys()),
     stats: () => ({
       cachedChunks: cache.size,
       queuedChunks: queue.length,

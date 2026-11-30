@@ -11,10 +11,17 @@ import type { SimEvents } from '../sim/events.ts';
 /** How a toast is styled. */
 export type ToastTone = 'info' | 'success' | 'milestone';
 
+/** Optional action button shown inside a toast (for example downloading a corrupt save). */
+export interface ToastAction {
+  readonly label: string;
+  readonly onClick: () => void;
+}
+
 /** One toast. */
 export interface ToastMessage {
   readonly text: string;
   readonly tone: ToastTone;
+  readonly action?: ToastAction;
 }
 
 /** The events that show a toast. */

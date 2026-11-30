@@ -13,7 +13,11 @@ import { parseQuality, type QualityName } from './render/renderer.ts';
 export interface LaunchOptions {
   readonly debug: boolean;
   readonly seed: number;
+  /** True when `?seed=...` was explicitly provided in the URL (overrides a saved seed). */
+  readonly explicitSeed: boolean;
   readonly quality: QualityName;
+  /** True when `?quality=...` was explicitly provided in the URL (overrides saved settings). */
+  readonly explicitQuality: boolean;
   readonly timeOfDay: number;
 }
 
@@ -21,12 +25,17 @@ export interface LaunchOptions {
 export function parseLaunchOptions(search: string): LaunchOptions {
   const params = new URLSearchParams(search);
   const debugValue = params.get('debug');
-  const seedValue = Number.parseInt(params.get('seed') ?? '', 10);
+  const seedRaw = params.get('seed');
+  const seedValue = Number.parseInt(seedRaw ?? '', 10);
+  const explicitSeed = seedRaw !== null && Number.isFinite(seedValue);
+  const qualityRaw = params.get('quality');
   const todValue = Number.parseFloat(params.get('tod') ?? '');
   return {
     debug: debugValue !== null && debugValue !== '0' && debugValue !== 'false',
-    seed: Number.isFinite(seedValue) ? seedValue >>> 0 : DEFAULT_SEED,
-    quality: parseQuality(params.get('quality')),
+    seed: explicitSeed ? seedValue >>> 0 : DEFAULT_SEED,
+    explicitSeed,
+    quality: parseQuality(qualityRaw),
+    explicitQuality: qualityRaw !== null && qualityRaw.trim() !== '',
     timeOfDay: Number.isFinite(todValue) ? Math.min(Math.max(todValue, 0), 1) : 0.25,
   };
 }

@@ -264,4 +264,12 @@ describe('jetpack flight', () => {
       grounded: true,
     });
   });
+
+  it('applies invertY in applyLook', () => {
+    const base = createPlayerState(0, 0, 0, () => 0);
+    const normal = applyLook(base, 0, 10, 0.01, false);
+    const inverted = applyLook(base, 0, 10, 0.01, true);
+    expect(normal.pitch).toBeCloseTo(-0.1);
+    expect(inverted.pitch).toBeCloseTo(0.1);
+  });
 });

@@ -54,6 +54,7 @@ src/
 │   ├── balance.ts          # balance bot parameters and pacing targets
 │   ├── item.ts             # ItemConfig: fields shared by every shop item
 │   ├── player.ts           # Eye height, collision radius, gravity, jump, mouse sensitivity
+│   ├── settings.ts         # Player settings schema, defaults, bounds and sanitisation (QualityName, FOV, volumes…)
 │   └── constants.ts        # OLIVES_PER_KG, KG_PER_LITRE, WORKER_PRICE_GROWTH, SIM_HZ…
 ├── sim/                    # Game rules. Pure TypeScript, no DOM/three.js, fully unit-tested
 │   ├── state.ts            # GameState type + createInitialState()
@@ -118,22 +119,23 @@ src/
 │   ├── interaction.ts      # Look ray, nearest interaction spot, which prompt to show
 │   └── targeting.ts        # The equipped tool's targets: single ray, forward cone (T10), area and zone circles
 ├── ui/
-│   ├── overlay.ts          # Click-to-play start screen and pause overlay (Phase 2, minimal)
 │   ├── debug-panel.ts      # lil-gui + Stats, loaded with a dynamic import() only with ?debug
 │   ├── hud.ts  hud-view.ts # HUD DOM + its pure view model (formatting, levels, prompt texts)
 │   ├── shop.ts  shop-view.ts   # Shop overlay DOM + its pure view model (cards, key stats, Sell tab)
-│   ├── toasts.ts  toast-messages.ts # Toast stack DOM + event → message mapping
+│   ├── toasts.ts  toast-messages.ts # Toast stack DOM + event → message mapping (with optional action button)
 │   ├── grove-map.ts  grove-map-view.ts # The grove map (M): canvas overlay + its pure view model
 │   ├── fast-travel.ts  fast-travel-view.ts # The blink beacons' fast-travel list + its pure key handling
+│   ├── menus.ts  menus-view.ts # Title screen, pause menu, settings, credits and New Game confirmation
+│   ├── save-indicator.ts   # Subtle top-right "Saving…" / "Saved" / "Save failed" badge
 │   ├── loading.ts          # Loading screen while the layout worker plants the grove
 │   ├── dom.ts              # Tiny DOM helpers
-│   ├── menus.ts  stats-overlay.ts  ending.ts
+│   ├── stats-overlay.ts  ending.ts
 │   └── styles.css          # (today: src/style.css)
 ├── audio/
 │   └── audio.ts            # WebAudio: procedural SFX and ambient layers
 └── persistence/
-    ├── save.ts             # Serialise/deserialise GameState (versioned) + migrations
-    └── storage.ts          # localStorage + IndexedDB adapters
+    ├── save.ts             # Versioned SaveRecord, migration chain, validation, gzip trees, .bot-save export/import
+    └── storage.ts          # localStorage + IndexedDB adapters and debounced/serialised autosave scheduler
 
 scripts/
 └── simulate.ts             # Greedy balance bot (see ECONOMY.md), run with `just simulate`
@@ -390,14 +392,21 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 
 ## 7. Persistence
 
-- **State JSON** in `localStorage` under `bot.save.v{n}`. It is small, holding numbers and settings.
-- **Tree data** in IndexedDB: `remaining` compressed with `CompressionStream('gzip')`. Mostly-full and
-  mostly-empty arrays compress to well under 1 MB.
-- Autosave every 15 s, on `visibilitychange` (hidden), and after purchases. Writes are debounced.
-- **Versioned schema** with a migration chain (`migrations[v] = (old) => new`). Unknown or corrupt saves fall back
-  to a new game, with a toast that offers to download the broken save.
-- **Export/import**: a single `.bot-save` file (JSON + base64 tree blob).
-- On load, the per-zone aggregates are recomputed once from the array and checked against the saved totals.
+- **State JSON** in `localStorage` under `bot.save.v{n}` (`SaveRecord`: `version`, `savedAt`, `state`, `player` pose
+  so reloading in any zone restores the exact spot, and `zoneRemaining` totals). Standalone settings are mirrored under
+  `bot.settings.v1` so changes made on the title screen persist across New Game and reloads.
+- **Tree data** in IndexedDB (`beating-olive-trees` / `blobs` / `trees`): `remaining` (`Uint32Array`, little-endian)
+  compressed with `CompressionStream('gzip')`. Written before `localStorage` so the JSON record never points ahead of
+  the tree blob. Mostly-full and mostly-empty arrays compress to well under 1 MB.
+- Autosave every 15 s while the simulation runs, on `visibilitychange` (hidden), and after purchases / worker
+  sell-backs (`createAutosaver`: 500 ms debounce and serialised in-flight writes), with a top-right save indicator
+  (`ui/save-indicator.ts`).
+- **Versioned schema** with a migration chain (`MIGRATIONS[v] = (old) => new`). Unknown or corrupt saves fall back
+  to a new game, with a toast that offers a "Download broken save" button.
+- **Export/import**: a single `.bot-save` file (`format: 'bot-save'`, JSON + base64 gzipped tree blob). Importing a
+  save with a different world seed writes it to storage and reloads so the layout worker builds the matching grove.
+- On load, the per-zone aggregates are recomputed once from the array (`validateTreeData`) and checked against the
+  saved `zoneRemaining` totals.
 
 ## 8. Testing strategy
 

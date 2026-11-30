@@ -4,14 +4,23 @@ import { parseLaunchOptions } from './launch-options.ts';
 
 describe('parseLaunchOptions', () => {
   it('has sensible defaults', () => {
-    expect(parseLaunchOptions('')).toEqual({ debug: false, seed: DEFAULT_SEED, quality: 'medium', timeOfDay: 0.25 });
+    expect(parseLaunchOptions('')).toEqual({
+      debug: false,
+      seed: DEFAULT_SEED,
+      explicitSeed: false,
+      quality: 'medium',
+      explicitQuality: false,
+      timeOfDay: 0.25,
+    });
   });
 
   it('reads debug, seed, quality and time of day', () => {
     expect(parseLaunchOptions('?debug&seed=1234&quality=high&tod=0.9')).toEqual({
       debug: true,
       seed: 1234,
+      explicitSeed: true,
       quality: 'high',
+      explicitQuality: true,
       timeOfDay: 0.9,
     });
     expect(parseLaunchOptions('?debug=1').debug).toBe(true);

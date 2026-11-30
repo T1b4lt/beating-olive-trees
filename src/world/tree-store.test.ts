@@ -182,4 +182,28 @@ describe('createMemoryTreeStore chunks', () => {
       }
     }
   });
+
+  it('exports, restores and resets remaining olives and aggregates cleanly', () => {
+    const store = chunked();
+    const initialTotal = store.totalRemaining();
+    store.take(0, 50); // empties tree 0 in chunk 0
+    store.take(7, 10); // zone 2 tree (starts at 30)
+    const snapshot = store.exportRemaining();
+    // Mutating the store after export must not mutate the snapshot.
+    store.take(12, 15);
+    expect(snapshot[12]).toBe(30);
+
+    const restored = chunked();
+    restored.restore(snapshot);
+    expect(restored.remaining(0)).toBe(0);
+    expect(restored.remaining(7)).toBe(20);
+    expect(restored.remaining(12)).toBe(30);
+    expect(restored.chunkLiveTrees(0)).toBe(4);
+    expect(restored.totalRemaining()).toBe(initialTotal - 60);
+    expect(() => restored.restore(new Uint32Array(1))).toThrow(RangeError);
+
+    restored.reset();
+    expect(restored.totalRemaining()).toBe(initialTotal);
+    expect(restored.chunkLiveTrees(0)).toBe(5);
+  });
 });
