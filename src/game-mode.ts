@@ -28,6 +28,7 @@ export type GameModeEvent =
   | 'close-map'
   | 'open-travel'
   | 'close-travel'
+  | 'quit-to-title'
   /** Debug only (`window.__bot.play()`): play without pointer lock, for scripted runs. */
   | 'force-play';
 
@@ -57,6 +58,8 @@ export function nextMode(mode: GameMode, event: GameModeEvent): GameMode {
       return mode === 'playing' ? 'travel' : mode;
     case 'close-travel':
       return mode === 'travel' ? 'playing' : mode;
+    case 'quit-to-title':
+      return mode === 'paused' ? 'start' : mode;
   }
 }
 

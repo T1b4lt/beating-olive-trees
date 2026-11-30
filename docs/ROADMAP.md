@@ -14,7 +14,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ✅     |
 | 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ✅     |
 | 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ✅     |
-| 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ⬜     |
+| 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ✅     |
 | 8     | Progression feel and the ending       | `feat/phase-8-ending`           | ⬜     |
 | 9     | Audio and juice                       | `feat/phase-9-audio-juice`      | ⬜     |
 | 10    | Balance, performance and release 1.0  | `feat/phase-10-release`         | ⬜     |
@@ -183,13 +183,14 @@ Goal: the absurd second half of the game.
 
 ## Phase 7 — Persistence, menus and settings
 
-- [ ] `persistence/save.ts`: versioned schema, migrations, validation
-- [ ] `persistence/storage.ts`: localStorage + IndexedDB gzip tree blob
-- [ ] Autosave (15 s, on hide, after purchases) and a save indicator
-- [ ] Title screen: Continue, New Game (with confirmation), Settings, Credits
-- [ ] Pause menu (`Esc`): resume, settings, save, export, import, quit to title
-- [ ] Settings: sensitivity, invert Y, FOV, volumes, graphics preset, short-number mode, applied live and persisted
-- [ ] Round-trip and corrupt-save tests
+- [x] `persistence/save.ts`: versioned schema, migrations, validation
+- [x] `persistence/storage.ts`: localStorage + IndexedDB gzip tree blob
+- [x] Autosave (15 s, on hide, after purchases) and a save indicator
+- [x] Title screen: Continue, New Game (with confirmation), Settings, Credits
+- [x] Pause menu (`Esc`): resume, settings, save, export, import, quit to title
+- [x] Settings: sensitivity, invert Y, FOV, volumes, graphics preset, short-number mode, applied live and persisted
+      (volumes are stored and shown in the menu; there is no audio yet, so they take effect with Phase 9)
+- [x] Round-trip and corrupt-save tests
 
 **Done when** reloading the page in any zone restores the exact state, and import/export works across browsers.
 

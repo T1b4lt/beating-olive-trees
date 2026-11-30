@@ -4,13 +4,10 @@
  * The large per-tree array lives outside it, in the `TreeStore`.
  */
 import { DEFAULT_SEED, SAVE_VERSION } from '../config/constants.ts';
+import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from '../config/settings.ts';
 import { WORKERS } from '../config/workers.ts';
 
-/** Player settings that the simulation keeps with the save. More arrive with the settings menu (Phase 7). */
-export interface Settings {
-  /** Show the main remaining counter in short form (`1.2 T`) instead of full digits. */
-  shortNumbers: boolean;
-}
+export type { Settings };
 
 /**
  * What the player owns. Sequenced tabs store either the index of the best item owned (`tool`, `carrying`,
@@ -91,6 +88,8 @@ export interface GameState {
 export interface InitialStateOptions {
   /** World seed (defaults to `DEFAULT_SEED`). */
   seed?: number;
+  /** Initial player settings (defaults to {@link DEFAULT_SETTINGS}). */
+  settings?: Partial<Settings>;
 }
 
 /** Creates the state of a new game: Z0 owned, starting gear, no money. */
@@ -120,6 +119,8 @@ export function createInitialState(options: InitialStateOptions = {}): GameState
     milestones: [],
     stats: { harvested: 0, earned: 0, distanceM: 0, purchases: 0, workersSold: 0, refunded: 0 },
     completedAt: null,
-    settings: { shortNumbers: false },
+    settings: options.settings
+      ? sanitizeSettings({ ...DEFAULT_SETTINGS, ...options.settings })
+      : { ...DEFAULT_SETTINGS },
   };
 }

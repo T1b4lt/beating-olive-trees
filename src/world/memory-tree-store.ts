@@ -36,24 +36,47 @@ export function createMemoryTreeStore(
   const treeCount = next;
   const olives = new Uint32Array(treeCount);
   const zoneTotals = new Float64Array(zones.length);
-  zones.forEach((zone, z) => {
-    const range = ranges[z];
-    if (!range) return;
-    olives.fill(zone.olivesPerTree, range.start, range.end);
-    zoneTotals[z] = zone.trees * zone.olivesPerTree;
-  });
-  let total = zoneTotals.reduce((sum, v) => sum + v, 0);
-
   const { chunkCount, chunkOf } = options;
   const live = new Uint32Array(chunkCount);
-  for (let id = 0; id < treeCount; id++) {
-    if ((olives[id] ?? 0) > 0) {
-      const c = chunkOf(id);
-      live[c] = (live[c] ?? 0) + 1;
-    }
-  }
   const dirtyFlags = new Uint8Array(chunkCount);
   let dirty: number[] = [];
+  let total = 0;
+
+  /** Recomputes `zoneTotals`, `total`, and `live` from `olives`, and clears dirty flags. */
+  const recomputeAggregates = (): void => {
+    zoneTotals.fill(0);
+    live.fill(0);
+    dirtyFlags.fill(0);
+    dirty = [];
+    let sum = 0;
+    for (let z = 0; z < zones.length; z++) {
+      const range = ranges[z];
+      if (!range) continue;
+      let zSum = 0;
+      for (let id = range.start; id < range.end; id++) {
+        const count = olives[id] ?? 0;
+        zSum += count;
+        if (count > 0) {
+          const c = chunkOf(id);
+          live[c] = (live[c] ?? 0) + 1;
+        }
+      }
+      zoneTotals[z] = zSum;
+      sum += zSum;
+    }
+    total = sum;
+  };
+
+  /** Fills every tree with its zone's full initial olives and recomputes aggregates. */
+  const fillInitial = (): void => {
+    zones.forEach((zone, z) => {
+      const range = ranges[z];
+      if (!range) return;
+      olives.fill(zone.olivesPerTree, range.start, range.end);
+    });
+    recomputeAggregates();
+  };
+  fillInitial();
 
   const checkTree = (treeId: number): void => {
     if (!Number.isInteger(treeId) || treeId < 0 || treeId >= treeCount) throw new RangeError(`Unknown tree ${treeId}`);
@@ -135,5 +158,14 @@ export function createMemoryTreeStore(
       return drained;
     },
     chunkLiveTrees: (chunk) => live[chunk] ?? 0,
+    exportRemaining: () => olives.slice(),
+    restore: (remaining) => {
+      if (remaining.length !== treeCount) {
+        throw new RangeError(`restore: expected ${treeCount} trees, got ${remaining.length}`);
+      }
+      olives.set(remaining);
+      recomputeAggregates();
+    },
+    reset: () => fillInitial(),
   };
 }

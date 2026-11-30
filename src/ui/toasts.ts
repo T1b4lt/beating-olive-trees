@@ -8,6 +8,9 @@ import type { ToastMessage } from './toast-messages.ts';
 /** How long a toast stays, in milliseconds. */
 export const TOAST_DURATION_MS = 4_000;
 
+/** How long a toast with an interactive action stays, in milliseconds. */
+export const TOAST_ACTION_DURATION_MS = 12_000;
+
 /** Most toasts on screen at once. */
 export const MAX_TOASTS = 4;
 
@@ -49,15 +52,27 @@ export function createToasts(root: HTMLElement): Toasts {
   return {
     element,
     show: (message) => {
-      const toast = el(doc, 'div', `toast toast--${message.tone}`, message.text);
+      const toast = el(doc, 'div', `toast toast--${message.tone}`, message.action ? undefined : message.text);
+      if (message.action) {
+        const text = el(doc, 'span', 'toast__text', message.text);
+        const btn = el(doc, 'button', 'toast__action', message.action.label);
+        btn.type = 'button';
+        const onClick = message.action.onClick;
+        btn.addEventListener('click', () => {
+          onClick();
+          remove(toast);
+        });
+        toast.append(text, btn);
+      }
       element.append(toast);
       const live = [...element.children].filter((c) => !c.classList.contains('toast--leaving'));
       for (const old of live.slice(0, Math.max(0, live.length - MAX_TOASTS))) remove(old as HTMLElement);
+      const duration = message.action ? TOAST_ACTION_DURATION_MS : TOAST_DURATION_MS;
       const timer = win.setTimeout(() => {
         timers.delete(timer);
         lifetimes.delete(toast);
         remove(toast);
-      }, TOAST_DURATION_MS);
+      }, duration);
       timers.add(timer);
       lifetimes.set(toast, timer);
     },

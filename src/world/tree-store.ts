@@ -60,6 +60,12 @@ export interface ChunkedTreeStore extends TreeStore {
   readonly drainDirtyChunks: () => number[];
   /** Trees in a chunk that still have olives. */
   readonly chunkLiveTrees: (chunk: number) => number;
+  /** Returns a snapshot copy of the per-tree remaining olives array (safe for async persistence). */
+  readonly exportRemaining: () => Uint32Array;
+  /** Replaces all per-tree remaining olives and recomputes zone totals and chunk live counters. */
+  readonly restore: (remaining: Uint32Array) => void;
+  /** Resets every tree to its initial full olive count (for starting a new game). */
+  readonly reset: () => void;
 }
 
 /**

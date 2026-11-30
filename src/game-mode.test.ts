@@ -67,6 +67,12 @@ describe('nextMode', () => {
     expect(overlayFor('map')).toBe('hidden');
   });
 
+  it('returns to the title screen from paused only', () => {
+    expect(run('paused', 'quit-to-title')).toBe('start');
+    expect(run('playing', 'quit-to-title')).toBe('playing');
+    expect(run('shop', 'quit-to-title')).toBe('shop');
+  });
+
   it('can be forced to play in debug runs', () => {
     expect(run('start', 'force-play')).toBe('playing');
     expect(run('shop', 'force-play')).toBe('playing');

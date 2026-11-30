@@ -13,6 +13,7 @@ export * from './milestones.ts';
 export * from './movement.ts';
 export * from './nets.ts';
 export * from './player.ts';
+export * from './settings.ts';
 export * from './tools.ts';
 export * from './value.ts';
 export * from './workers.ts';
