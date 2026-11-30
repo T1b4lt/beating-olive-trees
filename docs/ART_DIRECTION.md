@@ -158,6 +158,16 @@ the CPU side; GPU frame times need a manual check on real hardware). `cpu` is th
 | Z5, hovering 300 m up           | 56         | 0.86 M    | 0 / 0 / 11,084           | 3–4 ms |
 | Z6, hovering 120 m up           | 43         | 0.57 M    | 0 / 81 / 4,917           | 2 ms   |
 
+Phase 5, the same setup with every real upgrade bought (straddle harvester cab, road train, nets with rollers, 30
+units of each worker type, the base upgrades and the beacons):
+
+| Point                      | Draw calls | Triangles | Trees close / near / mid | cpu    |
+| -------------------------- | ---------- | --------- | ------------------------ | ------ |
+| Base (mill, weighbridge…)  | 88         | 1.17 M    | 16 / 650 / 9,332         | 10 ms  |
+| Z3 (after driving a while) | 87         | 1.31 M    | 79 / 696 / 9,493         | 4 ms   |
+| Z4 (terraces round)        | 77         | 1.30 M    | 76 / 689 / 9,401         | 2–3 ms |
+| Z4, harvesting with T10    | 77         | 1.31 M    | 76 / 705 / 9,367         | 2 ms   |
+
 Olives are 12,000 instances at every point (about 0.23 M triangles). SwiftShader itself takes 320–480 ms per frame
 for these scenes, which says nothing about a real GPU.
 
