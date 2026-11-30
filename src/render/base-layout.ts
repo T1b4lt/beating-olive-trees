@@ -78,5 +78,8 @@ export const BASE_PROPS: readonly PropPlacement[] = [
   { kind: 'pot', x: -10.4, z: 7.3, angle: 0 },
 ];
 
+/** The blink beacon pad in the base (M7), on the open ground south-west of Grandpa's Tree, by the well. */
+export const BASE_BEACON = { x: -5.5, z: 9.5 } as const;
+
 /** Where the player starts: south of the courtyard, looking north at Grandpa's Tree and the cortijo. */
 export const SPAWN = { x: 0, z: 14, yaw: 0 } as const;

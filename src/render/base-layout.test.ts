@@ -3,6 +3,7 @@ import { BASE_CLEARING_RADIUS_M } from '../config/constants.ts';
 import { PLAYER_RADIUS_M } from '../config/player.ts';
 import { overlapsAny } from '../core/collision.ts';
 import {
+  BASE_BEACON,
   BASE_BUILDINGS,
   facing,
   GRANDPAS_TREE,
@@ -26,6 +27,13 @@ describe('facing', () => {
 describe('base layout', () => {
   const material = new MeshStandardMaterial();
   const base = createBase({ seed: 1, material, heightAt: () => 0, signTexture: null });
+
+  it('puts the beacon pad on free ground, away from the other spots', () => {
+    expect(overlapsAny({ x: BASE_BEACON.x, z: BASE_BEACON.z }, 1.4, base.colliders)).toBe(false);
+    for (const spot of INTERACTION_SPOTS) {
+      expect(Math.hypot(spot.x - BASE_BEACON.x, spot.z - BASE_BEACON.z)).toBeGreaterThan(spot.radius + 1.6);
+    }
+  });
 
   it('keeps the spawn point free and reachable', () => {
     expect(overlapsAny({ x: SPAWN.x, z: SPAWN.z }, PLAYER_RADIUS_M, base.colliders)).toBe(false);

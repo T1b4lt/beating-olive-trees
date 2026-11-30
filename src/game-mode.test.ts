@@ -45,6 +45,16 @@ describe('nextMode', () => {
     expect(run('playing', 'close-shop')).toBe('playing');
   });
 
+  it('opens the fast-travel list from play, like the map', () => {
+    expect(run('playing', 'open-travel')).toBe('travel');
+    expect(run('playing', 'open-travel', 'close-travel')).toBe('playing');
+    expect(run('playing', 'open-travel', 'lock-lost')).toBe('paused');
+    expect(run('map', 'open-travel')).toBe('map');
+    expect(simRuns('travel')).toBe(true);
+    expect(worldInput('travel')).toBe(false);
+    expect(overlayFor('travel')).toBe('hidden');
+  });
+
   it('opens the grove map from play, keeps the lock, and pauses when the lock is lost', () => {
     expect(run('playing', 'open-map')).toBe('map');
     expect(run('playing', 'open-map', 'close-map')).toBe('playing');

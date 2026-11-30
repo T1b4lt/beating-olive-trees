@@ -12,6 +12,7 @@ import { SHOP_SIGN_SIZE } from './assets/buildings.ts';
 import { OLIVE_COLORS } from './assets/olive.ts';
 import { SIM_HZ } from './config/constants.ts';
 import { EYE_HEIGHT_M, MOUSE_SENSITIVITY_RAD_PER_PX } from './config/player.ts';
+import { MOVEMENT } from './config/movement.ts';
 import { TOOLS } from './config/tools.ts';
 import { ZONES } from './config/zones.ts';
 import { circleCollider, resolveCollisions, type Collider } from './core/collision.ts';
@@ -43,7 +44,8 @@ import {
   type PromptKind,
 } from './player/interaction.ts';
 import { createBase, createChalkboardTexture } from './render/base.ts';
-import { HOPPER_MOUTH, INTERACTION_SPOTS, SPAWN } from './render/base-layout.ts';
+import { BASE_BEACON, HOPPER_MOUTH, INTERACTION_SPOTS, SPAWN } from './render/base-layout.ts';
+import { createBeacons } from './render/beacons.ts';
 import { countMismatchedTexels, createCanopyMap } from './render/canopy-map.ts';
 import { createCanopyRefresher } from './render/canopy-refresh.ts';
 import { createEffects } from './render/effects.ts';
@@ -73,6 +75,8 @@ import { createInitialState, type GameState } from './sim/state.ts';
 import { addDistance } from './sim/stats.ts';
 import { simTick } from './sim/tick.ts';
 import type { DebugPanel } from './ui/debug-panel.ts';
+import { createFastTravel } from './ui/fast-travel.ts';
+import { travelKey, travelWheel } from './ui/fast-travel-view.ts';
 import { createGroveMap } from './ui/grove-map.ts';
 import { GROVE_MAP_MIN_ZONE, mapAvailable } from './ui/grove-map-view.ts';
 import { createHud } from './ui/hud.ts';
@@ -83,6 +87,7 @@ import { outOfOlivesHint } from './ui/shop-view.ts';
 import { toastFor, type ToastEvent } from './ui/toast-messages.ts';
 import { createToasts } from './ui/toasts.ts';
 import { chunkOfTree, zoneAtPoint, zoneOfTree, type GroveLayout } from './world/layout.ts';
+import { BEACON_SPOT_M, beaconIndexAt, beaconSites, type BeaconSite } from './world/beacons.ts';
 import { createMemoryTreeStore } from './world/memory-tree-store.ts';
 import { createGroveIndex, type GroveIndex, type TreeBounds, type Vec3 } from './world/spatial.ts';
 import type { ChunkedTreeStore } from './world/tree-store.ts';
@@ -356,18 +361,27 @@ export function createGame(options: GameOptions): Game {
   viewmodel.setTool(state.owned.equippedTool);
   const gateOpen = (zone: number): boolean => zone <= state.owned.zones;
 
-  // Deposit spots and outposts follow the owned zones.
-  let ownedForWorld = -1;
+  // Deposit spots, outposts and blink beacons follow the owned zones (and the beacons, the movement gear).
+  const beaconLayer = createBeacons(seed, material, heightAt, layout.outposts.length + 1);
+  scene.add(beaconLayer.group);
+  let worldKey = '';
   let spots: readonly InteractionPoint[] = INTERACTION_SPOTS;
   let outpostColliders: Collider[] = [];
+  let beacons: readonly BeaconSite[] = [];
   const syncOwnedZones = (): void => {
-    if (state.owned.zones === ownedForWorld) return;
-    ownedForWorld = state.owned.zones;
-    walls.setOwnedZones(ownedForWorld);
-    const owned = layout.outposts.filter((o) => o.zone <= ownedForWorld);
+    const fastTravel = itemAt(MOVEMENT, state.owned.movement).fastTravel;
+    const key = `${state.owned.zones}:${fastTravel}`;
+    if (key === worldKey) return;
+    worldKey = key;
+    const ownedZones = state.owned.zones;
+    walls.setOwnedZones(ownedZones);
+    const owned = layout.outposts.filter((o) => o.zone <= ownedZones);
+    beacons = fastTravel ? beaconSites(layout.outposts, ownedZones, BASE_BEACON) : [];
+    beaconLayer.setSites(beacons);
     spots = [
       ...INTERACTION_SPOTS,
       ...owned.map((o): InteractionPoint => ({ kind: 'hopper', x: o.x, z: o.z, radius: OUTPOST_SPOT_M })),
+      ...beacons.map((b): InteractionPoint => ({ kind: 'beacon', x: b.x, z: b.z, radius: BEACON_SPOT_M })),
     ];
     outpostColliders = owned.map((o) => circleCollider(o.x, o.z, OUTPOST_COLLIDER_M));
   };
@@ -421,6 +435,7 @@ export function createGame(options: GameOptions): Game {
     hud.setVisible(mode !== 'start');
     if (mode !== 'shop' && shop.isOpen()) shop.close();
     if (mode !== 'map' && groveMap.isOpen()) groveMap.close();
+    if (mode !== 'travel' && fastTravel.isOpen()) fastTravel.close();
     if (mode === 'paused') overlay.hint(previous === 'resuming' ? 'Click to take the controls back.' : '');
   };
   const shop = createShop(uiRoot, {
@@ -470,6 +485,34 @@ export function createGame(options: GameOptions): Game {
       canopyRefresher.flush();
       groveMap.open();
     }
+  };
+  const fastTravel = createFastTravel(uiRoot);
+  /** Opens the fast-travel list on the beacon pad the player stands on. */
+  const openTravel = (): void => {
+    setMode('open-travel');
+    if (currentMode() === 'travel') {
+      fastTravel.open(
+        beacons.map((b) => b.name),
+        beaconIndexAt(beacons, player.x, player.z),
+      );
+    }
+  };
+  /** Runs a key (or wheel step) in the fast-travel list. */
+  const travelInput = (code: string | null, wheel: number): void => {
+    const here = beaconIndexAt(beacons, player.x, player.z);
+    if (wheel !== 0) fastTravel.select(travelWheel(fastTravel.selected(), wheel, beacons.length));
+    if (code === null) return;
+    const action = travelKey(code, beacons.length, here, fastTravel.selected());
+    if (!action) return;
+    if (action.type === 'select') {
+      fastTravel.select(action.index);
+      return;
+    }
+    if (action.type === 'go') {
+      const site = beacons[action.index];
+      if (site) teleport(site.x, site.z, site.yaw);
+    }
+    setMode('close-travel');
   };
   const unsubscribeLock = input.onLockChange((locked) => {
     if (locked) botDriven = false;
@@ -631,6 +674,7 @@ export function createGame(options: GameOptions): Game {
       pourTarget = outpost ? { x: outpost.x, y: heightAt(outpost.x, outpost.z) + 1.6, z: outpost.z } : HOPPER_MOUTH;
       deposit(ctx);
     } else if (spot === 'shop') openShop();
+    else if (spot === 'beacon') openTravel();
   };
 
   const frame = (nowMs: number): void => {
@@ -650,6 +694,10 @@ export function createGame(options: GameOptions): Game {
     if (mode === 'map') {
       if (presses.includes('KeyM')) toggleMap();
       if (wheel !== 0) groveMap.zoom(-wheel);
+      input.consumeMouseDelta();
+    } else if (mode === 'travel') {
+      travelInput(null, wheel);
+      for (const code of presses) if (currentMode() === 'travel') travelInput(code, 0);
       input.consumeMouseDelta();
     } else if (lookActive) {
       player = applyLook(player, look.dx, look.dy, MOUSE_SENSITIVITY_RAD_PER_PX);
@@ -729,6 +777,7 @@ export function createGame(options: GameOptions): Game {
     const popped = olives.update();
     for (const olive of popped.slice(0, MAX_POPS_PER_FRAME)) effects.pop(olive.position, olive.normal, olive.color);
     effects.update(dtS);
+    beaconLayer.update(dtS);
     treeShakes.update(dtS);
     nets.update({
       dtS,
@@ -825,6 +874,8 @@ export function createGame(options: GameOptions): Game {
       overlay.dispose();
       shop.dispose();
       groveMap.dispose();
+      fastTravel.dispose();
+      beaconLayer.dispose();
       hud.dispose();
       toasts.dispose();
       debugPanel?.dispose();

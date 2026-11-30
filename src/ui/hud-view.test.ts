@@ -25,6 +25,7 @@ describe('promptText', () => {
     expect(promptText('locked', 0)).toBe('Zone locked: buy in shop (Land)');
     expect(promptText('gate', 0)).toBe('Gate locked: buy the next zone in shop (Land)');
     expect(promptText('shop', 0)).toBe('E: Shop');
+    expect(promptText('beacon', 0)).toBe('E: Fast travel (blink beacon)');
     expect(promptText('deposit', 1_234)).toBe('E: Deposit 1,234 olives');
   });
 });

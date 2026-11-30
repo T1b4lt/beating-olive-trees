@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { hasInvalidPositions, triangleCount } from './geometry.ts';
-import { buildGateLeaf, buildGatePillar, buildOutpost, buildWallSegment } from './walls.ts';
+import { buildBeaconPad, buildGateLeaf, buildGatePillar, buildOutpost, buildWallSegment } from './walls.ts';
 
 describe.each([
   ['wall segment', buildWallSegment, 48],
   ['gate pillar', buildGatePillar, 30],
   ['gate leaf', buildGateLeaf, 80],
   ['outpost', buildOutpost, 600],
+  ['beacon pad', buildBeaconPad, 400],
 ] as const)('%s builder', (_name, build, budget) => {
   const geometry = build(5);
 

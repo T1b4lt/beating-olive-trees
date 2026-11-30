@@ -72,6 +72,8 @@ export function promptText(kind: PromptKind, carried: number): string {
       return 'Hopper: harvest some olives first';
     case 'shop':
       return 'E: Shop';
+    case 'beacon':
+      return 'E: Fast travel (blink beacon)';
     case 'full':
       return 'Basket full: take it to the hopper';
     case 'gate':

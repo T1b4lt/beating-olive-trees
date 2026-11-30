@@ -7,13 +7,15 @@
  * - `resuming`: the shop just closed and the game is asking for the pointer lock back. The simulation runs.
  * - `map`: the grove map (`M`) covers the screen. The pointer stays locked (the map needs no clicks), world input
  *   stops and the simulation keeps running, like in the shop.
+ * - `travel`: the fast-travel list of the blink beacons (`E` on a beacon pad). Like the map: the pointer stays locked,
+ *   world input stops and the simulation keeps running.
  * - `paused`: the pause overlay (Esc, alt-tab, or a refused lock). The simulation stops.
  *
  * Pure transitions, so the pointer-lock dance around the shop is unit-tested.
  */
 
 /** The game's screens. */
-export type GameMode = 'start' | 'playing' | 'shop' | 'resuming' | 'paused' | 'map';
+export type GameMode = 'start' | 'playing' | 'shop' | 'resuming' | 'paused' | 'map' | 'travel';
 
 /** What can happen. */
 export type GameModeEvent =
@@ -24,6 +26,8 @@ export type GameModeEvent =
   | 'close-shop'
   | 'open-map'
   | 'close-map'
+  | 'open-travel'
+  | 'close-travel'
   /** Debug only (`window.__bot.play()`): play without pointer lock, for scripted runs. */
   | 'force-play';
 
@@ -38,7 +42,7 @@ export function nextMode(mode: GameMode, event: GameModeEvent): GameMode {
     case 'lock-lost':
       // Opening the shop releases the lock on purpose, so the shop stays open. While resuming, a late unlock (the
       // shop's own release landing after the lock was asked back) must not leave the game without input: pause.
-      return mode === 'playing' || mode === 'resuming' || mode === 'map' ? 'paused' : mode;
+      return mode === 'playing' || mode === 'resuming' || mode === 'map' || mode === 'travel' ? 'paused' : mode;
     case 'lock-failed':
       return mode === 'resuming' || mode === 'playing' ? 'paused' : mode;
     case 'open-shop':
@@ -49,12 +53,16 @@ export function nextMode(mode: GameMode, event: GameModeEvent): GameMode {
       return mode === 'playing' ? 'map' : mode;
     case 'close-map':
       return mode === 'map' ? 'playing' : mode;
+    case 'open-travel':
+      return mode === 'playing' ? 'travel' : mode;
+    case 'close-travel':
+      return mode === 'travel' ? 'playing' : mode;
   }
 }
 
 /** Whether the simulation advances in this mode (it stops on the start and pause screens). */
 export function simRuns(mode: GameMode): boolean {
-  return mode === 'playing' || mode === 'shop' || mode === 'resuming' || mode === 'map';
+  return mode === 'playing' || mode === 'shop' || mode === 'resuming' || mode === 'map' || mode === 'travel';
 }
 
 /** Whether the world takes input (movement, look, tools, `E`). */

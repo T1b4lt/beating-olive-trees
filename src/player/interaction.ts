@@ -6,8 +6,8 @@
 import type { HarvestBlock } from '../sim/harvest.ts';
 import type { Vec3 } from '../world/spatial.ts';
 
-/** Something the player can use with `E` (outposts are hoppers too). */
-export type InteractableKind = 'hopper' | 'shop';
+/** Something the player can use with `E` (outposts are hoppers too; beacon pads open the fast-travel list). */
+export type InteractableKind = 'hopper' | 'shop' | 'beacon';
 
 /** A spot on the ground where `E` does something, usable within `radius` metres (horizontal distance). */
 export interface InteractionPoint {
@@ -42,7 +42,8 @@ export function nearestInteractable(
 }
 
 /** Which contextual prompt to show above the crosshair (the HUD turns it into text). */
-export type PromptKind = 'deposit' | 'hopper-empty' | 'shop' | 'full' | 'gate' | 'locked' | 'bare' | 'harvest';
+export type PromptKind =
+  'deposit' | 'hopper-empty' | 'shop' | 'beacon' | 'full' | 'gate' | 'locked' | 'bare' | 'harvest';
 
 /** What {@link promptFor} decides from. */
 export interface PromptInput {
@@ -65,6 +66,7 @@ export interface PromptInput {
 export function promptFor(input: PromptInput): PromptKind | null {
   if (input.interactable === 'hopper') return input.carried > 0 ? 'deposit' : 'hopper-empty';
   if (input.interactable === 'shop') return 'shop';
+  if (input.interactable === 'beacon') return 'beacon';
   if (input.carried >= input.capacity) return 'full';
   if (input.closedGate === true) return 'gate';
   if (!input.aimingAtTree) return null;

@@ -39,6 +39,7 @@ describe('promptFor', () => {
     expect(promptFor({ ...base, closedGate: true, aimingAtTree: true })).toBe('gate');
     expect(promptFor({ ...base, closedGate: true, carried: 100 })).toBe('full');
     expect(promptFor({ ...base, interactable: 'shop', carried: 100 })).toBe('shop');
+    expect(promptFor({ ...base, interactable: 'beacon', carried: 100 })).toBe('beacon');
   });
 
   it('warns about a full load before anything about trees', () => {
