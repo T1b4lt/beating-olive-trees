@@ -119,3 +119,7 @@ export const CARRYING: readonly CarryingConfig[] = [
     autoDeposit: { intervalS: 0, minZone: null },
   },
 ];
+
+/** Lowest zone index of the zone-bound auto-deposit (the pneumatic pipeline, C10). */
+export const PIPELINE_MIN_ZONE =
+  CARRYING.find((c) => c.autoDeposit !== null && c.autoDeposit.minZone !== null)?.autoDeposit?.minZone ?? 3;

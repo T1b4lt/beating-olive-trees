@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { lookDirection, nearestInteractable, promptFor, withPipeline, type PromptInput } from './interaction.ts';
+import {
+  lookDirection,
+  MAX_INTERACT_ALTITUDE_M,
+  nearestInteractable,
+  promptFor,
+  withPipeline,
+  type PromptInput,
+} from './interaction.ts';
 
 describe('lookDirection', () => {
   it('looks towards -Z at yaw 0 and is normalised', () => {
@@ -27,6 +34,11 @@ describe('nearestInteractable', () => {
     expect(nearestInteractable(points, 1, 0)).toBe('hopper');
     expect(nearestInteractable(points, 2.9, 0)).toBe('shop');
     expect(nearestInteractable(points, 0, 4)).toBeNull();
+  });
+
+  it('blocks interactions above the ground-altitude limit', () => {
+    expect(nearestInteractable(points, 0, 0, MAX_INTERACT_ALTITUDE_M)).toBe('hopper');
+    expect(nearestInteractable(points, 0, 0, MAX_INTERACT_ALTITUDE_M + 0.1)).toBeNull();
   });
 });
 

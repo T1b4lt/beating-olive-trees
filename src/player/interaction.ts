@@ -23,12 +23,17 @@ export function lookDirection(yaw: number, pitch: number): Vec3 {
   return { x: -Math.sin(yaw) * cos, y: Math.sin(pitch), z: -Math.cos(yaw) * cos };
 }
 
-/** The closest interaction point within its radius of (`x`, `z`), or `null`. */
+/** Maximum height above the ground at which ground interaction points can be used, in metres. */
+export const MAX_INTERACT_ALTITUDE_M = 2;
+
+/** The closest interaction point within its radius of (`x`, `z`), or `null` (also `null` above {@link MAX_INTERACT_ALTITUDE_M}). */
 export function nearestInteractable(
   points: readonly InteractionPoint[],
   x: number,
   z: number,
+  altitude = 0,
 ): InteractableKind | null {
+  if (altitude > MAX_INTERACT_ALTITUDE_M) return null;
   let best: InteractableKind | null = null;
   let bestDistance = Infinity;
   for (const point of points) {

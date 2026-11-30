@@ -21,7 +21,7 @@
 import { Color, MeshStandardMaterial, PerspectiveCamera, type Vector3 } from 'three';
 import { SHOP_SIGN_SIZE } from './assets/buildings.ts';
 import { OLIVE_COLORS } from './assets/olive.ts';
-import { CARRYING } from './config/carrying.ts';
+import { CARRYING, PIPELINE_MIN_ZONE } from './config/carrying.ts';
 import { SIM_HZ } from './config/constants.ts';
 import { EYE_HEIGHT_M, MOUSE_SENSITIVITY_RAD_PER_PX } from './config/player.ts';
 import { MOVEMENT } from './config/movement.ts';
@@ -156,13 +156,6 @@ const OUTPOST_COLLIDER_M = 1.3;
  */
 const CLEAR_GROUND_M = 6;
 const CLEAR_BASE_M = 20;
-
-/** A harvest step over more trees than this comes from an area tool: its feedback is the area effects' job. */
-const AREA_EVENT_TREES = 8;
-
-/** The first zone the pipeline works in (C10, the only auto-deposit bound to zones): its inlets stand from there. */
-const PIPELINE_MIN_ZONE =
-  CARRYING.find((c) => c.autoDeposit && c.autoDeposit.minZone !== null)?.autoDeposit?.minZone ?? 3;
 
 /** Most auto-deposit effects (the pipeline and the pocket sack) per second. */
 const AUTO_DEPOSIT_FX_S = 0.4;
@@ -658,10 +651,11 @@ export function createGame(options: GameOptions): Game {
   let pourTarget: Vec3 = HOPPER_MOUTH;
   const unsubscribers = [
     ctx.events.on('harvested', ({ trees: harvested }) => {
-      // The area tools hit thousands of trees per step: their shakes and olives come from the area effects.
-      if (harvested.length > AREA_EVENT_TREES) return;
+      const equipped = itemAt(TOOLS, state.owned.equippedTool);
+      // Area and zone tools get their shakes and falling olives from the area effects, never from per-tree events.
+      if (equipped.targeting.mode === 'area' || equipped.targeting.mode === 'zone') return;
       // Hands and the rake pick olives into the load; beating and shaking tools make them rain onto the ground.
-      const beating = itemAt(TOOLS, state.owned.equippedTool).usesNets;
+      const beating = equipped.usesNets;
       const sway = TOOL_SHAKE[viewmodel.tool()];
       for (const tree of harvested) {
         const x = layout.positions[tree.treeId * 2] ?? 0;
@@ -808,7 +802,7 @@ export function createGame(options: GameOptions): Game {
       toggleMap();
       return;
     }
-    const spot = nearestInteractable(spots, player.x, player.z);
+    const spot = nearestInteractable(spots, player.x, player.z, player.y - heightAt(player.x, player.z));
     if (spot === 'hopper') {
       const outpost = layout.outposts.find((o) => Math.hypot(o.x - player.x, o.z - player.z) <= OUTPOST_SPOT_M + 0.5);
       pourTarget = outpost ? { x: outpost.x, y: heightAt(outpost.x, outpost.z) + 1.6, z: outpost.z } : HOPPER_MOUTH;
@@ -935,17 +929,25 @@ export function createGame(options: GameOptions): Game {
       using: harvesting,
       feet: { x: player.x, y: player.y, z: player.z },
       eye,
-      sites: aim.area ? areaSites(oliveTreeIds, aim.area, (id) => store.remaining(id) > 0, areaSiteOf) : [],
+      sites: aim.area
+        ? areaSites(
+            oliveTreeIds,
+            aim.area,
+            (id) => store.zoneOf(id) <= state.owned.zones && store.remaining(id) > 0,
+            areaSiteOf,
+          )
+        : [],
     });
     for (const olive of popped.slice(0, MAX_POPS_PER_FRAME)) effects.pop(olive.position, olive.normal, olive.color);
     effects.update(dtS);
     beaconLayer.update(dtS);
     treeShakes.update(dtS);
+    const showNets = netsShown(state.owned.net, viewmodel.tool(), tool.usesNets, tool.targeting.mode);
     nets.update({
       dtS,
       tier: state.owned.net,
-      shown: netsShown(state.owned.net, viewmodel.tool(), tool.usesNets),
-      worked: harvesting && targets[0] !== undefined ? netTreeOf(targets[0]) : null,
+      shown: showNets,
+      worked: showNets && harvesting && targets[0] !== undefined ? netTreeOf(targets[0]) : null,
     });
     crews.update({
       dtS,
@@ -980,7 +982,7 @@ export function createGame(options: GameOptions): Game {
     hudTimerS += dtS;
     if (hudTimerS >= HUD_INTERVAL_S) {
       hudTimerS = 0;
-      const spot = nearestInteractable(spots, player.x, player.z);
+      const spot = nearestInteractable(spots, player.x, player.z, player.y - heightAt(player.x, player.z));
       let prompt: PromptKind | null = null;
       if (mode === 'playing') {
         prompt = withPipeline(

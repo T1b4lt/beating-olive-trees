@@ -21,6 +21,8 @@ describe('net rules', () => {
     expect(netsShown(3, 'trunk-shaker', true)).toBe(true);
     expect(netsShown(3, 'umbrella-shaker', true)).toBe(false);
     expect(netsShown(3, 'straddle', true)).toBe(false);
+    expect(netsShown(3, 'tuning-fork', true, 'area')).toBe(false);
+    expect(netsShown(3, 'orbital-uplink', true, 'zone')).toBe(false);
   });
 
   it('puts the rollers on opposite sides at the sheet edge, pulled in while it spreads', () => {
