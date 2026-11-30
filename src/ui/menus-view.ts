@@ -28,6 +28,7 @@ export const MENU_CONTROLS: readonly MenuLine[] = [
   { term: 'E', valueKey: 'controls.interact' },
   { termKey: 'controls.wheel', valueKey: 'controls.tools' },
   { term: 'M', valueKey: 'controls.map' },
+  { term: 'Tab', valueKey: 'controls.stats' },
   { term: 'Esc', valueKey: 'controls.pause' },
 ];
 

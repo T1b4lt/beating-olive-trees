@@ -17,6 +17,11 @@
  * jetpack flies (`player/controller.ts`), clearing the ground colliders once airborne; the pipeline's inlets stand
  * at the outposts; the robots, drone hives and nanites join the crews; the PDO stand and the olive exchange build at
  * the base; and Zones 5 and 6 get their overloaded and Elder looks.
+ *
+ * Phase 9: progression feel and the ending. The sky follows the harvest from dawn to the golden sunset, completed
+ * zones get a banner and a burst of olives, `Tab` opens the statistics, and the last delivery starts the ending: the
+ * world goes quiet, the camera flies up over the harvested grove and down to Grandpa's Tree, where the player picks
+ * the last olive by hand before the final statistics and the credits.
  */
 import { Color, MeshStandardMaterial, PerspectiveCamera, type Vector3 } from 'three';
 import { SHOP_SIGN_SIZE } from './assets/buildings.ts';
@@ -27,11 +32,11 @@ import { EYE_HEIGHT_M, MOUSE_SENSITIVITY_RAD_PER_PX } from './config/player.ts';
 import { DEFAULT_SETTINGS, sanitizeSettings, type Language, type Settings } from './config/settings.ts';
 import { MOVEMENT } from './config/movement.ts';
 import { TOOLS } from './config/tools.ts';
-import { ZONES } from './config/zones.ts';
+import { TOTAL_OLIVES, ZONES } from './config/zones.ts';
 import { circleCollider, resolveCollisions, type Collider } from './core/collision.ts';
 import { FixedStepClock, FrameTimer } from './core/loop.ts';
 import { hash2, mulberry32 } from './core/rng.ts';
-import { nextMode, overlayFor, simRuns, worldInput, type GameMode, type GameModeEvent } from './game-mode.ts';
+import { hudShown, nextMode, overlayFor, simRuns, worldInput, type GameMode, type GameModeEvent } from './game-mode.ts';
 import { findTarget, OUTPOST_SPOT_M, teleportTargets, type TeleportTarget } from './debug-targets.ts';
 import type { LaunchOptions } from './launch-options.ts';
 import { actionForKey, cycleTool, toolForSlot, wheelStep } from './player/bindings.ts';
@@ -65,34 +70,47 @@ import { createBeacons } from './render/beacons.ts';
 import { countMismatchedTexels, createCanopyMap } from './render/canopy-map.ts';
 import { createCanopyRefresher } from './render/canopy-refresh.ts';
 import { createEffects } from './render/effects.ts';
+import {
+  aerialPose,
+  endingCameraAt,
+  endingPhase,
+  lookAngles,
+  smootherstep,
+  type EndingFlight,
+} from './render/ending-camera.ts';
+import { canPickLastOlive, createLastOlive, landingEye } from './render/last-olive.ts';
 import { createFollowers } from './render/followers.ts';
 import { createWorkerCrews } from './render/workers.ts';
 import { createNets, netsShown, type NetTree } from './render/nets.ts';
 import { createOliveMaterial, createOliveVisuals, OLIVE_TREES, type OliveTree } from './render/olives.ts';
 import { createPipelineInlets } from './render/pipeline.ts';
 import { createRenderer, QUALITY_NAMES, QUALITY_PRESETS, type QualityName } from './render/renderer.ts';
-import { createWorldScene, fogDensityAt, viewRangeFor } from './render/scene.ts';
+import { createWorldScene, fogDensityAt, SKY_VIEW_RANGE_M, viewRangeFor } from './render/scene.ts';
 import { createScenery } from './render/scenery.ts';
 import { createSky } from './render/sky.ts';
 import { createTerrain } from './render/terrain.ts';
-import { sampleTimeOfDay } from './render/time-of-day.ts';
+import { sampleTimeOfDay, TIME_OF_DAY_KEYFRAMES } from './render/time-of-day.ts';
 import { createTreeCatalog } from './render/tree-catalog.ts';
 import { createTreeDepthMaterial, createTreeLayer, createTreeMaterial } from './render/trees.ts';
 import { createTreeShakes, TOOL_SHAKE } from './render/tree-shake.ts';
 import { createViewmodel } from './render/viewmodel.ts';
 import { createWalls } from './render/walls.ts';
 import { createSimContext, type SimContext } from './sim/context.ts';
-import { grantCoins, unlockNextZone } from './sim/debug.ts';
+import { grantCoins, harvestGrove, unlockNextZone } from './sim/debug.ts';
 import { carryCapacity, itemAt, movementSpeed } from './sim/economy.ts';
 import { harvestBlock } from './sim/harvest.ts';
 import { estimatedIncome } from './sim/income.ts';
 import { deposit, sellAll } from './sim/inventory.ts';
+import { isGameComplete, lastOliveWaiting, pickLastOlive, timeOfDay as progressTimeOfDay } from './sim/progression.ts';
 import { buy, equip, sellWorker } from './sim/shop.ts';
 import { landShortfall } from './sim/softlock.ts';
 import { createInitialState, type GameState } from './sim/state.ts';
 import { addDistance } from './sim/stats.ts';
 import { simTick } from './sim/tick.ts';
+import { celebrationView, createCelebration } from './ui/celebration.ts';
 import type { DebugPanel } from './ui/debug-panel.ts';
+import { createEnding } from './ui/ending.ts';
+import { endingCaptionAt } from './ui/ending-view.ts';
 import { createFastTravel } from './ui/fast-travel.ts';
 import { onLanguageChange, setLanguage, t, zoneLabel } from './i18n/i18n.ts';
 import { travelKey, travelWheel } from './ui/fast-travel-view.ts';
@@ -104,6 +122,8 @@ import { createMenus } from './ui/menus.ts';
 import { exportFilename, formatSaveSummary } from './ui/menus-view.ts';
 import { createSaveIndicator } from './ui/save-indicator.ts';
 import { createShop } from './ui/shop.ts';
+import { createStatsOverlay } from './ui/stats-overlay.ts';
+import { finalStatsLines, statsView } from './ui/stats-view.ts';
 import { outOfOlivesHint } from './ui/shop-view.ts';
 import { toastFor, type ToastEvent } from './ui/toast-messages.ts';
 import { createToasts } from './ui/toasts.ts';
@@ -166,6 +186,24 @@ const CLEAR_BASE_M = 20;
 /** Most auto-deposit effects (the pipeline and the pocket sack) per second. */
 const AUTO_DEPOSIT_FX_S = 0.4;
 
+/** How quickly the sky catches up with the harvest progress: the time constant of its easing, in seconds. */
+const TIME_OF_DAY_EASE_S = 2;
+
+/** Olives thrown into the air round the player when a zone is completed. */
+const CELEBRATION_OLIVES = 28;
+
+/** Seconds between picking the last olive and the final statistics screen. */
+const FINAL_SCREEN_DELAY_S = 3;
+
+/** Seconds the hand keeps its picking motion after the last olive. */
+const LAST_PICK_ANIM_S = 0.6;
+
+/** The sun's azimuth at the golden hour: the ending's aerial view looks towards it. */
+const SUNSET_AZIMUTH_DEG = TIME_OF_DAY_KEYFRAMES[TIME_OF_DAY_KEYFRAMES.length - 1]?.sunAzimuthDeg ?? 250;
+
+/** The camera's near plane at the player's eyes, in metres. */
+const EYE_NEAR_M = 0.15;
+
 /** Frame budgets, in milliseconds, for tree chunks and terrain tiles. */
 const TREE_BUDGET_MS = 2;
 const TERRAIN_BUDGET_MS = 1.5;
@@ -194,7 +232,8 @@ export interface BotDebugHandle {
   readonly camera: PerspectiveCamera;
   /** The current player state (a fresh snapshot on every read). */
   readonly player: PlayerState;
-  readonly setTimeOfDay: (factor: number) => void;
+  /** Fixes the time of day, or (`null`) lets it follow the harvest progress again. */
+  readonly setTimeOfDay: (factor: number | null) => void;
   readonly setQuality: (name: QualityName) => boolean;
   readonly teleport: (x: number, z: number, yaw?: number) => void;
   /** The live game state (read it; change it through `ctx` and the `sim/` commands). */
@@ -204,7 +243,8 @@ export interface BotDebugHandle {
   /** Spatial queries on the whole grove (`byId`, `raycast`, `treesInRadius`, …). */
   readonly trees: GroveIndex;
   readonly layout: GroveLayout;
-  /** The current screen (`start`, `playing`, `shop`, `resuming`, `paused`, `map`). */
+  /** The current screen (`start`, `playing`, `shop`, `resuming`, `paused`, `map`, `travel`, `stats`, `cinematic`,
+   * `final`). */
   readonly mode: GameMode;
   /** Starts playing without pointer lock (headless runs). */
   readonly play: () => void;
@@ -230,6 +270,13 @@ export interface BotDebugHandle {
   readonly hover: (height: number) => void;
   /** Buys every zone for free. */
   readonly unlockAllZones: () => void;
+  /**
+   * Buys every zone and harvests the whole grove into storage, leaving `leave` olives (default 0) on Grandpa's Tree
+   * to pick by hand. With nothing left, the ending starts on the next step.
+   */
+  readonly harvestGrove: (leave?: number) => void;
+  /** The ending: seconds into the camera flight (or `null` outside it), and whether the last olive waits. */
+  readonly ending: () => { readonly flightS: number | null; readonly lastOliveWaiting: boolean };
   /** Draw calls, triangles, frame times and streaming counters. */
   readonly perf: () => PerfSample;
   /** The first-person rig on screen (`tool:<model>` or `ride:<model>`) and the camera lift of the straddle cab. */
@@ -308,7 +355,7 @@ export function createGame(options: GameOptions): Game {
   const { renderer } = gameRenderer;
   const { scene, fog } = createWorldScene();
   let fogBase = fog.density;
-  const camera = new PerspectiveCamera(state.settings.fov, 1, 0.15, 3_000);
+  const camera = new PerspectiveCamera(state.settings.fov, 1, EYE_NEAR_M, 3_000);
   camera.rotation.order = 'YXZ';
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
   const initialQuality = gameRenderer.quality();
@@ -458,6 +505,10 @@ export function createGame(options: GameOptions): Game {
     },
   });
   scene.add(olives.group, effects.mesh, nets.group, followers.group, crews.group, areaEffects.group);
+  // The ending's last olive on Grandpa's Tree, on the side that faces the courtyard, and where the flight lands.
+  const lastOlive = createLastOlive(grandpa, { x: SPAWN.x - grandpa.x, z: SPAWN.z - grandpa.z });
+  scene.add(lastOlive.group);
+  const landing = landingEye(lastOlive.spot, heightAt);
   /** The tree the nets go under: the first target while harvesting. */
   const netTreeOf = (id: number): NetTree | null => {
     if (id <= 0) return null;
@@ -553,6 +604,8 @@ export function createGame(options: GameOptions): Game {
   hud.setVisible(false);
   const toasts = createToasts(uiRoot);
   const saveIndicator = createSaveIndicator(uiRoot);
+  const statsOverlay = createStatsOverlay(uiRoot);
+  const celebration = createCelebration(uiRoot);
   /** Follows the game language outside the overlays: the page language and title, the shop sign and the HUD. */
   const syncLanguage = (): void => {
     document.documentElement.lang = state.settings.language;
@@ -624,6 +677,8 @@ export function createGame(options: GameOptions): Game {
     trees.refreshAll();
     followers.reset(player.x, player.z, player.yaw);
     outOfOlivesShown = false;
+    resetEnding();
+    applyTimeOfDay(targetTimeOfDay());
     setLanguage(state.settings.language);
     if (camera.fov !== state.settings.fov) {
       camera.fov = state.settings.fov;
@@ -791,6 +846,15 @@ export function createGame(options: GameOptions): Game {
     },
   });
 
+  const ending = createEnding(uiRoot, {
+    // The final screen and the credits return to the title, where Continue shows the completed save.
+    onReturnToTitle: () => {
+      ending.hide();
+      setMode('quit-to-title');
+      menus.refresh();
+    },
+  });
+
   const onVisibilityChange = (): void => {
     if (document.visibilityState === 'hidden' && mode !== 'start') {
       void autosaver.flush();
@@ -811,8 +875,10 @@ export function createGame(options: GameOptions): Game {
     mode = nextMode(mode, event);
     if (mode === previous) return;
     menus.show(overlayFor(mode));
-    hud.setVisible(mode !== 'start');
+    hud.setVisible(hudShown(mode));
     if (mode !== 'shop' && shop.isOpen()) shop.close();
+    if (mode !== 'stats' && statsOverlay.isOpen()) statsOverlay.close();
+    if (mode === 'cinematic' || mode === 'final') celebration.hide();
     if (mode !== 'map' && groveMap.isOpen()) groveMap.close();
     if (mode !== 'travel' && fastTravel.isOpen()) fastTravel.close();
     if (mode === 'paused') menus.hint(previous === 'resuming' ? t('menu.clickResume') : '');
@@ -863,6 +929,15 @@ export function createGame(options: GameOptions): Game {
       canopyRefresher.flush();
       groveMap.open();
     }
+  };
+  /** Opens or closes the statistics overlay (`Tab`). */
+  const toggleStats = (): void => {
+    if (mode === 'stats') {
+      setMode('close-stats');
+      return;
+    }
+    setMode('open-stats');
+    if (currentMode() === 'stats') statsOverlay.open(statsView(state, store, estimatedIncome(state, store)));
   };
   const fastTravel = createFastTravel(uiRoot);
   /** Opens the fast-travel list on the beacon pad the player stands on. */
@@ -947,26 +1022,155 @@ export function createGame(options: GameOptions): Game {
       autosaver.schedule();
     }),
     ctx.events.on('workerSold', () => autosaver.schedule()),
-    ctx.events.on('zoneCompleted', (payload) => {
+    ctx.events.on('zoneCompleted', ({ zone }) => {
       canopyFlush = true;
-      showToast({ type: 'zoneCompleted', payload });
+      // The last zone of all: the ending takes over.
+      if (isGameComplete(ctx)) return;
+      const view = celebrationView(zone, state.owned.zones, store.totalRemaining());
+      if (!view) return;
+      celebration.show(view);
+      celebrate();
     }),
     ctx.events.on('milestone', (payload) => showToast({ type: 'milestone', payload })),
-    ctx.events.on('gameCompleted', (payload) => {
+    ctx.events.on('gameCompleted', () => {
       canopyFlush = true;
-      showToast({ type: 'gameCompleted', payload });
+      void autosaver.flush();
+      startEnding();
+    }),
+    ctx.events.on('lastOlivePicked', () => {
+      lastOlive.setVisible(false);
+      effects.pick(lastOlive.spot.position, handPosition(), new Color(OLIVE_COLORS.ripe));
+      pickAnimS = LAST_PICK_ANIM_S;
+      finalDelayS = FINAL_SCREEN_DELAY_S;
+      void autosaver.flush();
     }),
   ];
 
-  // Time of day.
-  let timeOfDay = launch.timeOfDay;
-  const setTimeOfDay = (factor: number): void => {
-    timeOfDay = Math.min(Math.max(factor, 0), 1);
-    const sample = sampleTimeOfDay(timeOfDay);
+  /** A burst of olives thrown into the air round the player: a completed zone. */
+  const celebrate = (): void => {
+    const y = camera.position.y - 0.4;
+    for (let i = 0; i < CELEBRATION_OLIVES; i++) {
+      const angle = (i / CELEBRATION_OLIVES) * Math.PI * 2 + fxRng() * 0.3;
+      const r = 0.7 + fxRng() * 1.3;
+      const dx = Math.cos(angle);
+      const dz = Math.sin(angle);
+      effects.pop(
+        { x: player.x + dx * r, y: y + fxRng() * 0.5, z: player.z + dz * r },
+        { x: dx * 1.2, y: 2.5 + fxRng() * 2.5, z: dz * 1.2 },
+        effectColor(),
+      );
+    }
+  };
+
+  // Time of day: it follows the harvest (`sim/progression.ts`), eased so a burst of olives never jolts the sky.
+  // `?tod=` or the debug slider fix it instead.
+  let todOverride: number | null = launch.timeOfDay;
+  let timeOfDay = 0;
+  const applyTimeOfDay = (factor: number): void => {
+    timeOfDay = factor;
+    const sample = sampleTimeOfDay(factor);
     sky.apply(sample);
     viewmodel.applyLighting(sample);
   };
-  setTimeOfDay(timeOfDay);
+  const targetTimeOfDay = (): number => todOverride ?? progressTimeOfDay(state.stats.harvested, TOTAL_OLIVES);
+  const setTimeOfDay = (factor: number | null): void => {
+    todOverride = factor === null || !Number.isFinite(factor) ? null : Math.min(Math.max(factor, 0), 1);
+    applyTimeOfDay(targetTimeOfDay());
+  };
+  /** Eases the sky towards the progress (exponentially, with a {@link TIME_OF_DAY_EASE_S} time constant). */
+  const stepTimeOfDay = (dtS: number): void => {
+    const target = targetTimeOfDay();
+    if (Math.abs(target - timeOfDay) < 1e-4) return;
+    applyTimeOfDay(timeOfDay + (target - timeOfDay) * (1 - Math.exp(-dtS / TIME_OF_DAY_EASE_S)));
+  };
+  applyTimeOfDay(targetTimeOfDay());
+
+  // The ending (docs/GAME_DESIGN.md § 10): the camera flight, the last olive and the final screen.
+  let flight: EndingFlight | null = null;
+  /** Seconds into the camera flight. */
+  let flightS = 0;
+  /** Counts down from picking the last olive to the final screen; −1 when not waiting. */
+  let finalDelayS = -1;
+  /** Seconds left of the hand's picking motion for the last olive. */
+  let pickAnimS = 0;
+  /** Whether the "pick the last olive" hint was shown since the last state swap. */
+  let lastOliveHinted = false;
+  /** Drops any ending in progress (a load or a new game). */
+  const resetEnding = (): void => {
+    flight = null;
+    finalDelayS = -1;
+    pickAnimS = 0;
+    lastOliveHinted = false;
+    ending.hide();
+    celebration.hide();
+    if (camera.near !== EYE_NEAR_M) {
+      camera.near = EYE_NEAR_M;
+      camera.updateProjectionMatrix();
+    }
+    sky.setHorizonFog(0);
+  };
+  /** The last load is in: the world goes quiet and the camera rises out of the player's head. */
+  const startEnding = (): void => {
+    setMode('start-ending');
+    if (currentMode() !== 'cinematic') return;
+    const eye = camera.position;
+    const dir = lookDirection(player.yaw, player.pitch);
+    flight = {
+      start: {
+        position: { x: eye.x, y: eye.y, z: eye.z },
+        target: { x: eye.x + dir.x * 30, y: eye.y + dir.y * 30, z: eye.z + dir.z * 30 },
+      },
+      aerial: aerialPose(layout.outerWall, SUNSET_AZIMUTH_DEG),
+      landing,
+      heightAt,
+    };
+    flightS = 0;
+  };
+  /** The flight is over: the player stands beside Grandpa's Tree, looking at the last olive, with bare hands. */
+  const landEnding = (): void => {
+    flight = null;
+    ending.caption(null);
+    camera.near = EYE_NEAR_M;
+    camera.updateProjectionMatrix();
+    sky.setHorizonFog(0);
+    const { yaw, pitch } = lookAngles(landing.position, landing.target);
+    teleport(landing.position.x, landing.position.z, yaw);
+    player = { ...player, pitch };
+    equip(ctx, 0);
+    setMode('end-cinematic');
+    if (!botDriven && !input.isLocked()) {
+      setMode('lock-failed');
+      menus.hint(t('menu.clickResume'));
+    }
+  };
+  /** Moves the camera along the flight; returns its position. */
+  const flyEndingCamera = (dtS: number): Vector3 => {
+    if (!flight) return camera.position;
+    flightS += dtS;
+    const pose = endingCameraAt(flight, flightS);
+    camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+    camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+    const height = pose.position.y - heightAt(pose.position.x, pose.position.z);
+    fog.density = fogDensityAt(fogBase, height);
+    // Above the jetpack's ceiling the haze turns into the sky's horizon, so the land's far edge melts into the dome.
+    sky.setHorizonFog(smootherstep((height - 300) / 2_700));
+    // High above the grove the depth range grows with the view: keep the near plane in step.
+    camera.near = Math.min(Math.max(height / 2_000, EYE_NEAR_M), 4);
+    camera.far = viewRangeFor(fog.density, SKY_VIEW_RANGE_M) + 200;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    ending.caption(endingCaptionAt(flightS, state));
+    if (endingPhase(flightS) === 'done') landEnding();
+    return camera.position;
+  };
+  /** The last olive is picked and the hand has closed on it: the final statistics screen. */
+  const showFinal = (): void => {
+    setMode('show-final');
+    if (currentMode() !== 'final') return;
+    finalDelayS = -1;
+    input.exitLock();
+    ending.showFinal(finalStatsLines(state));
+  };
 
   const setTimeScale = (scale: number): void => {
     clock.timeScale = Math.min(Math.max(Number.isFinite(scale) ? scale : 1, 1), MAX_TIME_SCALE);
@@ -1077,6 +1281,10 @@ export function createGame(options: GameOptions): Game {
       toggleMap();
       return;
     }
+    if (action.type === 'stats') {
+      toggleStats();
+      return;
+    }
     const spot = nearestInteractable(spots, player.x, player.z, player.y - heightAt(player.x, player.z));
     if (spot === 'hopper') {
       const outpost = layout.outposts.find((o) => Math.hypot(o.x - player.x, o.z - player.z) <= OUTPOST_SPOT_M + 0.5);
@@ -1115,6 +1323,9 @@ export function createGame(options: GameOptions): Game {
       if (presses.includes('KeyM')) toggleMap();
       if (wheel !== 0) groveMap.zoom(-wheel);
       input.consumeMouseDelta();
+    } else if (mode === 'stats') {
+      if (presses.includes('Tab')) toggleStats();
+      input.consumeMouseDelta();
     } else if (mode === 'travel') {
       travelInput(null, wheel);
       for (const code of presses) if (currentMode() === 'travel') travelInput(code, 0);
@@ -1147,8 +1358,10 @@ export function createGame(options: GameOptions): Game {
     player = stepPlayer(player, intent, dtS, env, tuning);
     if (hoverHeight > 0) player = { ...player, y: heightAt(player.x, player.z) + hoverHeight, vy: 0, grounded: false };
     if (active) addDistance(state, Math.hypot(player.x - before.x, player.z - before.z));
-    const eye = syncCamera();
+    let eye = syncCamera();
+    if (mode === 'cinematic') eye = flyEndingCamera(dtS);
     sky.follow(eye);
+    stepTimeOfDay(dtS);
 
     // Aim: the trees the equipped tool works on (its targeting mode, within its reach).
     const tool = itemAt(TOOLS, state.owned.equippedTool);
@@ -1165,6 +1378,24 @@ export function createGame(options: GameOptions): Game {
     const aimBlock = aimingAtTree ? harvestBlock(ctx, targets) : null;
     const usingTool = active && (input.isButtonDown(0) || botUseTool);
     const harvesting = usingTool && aimingAtTree && aimBlock === null;
+    // The ending: the last olive on Grandpa's Tree waits to be picked by hand.
+    const oliveWaiting = lastOliveWaiting(state);
+    lastOlive.setVisible(oliveWaiting);
+    lastOlive.update(dtS);
+    const aimingAtLastOlive =
+      mode === 'playing' &&
+      oliveWaiting &&
+      canPickLastOlive(eye, lookDirection(player.yaw, player.pitch), lastOlive.spot.position);
+    if (aimingAtLastOlive && usingTool) pickLastOlive(ctx);
+    if (mode === 'playing' && oliveWaiting && !lastOliveHinted) {
+      lastOliveHinted = true;
+      toasts.show({ text: t('toasts.lastOlive'), tone: 'milestone' });
+    }
+    pickAnimS = Math.max(0, pickAnimS - dtS);
+    if (finalDelayS >= 0) {
+      finalDelayS = Math.max(0, finalDelayS - dtS);
+      if (finalDelayS === 0 && mode === 'playing') showFinal();
+    }
 
     // Simulation: fixed 20 Hz steps; it runs in the shop and the map but not on the start and pause screens.
     if (simRuns(mode)) {
@@ -1174,7 +1405,11 @@ export function createGame(options: GameOptions): Game {
     }
 
     // Streaming: terrain tiles, tree chunks and walls around the camera, within the frame budget.
-    terrain.update(camera, viewRangeFor(fog.density), TERRAIN_BUDGET_MS);
+    terrain.update(
+      camera,
+      viewRangeFor(fog.density, mode === 'cinematic' ? SKY_VIEW_RANGE_M : undefined),
+      TERRAIN_BUDGET_MS,
+    );
     trees.update(camera, TREE_BUDGET_MS);
     walls.update(player.x, player.z);
     scenery.update(player.x, player.z);
@@ -1207,7 +1442,7 @@ export function createGame(options: GameOptions): Game {
     areaEffects.update({
       dtS,
       tool: viewmodel.tool(),
-      area: mode === 'start' ? null : aim.area,
+      area: hudShown(mode) ? aim.area : null,
       using: harvesting,
       feet: { x: player.x, y: player.y, z: player.z },
       eye,
@@ -1232,7 +1467,8 @@ export function createGame(options: GameOptions): Game {
       worked: showNets && harvesting && targets[0] !== undefined ? netTreeOf(targets[0]) : null,
     });
     crews.update({
-      dtS,
+      // The world goes quiet once the grove is harvested: the crews stop where they stand.
+      dtS: state.completedAt === null ? dtS : 0,
       workers: state.owned.workers,
       frontier: state.workerFrontier,
       end: store.zoneRange(Math.min(state.owned.zones, store.zoneCount - 1)).end,
@@ -1256,7 +1492,7 @@ export function createGame(options: GameOptions): Game {
       grounded: player.grounded,
       lookDx: look.dx,
       lookDy: look.dy,
-      using: harvesting,
+      using: harvesting || pickAnimS > 0,
     });
     groveMap.update(dtS);
 
@@ -1275,6 +1511,7 @@ export function createGame(options: GameOptions): Game {
             carried: state.carried,
             capacity: carryCapacity(state),
             closedGate: closedGateNear(layout, player.x, player.z, GATE_PROMPT_M, gateOpen) !== null,
+            aimingAtLastOlive,
           }),
           pipelineZone(),
         );
@@ -1284,15 +1521,21 @@ export function createGame(options: GameOptions): Game {
       const outOfOlives = outOfOlivesHint(landShortfall(state, store)) !== '';
       if (outOfOlives && !outOfOlivesShown) showToast({ type: 'outOfOlives' });
       outOfOlivesShown = outOfOlives;
-      hud.setCrosshairActive(mode === 'playing' && ((aimingAtTree && aimBlock === null) || spot !== null));
+      hud.setCrosshairActive(
+        mode === 'playing' && ((aimingAtTree && aimBlock === null) || spot !== null || aimingAtLastOlive),
+      );
       shop.update();
+      if (statsOverlay.isOpen()) statsOverlay.update(statsView(state, store, estimatedIncome(state, store)));
     }
 
     renderer.info.reset();
     renderer.clear();
     renderer.render(scene, camera);
-    renderer.clearDepth();
-    renderer.render(viewmodel.scene, viewmodel.camera);
+    // No hands in the ending's camera flight or behind the final screen.
+    if (mode !== 'cinematic' && mode !== 'final') {
+      renderer.clearDepth();
+      renderer.render(viewmodel.scene, viewmodel.camera);
+    }
     for (const callback of frameCallbacks) callback();
     cpuAverageMs += (performance.now() - frameStart - cpuAverageMs) * 0.05;
     frameAverageMs += (dtS * 1000 - frameAverageMs) * 0.05;
@@ -1334,6 +1577,10 @@ export function createGame(options: GameOptions): Game {
       oliveMaterial.dispose();
       hud.dispose();
       toasts.dispose();
+      statsOverlay.dispose();
+      celebration.dispose();
+      ending.dispose();
+      lastOlive.dispose();
       debugPanel?.dispose();
       frameCallbacks.clear();
       if (window.__bot?.game === game) delete window.__bot;
@@ -1376,6 +1623,10 @@ export function createGame(options: GameOptions): Game {
       for (let result = unlockNextZone(ctx); result?.ok === true; result = unlockNextZone(ctx)) {
         // keep buying the next zone until every zone is owned
       }
+    };
+    const harvestWholeGrove = (leave = 0): void => {
+      unlockAllZones();
+      harvestGrove(ctx, leave);
     };
     const perf = (): PerfSample => {
       const s = trees.stats();
@@ -1443,6 +1694,8 @@ export function createGame(options: GameOptions): Game {
       teleportTo,
       hover,
       unlockAllZones,
+      harvestGrove: harvestWholeGrove,
+      ending: () => ({ flightS: flight ? flightS : null, lastOliveWaiting: lastOliveWaiting(state) }),
       perf,
       rig: () => ({ shown: viewmodel.shown(), eyeLift: viewmodel.eyeLift() }),
       area: () => ({
@@ -1487,6 +1740,7 @@ export function createGame(options: GameOptions): Game {
         addCoins: (amount) => grantCoins(ctx, amount),
         unlockNextZone: () => void unlockNextZone(ctx),
         unlockAllZones,
+        harvestGrove: harvestWholeGrove,
         getEconomy: () => state,
         getWorldStats: () => {
           const p = perf();

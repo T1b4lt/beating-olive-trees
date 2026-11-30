@@ -94,7 +94,8 @@ set to `/beating-olive-trees/`.
   mid tree instances, queued chunks, terrain tiles and wall segments.
 - Use `?quality=low|medium|high` to pick the renderer preset. Antialiasing only changes on reload; the debug panel
   writes the choice into the URL so a reload keeps it.
-- Use `?tod=0..1` to start at a time of day (0 dawn, 0.5 noon, 1 golden hour).
+- Use `?tod=0..1` to fix the time of day (0 dawn, 0.5 noon, 1 golden hour). Without it the sky follows the harvest;
+  `__bot.setTimeOfDay(null)` or the panel's "follow progress" button goes back to that.
 - With `?debug`, `window.__bot` holds console handles: `__bot.teleport(x, z, yaw)`, `__bot.setTimeOfDay(0.9)`,
   `__bot.player`, `__bot.renderer.renderer.info`. `__bot.state` is the live game state and `__bot.treeStore` the
   olives per tree; change them through `__bot.ctx` and the `sim/` commands, not by hand.
@@ -108,7 +109,11 @@ set to `/beating-olive-trees/`.
   `nearestTrees`), and `__bot.perf()` (draw calls, triangles, CPU and frame time, streaming counters). Phase 5
   adds `__bot.rig()` (the first-person rig on screen, `tool:<model>` or `ride:<model>`, and the straddle cab's camera
   lift). Phase 6 adds `__bot.area()` (the area tool's circle, target count and drawn effects) and
-  `__bot.walk(forward, right, vertical)`, where `vertical` +1 holds `Space` and −1 holds `C` (the jetpack). Scripted runs that edit sources while a page is open lose it to the dev server's reload: run them against a
+  `__bot.walk(forward, right, vertical)`, where `vertical` +1 holds `Space` and −1 holds `C` (the jetpack). Phase 9
+  adds `__bot.harvestGrove(leave)` (every zone bought and harvested into storage, `leave` olives left on Grandpa's
+  Tree; `harvestGrove()` goes straight into the ending), `__bot.ending()` (seconds into the camera flight, and
+  whether the last olive waits) and the modes `stats`, `cinematic` and `final`. The final screen's buttons are
+  plain DOM buttons (`.ending button`). A stored save loads at startup: click New Game first for a fresh run. Scripted runs that edit sources while a page is open lose it to the dev server's reload: run them against a
   server started with `hmr: false` (a small Vite config whose `root` is the repository).
 - Headless Chrome renders with SwiftShader (on the CPU), so a frame there takes 300–500 ms: scripted runs should wait
   for frames (`requestAnimationFrame`) rather than fixed sleeps, or two teleports can land in the same frame.

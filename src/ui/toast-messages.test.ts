@@ -15,15 +15,13 @@ describe('toastFor', () => {
     expect(toastFor({ type: 'purchase', payload: { itemId: 'nope', price: 1 } })).toBeNull();
   });
 
-  it('celebrates zones, milestones and the end', () => {
-    expect(toastFor({ type: 'zoneCompleted', payload: { zone: 0 } })).toEqual({
-      text: "Every olive of Grandpa's Tree harvested!",
+  it('celebrates milestones', () => {
+    expect(toastFor({ type: 'milestone', payload: { id: 'harvested-1k' } })).toEqual({
+      text: 'A thousand olives! Grandpa would be proud.',
       tone: 'milestone',
     });
-    expect(toastFor({ type: 'zoneCompleted', payload: { zone: 99 } })).toBeNull();
-    expect(toastFor({ type: 'milestone', payload: { id: 'harvested-1k' } })?.text).toContain('A thousand olives');
+    expect(toastFor({ type: 'milestone', payload: { id: 'harvested-half' } })?.text).toContain('Half of every olive');
     expect(toastFor({ type: 'milestone', payload: { id: 'nope' } })).toBeNull();
-    expect(toastFor({ type: 'gameCompleted', payload: { timeS: 10 } })?.tone).toBe('milestone');
   });
 
   it('points at worker sell-back when the player is out of olives', () => {
@@ -40,8 +38,8 @@ describe('toastFor in Spanish', () => {
   it('announces events in Spanish', () => {
     setLanguage('es');
     expect(toastFor({ type: 'purchase', payload: { itemId: 'A1', price: 150 } })?.text).toBe('Contratado: Jornalero');
-    expect(toastFor({ type: 'zoneCompleted', payload: { zone: 0 } })?.text).toBe(
-      '¡Cosechadas todas las aceitunas de El Olivo del Abuelo!',
+    expect(toastFor({ type: 'milestone', payload: { id: 'harvested-1m' } })?.text).toBe(
+      'Un millón de aceitunas cosechadas.',
     );
   });
 });

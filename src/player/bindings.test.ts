@@ -5,6 +5,7 @@ describe('actionForKey', () => {
   it('maps E to interact and the digit row and numpad to tool slots', () => {
     expect(actionForKey('KeyE')).toEqual({ type: 'interact' });
     expect(actionForKey('KeyM')).toEqual({ type: 'map' });
+    expect(actionForKey('Tab')).toEqual({ type: 'stats' });
     expect(actionForKey('Digit1')).toEqual({ type: 'tool-slot', slot: 0 });
     expect(actionForKey('Digit9')).toEqual({ type: 'tool-slot', slot: 8 });
     expect(actionForKey('Numpad3')).toEqual({ type: 'tool-slot', slot: 2 });

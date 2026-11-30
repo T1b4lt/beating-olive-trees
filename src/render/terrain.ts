@@ -45,8 +45,11 @@ const HILL_FADE_M = 90;
 /** Height of the shallow bowl of hills around the base, reached a few hundred metres out. */
 const BOWL_HEIGHT_M = 14;
 
-/** Side of the quadtree root: it covers the whole grove (about ±9 km) with a wide margin. */
-export const TERRAIN_ROOT_M = 32_768;
+/**
+ * Side of the quadtree root: it covers the whole grove (about ±9 km) with a wide margin, wide enough that the ending's
+ * aerial view (docs/GAME_DESIGN.md § 10) loses the land's edge in the haze before it reaches it.
+ */
+export const TERRAIN_ROOT_M = 65_536;
 
 /** Smallest tile (4 m cells). */
 export const TERRAIN_MIN_TILE_M = 128;

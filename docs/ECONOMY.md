@@ -78,8 +78,9 @@ The numbers behind these rules live in `src/config/balance.ts` (`BALANCE_TARGETS
    `sim/` functions (`buy`, `harvestStep`, `workersStep`, `deposit`, `sellAll`, `progressionStep`). It is a port of
    the original prototype [`docs/prototypes/balance-sim.mjs`](prototypes/balance-sim.mjs), which is kept for
    reference only.
-3. `just simulate` prints the purchase timeline (`just simulate --all` also lists every worker unit), the longest gap
-   (including the tail from the last purchase to the end), and the softlock table. `src/sim/balance.test.ts`
+3. `just simulate` prints the purchase timeline (`just simulate --all` also lists every worker unit) with the time of
+   day (`sky`, 0 dawn … 1 sunset, GAME_DESIGN.md § 9) at each zone purchase, the longest gap (including the tail from
+   the last purchase to the end), and the softlock table. `src/sim/balance.test.ts`
    asserts the rules in § 3 on every `just check`.
 4. Tuning loop: change config → `just simulate` → check the timeline → playtest → repeat. Any change to a table
    must also update `UPGRADES.md`.
@@ -109,7 +110,7 @@ The bot parameters are in `src/config/balance.ts`.
   0m 21s  carry Wicker basket  [25]
   0m 55s  tool  Hand rake  [40]
   1m 05s  move  Espadrilles  [60]
-  1m 55s  ZONE  Z1  [300]
+  1m 55s  ZONE  Z1  [300]  · sky 0.00
   4m 25s  tool  Wooden beating pole  [900]
   4m 29s  value Hand sorting  [120]
   4m 36s  carry Esparto pannier  [400]
@@ -118,7 +119,7 @@ The bot parameters are in `src/config/balance.ts`.
   6m 43s  tool  Telescopic fibreglass pole  [8,000]
   6m 44s  work  Day labourer  [150]
   8m 04s  carry Burlap sacks  [5,000]
-  8m 58s  ZONE  Z2  [25.0 K]
+  8m 58s  ZONE  Z2  [25.0 K]  · sky 0.20
  11m 54s  tool  Electric vibrating rake  [100 K]
  12m 08s  move  Moped  [40.0 K]
  12m 26s  sell  Weighbridge auto-sell contract  [50.0 K]
@@ -128,7 +129,7 @@ The bot parameters are in `src/config/balance.ts`.
  16m 29s  tool  Pneumatic comb rig  [1.50 M]
  16m 30s  work  Harvest crew  [15.0 K]
  18m 15s  carry Mule with panniers  [800 K]
- 19m 15s  ZONE  Z3  [2.00 M]
+ 19m 15s  ZONE  Z3  [2.00 M]  · sky 0.39
  19m 31s  move  Quad bike  [1.00 M]
  23m 19s  tool  Portable branch shaker  [15.0 M]
  23m 22s  work  Mechanised team  [750 K]
@@ -137,7 +138,7 @@ The bot parameters are in `src/config/balance.ts`.
  29m 31s  value Mill contract (24 h delivery)  [100 M]
  30m 16s  carry Tipper truck  [150 M]
  31m 17s  nets  Mechanical net rollers  [200 M]
- 31m 27s  ZONE  Z4  [100 M]
+ 31m 27s  ZONE  Z4  [100 M]  · sky 0.54
  31m 30s  work  Cooperative contract  [20.0 M]
  31m 36s  move  Off-road pickup  [20.0 M]
  35m 25s  tool  Umbrella trunk shaker  [3.00 B]
@@ -145,7 +146,7 @@ The bot parameters are in `src/config/balance.ts`.
  36m 38s  move  Blink beacons  [3.00 B]
  37m 51s  value Own oil mill: cold-extracted EVOO  [5.00 B]
  39m 45s  tool  Straddle harvester  [20.0 B]
- 40m 15s  ZONE  Z5  [5.00 B]
+ 40m 15s  ZONE  Z5  [5.00 B]  · sky 0.70
  40m 27s  move  Jetpack  [10.0 B]
  41m 01s  carry Pneumatic olive pipeline  [30.0 B]
  44m 49s  tool  Resonance tuning fork  [200 B]
@@ -154,7 +155,7 @@ The bot parameters are in `src/config/balance.ts`.
  46m 57s  value Protected Designation of Origin  [700 B]
  47m 53s  carry Pocket-dimension sack  [1.00 T]
  48m 58s  tool  Gravity harp  [2.00 T]
- 49m 02s  ZONE  Z6  [300 B]
+ 49m 02s  ZONE  Z6  [300 B]  · sky 0.85
  51m 00s  value Interplanetary olive exchange  [10.0 T]
  51m 22s  tool  Swarm conductor's baton  [5.00 T]
  51m 44s  tool  Orbital shaker uplink  [10.0 T]

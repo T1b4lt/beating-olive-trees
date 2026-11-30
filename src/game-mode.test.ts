@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextMode, overlayFor, simRuns, worldInput, type GameMode, type GameModeEvent } from './game-mode.ts';
+import { hudShown, nextMode, overlayFor, simRuns, worldInput, type GameMode, type GameModeEvent } from './game-mode.ts';
 
 /** Runs a sequence of events from `start`. */
 function run(start: GameMode, ...events: GameModeEvent[]): GameMode {
@@ -65,6 +65,49 @@ describe('nextMode', () => {
     expect(simRuns('map')).toBe(true);
     expect(worldInput('map')).toBe(false);
     expect(overlayFor('map')).toBe('hidden');
+  });
+
+  it('opens the statistics from play, like the map', () => {
+    expect(run('playing', 'open-stats')).toBe('stats');
+    expect(run('playing', 'open-stats', 'close-stats')).toBe('playing');
+    expect(run('playing', 'open-stats', 'lock-lost')).toBe('paused');
+    expect(run('map', 'open-stats')).toBe('map');
+    expect(run('playing', 'open-stats', 'open-shop')).toBe('stats');
+    expect(simRuns('stats')).toBe(true);
+    expect(worldInput('stats')).toBe(false);
+    expect(overlayFor('stats')).toBe('hidden');
+    expect(hudShown('stats')).toBe(true);
+  });
+
+  it("runs the ending: flight, play beside Grandpa's Tree, final screen, title", () => {
+    expect(run('playing', 'start-ending', 'end-cinematic', 'show-final', 'quit-to-title')).toBe('start');
+    for (const from of ['playing', 'shop', 'resuming', 'map', 'travel', 'stats'] as const) {
+      expect(run(from, 'start-ending')).toBe('cinematic');
+    }
+    expect(run('paused', 'start-ending')).toBe('paused');
+    expect(run('start', 'start-ending')).toBe('start');
+    expect(run('playing', 'end-cinematic')).toBe('playing');
+    expect(run('shop', 'show-final')).toBe('shop');
+  });
+
+  it('keeps the flight and the final screen when the pointer lock changes', () => {
+    for (const event of ['lock-gained', 'lock-lost', 'lock-failed'] as const) {
+      expect(run('cinematic', event)).toBe('cinematic');
+      expect(run('final', event)).toBe('final');
+    }
+    expect(run('cinematic', 'open-shop', 'open-map', 'open-stats', 'open-travel')).toBe('cinematic');
+    expect(run('cinematic', 'quit-to-title')).toBe('cinematic');
+  });
+
+  it('hides the HUD and stops the world in the flight and on the final screen', () => {
+    for (const mode of ['cinematic', 'final', 'start'] as const) {
+      expect(hudShown(mode)).toBe(false);
+      expect(worldInput(mode)).toBe(false);
+      expect(overlayFor(mode === 'start' ? 'paused' : mode)).not.toBe('start');
+    }
+    expect(simRuns('cinematic')).toBe(false);
+    expect(simRuns('final')).toBe(false);
+    expect(hudShown('playing')).toBe(true);
   });
 
   it('returns to the title screen from paused only', () => {

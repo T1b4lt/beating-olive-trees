@@ -42,6 +42,7 @@ uniform vec3 topColor;
 uniform vec3 horizonColor;
 uniform vec3 sunColor;
 uniform vec3 sunDirection;
+uniform vec3 hazeColor;
 varying vec3 vDirection;
 void main() {
   vec3 dir = normalize(vDirection);
@@ -52,6 +53,10 @@ void main() {
   gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  // Below the horizon the dome shows what the fog makes of the far land: three.js mixes the fog in after tone
+  // mapping, in the output colour space, so the haze is mixed the same way here and the land's edge (the far plane,
+  // or the end of the terrain under the ending's aerial view) disappears into it.
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor, smoothstep(0.02, -0.08, dir.y));
 }
 `;
 
@@ -62,6 +67,11 @@ export interface Sky {
   readonly hemisphere: HemisphereLight;
   /** Applies a time-of-day sample to the sky, the lights and the fog. */
   readonly apply: (sample: TimeOfDaySample) => void;
+  /**
+   * Blends the fog colour from the time of day's fog (0) to the dome's horizon colour (1). High above the grove (the
+   * ending's camera flight) the land ends in the haze against the dome, and the two must be the same colour there.
+   */
+  readonly setHorizonFog: (amount: number) => void;
   /** Centres the dome and the shadow frustum on the camera. Call every frame. */
   readonly follow: (cameraPosition: Vector3) => void;
   /**
@@ -116,6 +126,7 @@ export function createSky(scene: Scene, fog: FogExp2, shadowMapSize: number, sha
       horizonColor: { value: new Color() },
       sunColor: { value: new Color() },
       sunDirection: { value: new Vector3(0, 1, 0) },
+      hazeColor: { value: new Color() },
     },
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER,
@@ -154,9 +165,24 @@ export function createSky(scene: Scene, fog: FogExp2, shadowMapSize: number, sha
 
   const sunDirection = new Vector3(0, 1, 0);
   const uniforms = material.uniforms as Record<
-    'topColor' | 'horizonColor' | 'sunColor' | 'sunDirection',
+    'topColor' | 'horizonColor' | 'sunColor' | 'sunDirection' | 'hazeColor',
     { value: unknown }
   >;
+
+  /** The fog and horizon colours of the last time-of-day sample, and how far the fog leans to the horizon. */
+  let lastFog: Rgb = [1, 1, 1];
+  let lastHorizon: Rgb = [1, 1, 1];
+  let horizonFog = 0;
+  const mixFog = (): void => {
+    const t = horizonFog;
+    setSrgb(fog.color, [
+      lastFog[0] + (lastHorizon[0] - lastFog[0]) * t,
+      lastFog[1] + (lastHorizon[1] - lastFog[1]) * t,
+      lastFog[2] + (lastHorizon[2] - lastFog[2]) * t,
+    ]);
+    // The fog uniform is the colour in the output space (see `WebGLMaterials`): the dome's haze matches it.
+    fog.color.getRGB(uniforms.hazeColor.value as Color, SRGBColorSpace);
+  };
 
   return {
     dome,
@@ -173,7 +199,15 @@ export function createSky(scene: Scene, fog: FogExp2, shadowMapSize: number, sha
       setSrgb(hemisphere.color, sample.hemiSky);
       setSrgb(hemisphere.groundColor, sample.hemiGround);
       hemisphere.intensity = sample.hemiIntensity;
-      setSrgb(fog.color, sample.fog);
+      lastFog = sample.fog;
+      lastHorizon = sample.skyHorizon;
+      mixFog();
+    },
+    setHorizonFog: (amount) => {
+      const next = Math.min(Math.max(Number.isFinite(amount) ? amount : 0, 0), 1);
+      if (next === horizonFog) return;
+      horizonFog = next;
+      mixFog();
     },
     follow: (cameraPosition) => {
       dome.position.copy(cameraPosition);

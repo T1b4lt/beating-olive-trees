@@ -294,9 +294,15 @@ The base is a whitewashed **cortijo** courtyard with:
   tree "Zone locked: buy in shop (Land)", "This tree is bare" or "Hold left mouse: harvest". The crosshair brightens
   on anything usable.
 - The zone progress bar shows the **newest zone owned** (where the player is working).
-- **Toasts** for milestones: first zone completed, 1 million olives, first worker hired, and so on.
-- **Statistics overlay** (`Tab`): time played, total harvested, equivalent kg (÷250) and litres of oil (÷2,000),
-  per-zone progress, income per minute.
+- **Toasts** for purchases ("Hired: Day labourer") and milestones: every power of ten harvested from a thousand
+  olives to a trillion, and half the grove (Phase 9, `config/milestones.ts`).
+- **Zone-completion celebrations** (Phase 9): when the last olive of a zone is in, a banner rises in the lower middle
+  of the screen ("Zone harvested", the zone's name, then the next zone to buy, the olives left, or the last load to
+  deliver) and a burst of olives flies up round the player. The last zone of all leaves the stage to the ending.
+- **Statistics overlay** (`Tab`): time played, total harvested, the weight of the olives (÷250 kg, in tonnes from a
+  tonne) and litres of oil (÷2,000), coins earned, the estimated income per minute, distance travelled, purchases, and
+  each zone's progress ("Locked" before it is bought). It works like the map: the world stops taking input while it
+  is open, the grove keeps working, `Tab` closes it.
 
 ## 9. Progression and pacing (summary)
 
@@ -313,19 +319,34 @@ The details are in [ECONOMY.md](ECONOMY.md).
 **Time of day** follows total progress on a log scale: `timeOfDay = log(1 + harvested) / log(1 + total)`, from 0
 (**dawn**) to 1 (**golden sunset**). Midday (0.5) comes when about √total ≈ 2.5 M olives are harvested (Z3), and
 Z4 starts about two thirds into the day, so the sky keeps moving through numbers that grow by twelve orders of
-magnitude. Night never falls. The sky gives a subtle sense of "the day's work". Phase 9 may reshape the curve.
+magnitude. Night never falls. The sky gives a subtle sense of "the day's work".
+
+Phase 9 reshaped the curve: the plain log scale put a fifth of the day into the first two minutes (Grandpa's Tree
+alone is 500 olives), so the scale now starts where Grandpa's Tree ends:
+`timeOfDay = (L(harvested) − L(500)) / (1 − L(500))` with `L(n) = log(1 + n) / log(1 + total)`, clamped to [0, 1].
+The sun rises once the tutorial is over, and from there the day moves almost evenly in play time. With the bot's
+timeline (ECONOMY.md § 5) the sky is at 0.00 when Z1 is bought, 0.20 at Z2, 0.39 at Z3, 0.54 at Z4, 0.70 at Z5 and
+0.85 at Z6: midday falls in Zone 3, about halfway through. The sky eases towards the value over a couple of seconds,
+so a burst of olives never jolts it.
 
 ## 10. Ending
 
-1. When the last carried olive is deposited, the world goes quiet: workers stop and drones land. If the player owns
-   the weighbridge auto-sell contract, the storage left is sold at that moment (a final settlement), so the coins
-   earned on the statistics screen are complete. Without the contract, the storage stays for a sale by hand.
+1. When the last carried olive is deposited, the world goes quiet: workers stop where they stand (the crews, the
+   robots and the drones freeze). If the player owns the weighbridge auto-sell contract, the storage left is sold at
+   that moment (a final settlement), so the coins earned on the statistics screen are complete. Without the contract,
+   the storage stays for a sale by hand. The game is saved at once.
 2. The camera rises out of the player's head over 10 seconds, high above the 9 km grove, and lights the whole
-   harvested disc in sunset colours. A single olive is left on Grandpa's Tree, a deliberate exception that does not
-   count. The player is invited to pick it by hand as the last action, with the original "pop" sound.
-3. **Final statistics screen**: total time, olives harvested, tonnes of olives, litres of oil
-   (_6.2 trillion olives ≈ 24.8 million tonnes ≈ 3.1 billion litres_), coins earned, tools bought, distance walked.
-4. Credits, then return to title. The save stays as "Completed" with the time.
+   harvested disc in sunset colours. It holds there for a few seconds, drifting slowly round the grove, then comes
+   down beside Grandpa's Tree (about 26 seconds in all). Captions tell the end: "The last olive is in." with the
+   trees and olives counted, "The whole grove, harvested in {time}.", and "Well… almost. Grandpa's Tree kept one
+   back." A single olive is left on Grandpa's Tree, a deliberate exception that does not count: it hangs at hand
+   height on the side facing the courtyard and glows softly. The player lands 2 m from it with bare hands, and a
+   prompt invites them to pick it by hand as the last action (the original "pop" sound comes with Phase 10).
+3. **Final statistics screen**, three seconds after the pick: total time, olives harvested, tonnes of olives, litres
+   of oil (_6.2 trillion olives ≈ 24.8 million tonnes ≈ 3.1 billion litres_), coins earned, tools bought (of 14),
+   workers hired, purchases, distance travelled.
+4. Credits, then return to title. The save stays as "Completed" with the time. Continue on a completed save walks the
+   empty grove; if the game was closed before the last olive was picked, it still waits on Grandpa's Tree.
 
 ## 11. Settings and quality of life
 
