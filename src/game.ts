@@ -65,7 +65,7 @@ import { createSky } from './render/sky.ts';
 import { createTerrain } from './render/terrain.ts';
 import { sampleTimeOfDay } from './render/time-of-day.ts';
 import { createTreeCatalog } from './render/tree-catalog.ts';
-import { createTreeLayer, createTreeMaterial } from './render/trees.ts';
+import { createTreeDepthMaterial, createTreeLayer, createTreeMaterial } from './render/trees.ts';
 import { createTreeShakes, TOOL_SHAKE } from './render/tree-shake.ts';
 import { createViewmodel } from './render/viewmodel.ts';
 import { createWalls } from './render/walls.ts';
@@ -285,7 +285,14 @@ export function createGame(options: GameOptions): Game {
   const catalog = createTreeCatalog(layout, heightAt);
   const treeShakes = createTreeShakes();
   const treeMaterial = createTreeMaterial(treeShakes.uniforms);
-  const trees = createTreeLayer({ layout, catalog, material: treeMaterial, fraction });
+  const treeDepthMaterial = createTreeDepthMaterial(treeShakes.uniforms);
+  const trees = createTreeLayer({
+    layout,
+    catalog,
+    material: treeMaterial,
+    depthMaterial: treeDepthMaterial,
+    fraction,
+  });
   /** Passes the chunks the store changed to the tree tints (at once) and the canopy refresher (queued). */
   const syncChangedTrees = (): void => {
     const dirty = store.drainDirtyChunks();
@@ -930,6 +937,7 @@ export function createGame(options: GameOptions): Game {
       trees.dispose();
       catalog.dispose();
       treeMaterial.dispose();
+      treeDepthMaterial.dispose();
       walls.dispose();
       scenery.dispose();
       base.dispose();

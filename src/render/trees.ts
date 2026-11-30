@@ -23,13 +23,16 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshDepthMaterial,
   MeshStandardMaterial,
   Quaternion,
+  RGBADepthPacking,
   Sphere,
   Vector3,
   Vector4,
   type BufferGeometry,
   type PerspectiveCamera,
+  type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { PALETTE } from '../assets/palette.ts';
 import { treeThinningKey, type GroveLayout } from '../world/layout.ts';
@@ -128,34 +131,11 @@ export function writeTreeMatrix(
   out[offset + 15] = 1;
 }
 
-/**
- * The tree material: the shared flat, vertex-coloured look, plus a tint from the instance colour's red channel,
- * read as the tree's remaining fraction. Leaves (vertices greener than red) go from dark and loaded (1) to plain
- * silver-green (0); bark is untouched. With `shake` (render/tree-shake.ts) the instances standing on a shake slot sway.
- */
-export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
-  const harvested = new Color(PALETTE.leafSilver);
-  const leaf = new Color(PALETTE.leaf);
-  const leafLuma = 0.2126 * leaf.r + 0.7152 * leaf.g + 0.0722 * leaf.b;
-  // Without a shake controller the slots stay empty (amplitude 0), so the same shader works everywhere.
-  const shakeUniforms = shake ?? {
-    treeShakes: { value: Array.from({ length: MAX_SHAKES }, () => new Vector4()) },
-    treeTime: { value: 0 },
-  };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.treeHarvested = { value: harvested };
-    shader.uniforms.treeLeafLuma = { value: leafLuma };
-    shader.uniforms.treeShakes = shakeUniforms.treeShakes;
-    shader.uniforms.treeTime = shakeUniforms.treeTime;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>\nuniform vec3 treeHarvested;\nuniform float treeLeafLuma;\nuniform vec4 treeShakes[${MAX_SHAKES}];\nuniform float treeTime;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        /* glsl */ `
+/** The GLSL declarations of the shake uniforms. */
+const SHAKE_UNIFORMS_GLSL = `uniform vec4 treeShakes[${MAX_SHAKES}];\nuniform float treeTime;`;
+
+/** The GLSL that sways an instance standing on a shake slot (after `#include <begin_vertex>`). */
+const SHAKE_VERTEX_GLSL = /* glsl */ `
 #include <begin_vertex>
 #ifdef USE_INSTANCING
   // Shaking trees (render/tree-shake.ts): an instance standing on a shake slot sways, more the higher the vertex.
@@ -171,8 +151,44 @@ export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMater
     transformed.z += cos( treeTime * 33.0 + transformed.y * 1.9 ) * treeSway * treeLift;
   }
 #endif
-`,
-      )
+`;
+
+/** Empty shake slots (amplitude 0), for a tree material without a shake controller. */
+function stillShakes(): TreeShakeUniforms {
+  return { treeShakes: { value: Array.from({ length: MAX_SHAKES }, () => new Vector4()) }, treeTime: { value: 0 } };
+}
+
+/**
+ * Patches a shader (in `onBeforeCompile`) so its instances sway with the shake slots: binds the shared uniforms and
+ * injects the sway after `begin_vertex`. Used by the colour material and the shadow depth material alike, so the
+ * shadows sway with the trees.
+ */
+function patchShake(shader: WebGLProgramParametersWithUniforms, shake: TreeShakeUniforms): void {
+  shader.uniforms.treeShakes = shake.treeShakes;
+  shader.uniforms.treeTime = shake.treeTime;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${SHAKE_UNIFORMS_GLSL}`)
+    .replace('#include <begin_vertex>', SHAKE_VERTEX_GLSL);
+}
+
+/**
+ * The tree material: the shared flat, vertex-coloured look, plus a tint from the instance colour's red channel,
+ * read as the tree's remaining fraction. Leaves (vertices greener than red) go from dark and loaded (1) to plain
+ * silver-green (0); bark is untouched. With `shake` (render/tree-shake.ts) the instances standing on a shake slot sway.
+ */
+export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
+  const harvested = new Color(PALETTE.leafSilver);
+  const leaf = new Color(PALETTE.leaf);
+  const leafLuma = 0.2126 * leaf.r + 0.7152 * leaf.g + 0.0722 * leaf.b;
+  // Without a shake controller the slots stay empty (amplitude 0), so the same shader works everywhere.
+  const shakeUniforms = shake ?? stillShakes();
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.treeHarvested = { value: harvested };
+    shader.uniforms.treeLeafLuma = { value: leafLuma };
+    patchShake(shader, shakeUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform vec3 treeHarvested;\nuniform float treeLeafLuma;`)
       .replace(
         '#include <color_vertex>',
         /* glsl */ `
@@ -196,11 +212,26 @@ export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMater
   return material;
 }
 
+/**
+ * The shadow depth material of the trees that cast shadows (`InstancedMesh.customDepthMaterial`, read by the sun's
+ * shadow pass): the default depth material plus the same sway, sharing the shake uniforms, so the shadows sway with
+ * the trees.
+ */
+export function createTreeDepthMaterial(shake?: TreeShakeUniforms): MeshDepthMaterial {
+  const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  const shakeUniforms = shake ?? stillShakes();
+  material.onBeforeCompile = (shader) => patchShake(shader, shakeUniforms);
+  material.customProgramCacheKey = () => 'tree-depth-shake';
+  return material;
+}
+
 /** Options for {@link createTreeLayer}. */
 export interface TreeLayerOptions {
   readonly layout: GroveLayout;
   readonly catalog: TreeCatalog;
   readonly material: MeshStandardMaterial;
+  /** The shadow depth material of the close trees (`createTreeDepthMaterial`), so their shadows sway; owned by the caller. */
+  readonly depthMaterial?: MeshDepthMaterial;
   /** A tree's remaining fraction in [0, 1] (olives left over its starting olives). */
   readonly fraction: (id: number) => number;
 }
@@ -263,7 +294,7 @@ interface MeshGroup {
 
 /** Creates the tree layer. Add `group` to the scene. */
 export function createTreeLayer(options: TreeLayerOptions): TreeLayer {
-  const { layout, catalog, material, fraction } = options;
+  const { layout, catalog, material, depthMaterial, fraction } = options;
   const group = new Group();
   group.name = 'trees';
   const cache = new Map<number, ChunkEntry>();
@@ -291,6 +322,7 @@ export function createTreeLayer(options: TreeLayerOptions): TreeLayer {
     mesh.count = 0;
     mesh.frustumCulled = false; // culled per chunk before compaction
     mesh.castShadow = name === 'close';
+    if (mesh.castShadow && depthMaterial) mesh.customDepthMaterial = depthMaterial;
     mesh.receiveShadow = name !== 'mid';
     mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     group.add(mesh);
