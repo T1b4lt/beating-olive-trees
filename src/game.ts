@@ -683,6 +683,12 @@ export function createGame(options: GameOptions): Game {
     const dtS = timer.tick(nowMs);
     picksThisFrame = 0;
     syncOwnedZones();
+    // Value upgrades build at the base: the washer (V2), the weighbridge (W1) and the own oil mill (V4).
+    base.setUpgrades({
+      washer: state.owned.value >= 2,
+      weighbridge: state.owned.autoSell,
+      mill: state.owned.value >= 4,
+    });
     const takesInput = (): boolean => worldInput(mode) && (input.isLocked() || botDriven);
     const lookActive = takesInput();
 

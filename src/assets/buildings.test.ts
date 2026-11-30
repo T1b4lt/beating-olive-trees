@@ -4,10 +4,13 @@ import {
   buildCortijo,
   buildHopper,
   buildLeaningVara,
+  buildOilMill,
   buildPot,
   buildShop,
   buildSilo,
   buildSleepingDog,
+  buildWasher,
+  buildWeighbridge,
   buildWell,
   type BuildingAsset,
 } from './buildings.ts';
@@ -24,6 +27,9 @@ const BUILDERS: readonly [string, (seed: number) => BuildingAsset, number][] = [
   ['sleeping dog', buildSleepingDog, 150],
   ['pot', buildPot, 300],
   ['leaning vara', buildLeaningVara, 40],
+  ['washer', buildWasher, 300],
+  ['weighbridge', buildWeighbridge, 400],
+  ['oil mill', buildOilMill, 2500],
 ];
 
 describe.each(BUILDERS)('%s builder', (_name, build, budget) => {

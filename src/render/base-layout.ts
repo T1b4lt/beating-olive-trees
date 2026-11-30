@@ -33,6 +33,17 @@ export const BASE_BUILDINGS = {
   silo: { x: 13, z: -8.5, angle: facing(13, -8.5, 0, 0) },
 } as const satisfies Record<string, Placement>;
 
+/**
+ * Buildings that appear with upgrades (docs/UPGRADES.md § 6): the washing machine (V2) behind the hopper, the
+ * weighbridge (W1) on the open ground east of the spawn, and the own oil mill (V4) next to the cortijo's west end,
+ * its door facing the courtyard.
+ */
+export const UPGRADE_BUILDINGS = {
+  washer: { x: 5, z: -5.6, angle: 0 },
+  weighbridge: { x: 12.5, z: 9.5, angle: 0 },
+  mill: { x: -17, z: -12, angle: 0 },
+} as const satisfies Record<string, Placement>;
+
 /** Where deposited olives fall into the hopper: the centre of its open top, in world space. */
 export const HOPPER_MOUTH = { x: BASE_BUILDINGS.hopper.x, y: HOPPER_TOP_Y, z: BASE_BUILDINGS.hopper.z } as const;
 
