@@ -1,7 +1,7 @@
 /**
  * First-person movement (see docs/GAME_DESIGN.md § 4): walk, sprint, jump, gravity and collision against a small list
- * of static colliders. Everything here is pure math on plain objects, with no DOM or three.js, so it is unit-tested;
- * `game.ts` copies the result onto the camera.
+ * of static colliders, plus the jetpack's free flight (M8, {@link FlightTuning}). Everything here is pure math on
+ * plain objects, with no DOM or three.js, so it is unit-tested; `game.ts` copies the result onto the camera.
  */
 import { BASE_WALK_SPEED_MPS, SPRINT_MULTIPLIER } from '../config/constants.ts';
 import {
@@ -38,11 +38,14 @@ export interface MoveIntent {
   /** -1 (left) … 1 (right). */
   readonly right: number;
   readonly sprint: boolean;
+  /** Jump; with the jetpack, fly up while held. */
   readonly jump: boolean;
+  /** With the jetpack: fly down while held. */
+  readonly descend: boolean;
 }
 
 /** An intent that does nothing (used while paused). */
-export const IDLE_INTENT: MoveIntent = { forward: 0, right: 0, sprint: false, jump: false };
+export const IDLE_INTENT: MoveIntent = { forward: 0, right: 0, sprint: false, jump: false, descend: false };
 
 /** The static world the body moves through. */
 export interface PlayerEnvironment {
@@ -66,6 +69,33 @@ export interface PlayerTuning {
   readonly maxSubStepS: number;
   /** When walking downhill, snap to the ground if it is at most this far below the feet. */
   readonly stepDown: number;
+  /** Free flight (the jetpack), or `null` to walk. */
+  readonly flight: FlightTuning | null;
+}
+
+/**
+ * The jetpack (M8, docs/UPGRADES.md § 4): `Space` lifts off and climbs, `C` descends, and with neither held the
+ * player hovers in place (no fuel, no gravity). Touching the ground lands. The feet never go higher than
+ * `maxAltitude` above the ground below them.
+ */
+export interface FlightTuning {
+  /** Highest the feet may be above the ground, in metres. */
+  readonly maxAltitude: number;
+  /** Vertical speed while climbing or descending, in m/s. */
+  readonly climbSpeed: number;
+  /** How fast the vertical speed reaches its target (1/s, exponential smoothing). */
+  readonly acceleration: number;
+}
+
+/** Jetpack climb and descent speed, in m/s: the full 300 m ceiling in about ten seconds. */
+export const JETPACK_CLIMB_MPS = 30;
+
+/** Jetpack responsiveness, vertically and (in the air) horizontally, in 1/s. */
+export const JETPACK_ACCELERATION = 4;
+
+/** The jetpack's flight tuning for a ceiling of `maxAltitude` metres. */
+export function jetpackFlight(maxAltitude: number): FlightTuning {
+  return { maxAltitude, climbSpeed: JETPACK_CLIMB_MPS, acceleration: JETPACK_ACCELERATION };
 }
 
 /** Take-off speed that reaches `height` metres under `gravity`. */
@@ -84,6 +114,7 @@ export const DEFAULT_TUNING: PlayerTuning = {
   airAcceleration: AIR_ACCELERATION,
   maxSubStepS: 1 / 120,
   stepDown: 0.35,
+  flight: null,
 };
 
 /** Creates a standing player at (`x`, `z`) on the ground, looking along `yaw`. */
@@ -157,8 +188,11 @@ function subStep(
   tuning: PlayerTuning,
   allowJump: boolean,
 ): PlayerState {
+  const { flight } = tuning;
   const wish = wishVelocity(intent, state.yaw, tuning);
-  const accel = state.grounded ? tuning.groundAcceleration : tuning.airAcceleration;
+  // The jetpack steers in the air as well as on the ground.
+  const airAccel = flight ? Math.max(flight.acceleration, tuning.airAcceleration) : tuning.airAcceleration;
+  const accel = state.grounded ? tuning.groundAcceleration : airAccel;
   const blend = 1 - Math.exp(-accel * dt);
   let vx = state.vx + (wish.x - state.vx) * blend;
   let vz = state.vz + (wish.z - state.vz) * blend;
@@ -173,6 +207,7 @@ function subStep(
   const z = bounded.z;
 
   // Vertical move.
+  if (flight) return { ...state, x, z, vx, vz, ...flyVertical(state, intent, dt, env.heightAt(x, z), flight) };
   let vy = state.vy;
   let grounded = state.grounded;
   if (grounded && allowJump && intent.jump) {
@@ -195,6 +230,33 @@ function subStep(
   }
 
   return { ...state, x, y, z, vx, vz, vy, grounded };
+}
+
+/**
+ * The vertical part of a jetpack sub-step: the vertical speed eases towards climbing (`jump`), descending
+ * (`descend`) or hovering (neither, or both), the feet stay between the ground and the ceiling, and touching the
+ * ground lands. Pure.
+ */
+export function flyVertical(
+  state: Pick<PlayerState, 'y' | 'vy' | 'grounded'>,
+  intent: Pick<MoveIntent, 'jump' | 'descend'>,
+  dt: number,
+  ground: number,
+  flight: FlightTuning,
+): { y: number; vy: number; grounded: boolean } {
+  const direction = (intent.jump ? 1 : 0) - (intent.descend ? 1 : 0);
+  // On the ground without lifting off: walk (stay glued to the ground, as when walking downhill).
+  if (state.grounded && direction <= 0) return { y: ground, vy: 0, grounded: true };
+  const blend = 1 - Math.exp(-flight.acceleration * dt);
+  let vy = state.vy + (direction * flight.climbSpeed - state.vy) * blend;
+  let y = state.y + vy * dt;
+  const ceiling = ground + flight.maxAltitude;
+  if (y >= ceiling) {
+    y = ceiling;
+    vy = Math.min(vy, 0);
+  }
+  if (y <= ground) return { y: ground, vy: 0, grounded: true };
+  return { y, vy, grounded: false };
 }
 
 /**

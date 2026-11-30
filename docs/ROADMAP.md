@@ -13,7 +13,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ✅     |
 | 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ✅     |
 | 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ✅     |
-| 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ⬜     |
+| 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ✅     |
 | 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ⬜     |
 | 8     | Progression feel and the ending       | `feat/phase-8-ending`           | ⬜     |
 | 9     | Audio and juice                       | `feat/phase-9-audio-juice`      | ⬜     |
@@ -168,13 +168,15 @@ Goal: all real tools and gear are in the game, each with visuals.
 
 Goal: the absurd second half of the game.
 
-- [ ] Tools T11–T15 with `area` and `zone` targeting, aim-point placement, and their effects (rings, spirals,
-      drones, orbital beam, ghost copies)
-- [ ] Jetpack flight (M8) with altitude limit and fuel-free hover
-- [ ] Pneumatic pipeline (C10) and pocket-dimension sack (C11) auto-deposit
-- [ ] Workers A5–A7: robots, drone hives, nanite mist
-- [ ] Value V5–V6 and land Z5–Z6
-- [ ] Zone 5 "Sea of Olives" look (overloaded trees) and Zone 6 "Elder Grove" (giant trees, glowing olives, silver
+- [x] Tools T11–T15 with `area` and `zone` targeting, aim-point placement, and their effects (rings, spirals,
+      drones, orbital beam, ghost copies) (`player/targeting.ts`, `render/area-effects.ts`, fantasy viewmodels with
+      glowing parts in `assets/tools.ts`; the harvest step made fast enough for 70,000 trees)
+- [x] Jetpack flight (M8) with altitude limit and fuel-free hover (`flyVertical`, `C` descends instead of `Ctrl`)
+- [x] Pneumatic pipeline (C10) and pocket-dimension sack (C11) auto-deposit (pipeline inlets at the outposts,
+      `world/pipeline.ts`, `render/pipeline.ts`; a "the pipeline takes it" prompt when full)
+- [x] Workers A5–A7: robots, drone hives, nanite mist
+- [x] Value V5–V6 and land Z5–Z6 (the PDO bottling stand and the olive exchange at the base)
+- [x] Zone 5 "Sea of Olives" look (overloaded trees) and Zone 6 "Elder Grove" (giant trees, glowing olives, silver
       canopy)
 
 **Done when** the game can be completed from start to finish without debug tools.

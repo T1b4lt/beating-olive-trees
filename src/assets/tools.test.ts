@@ -6,10 +6,13 @@ import {
   buildHandRake,
   buildHandTool,
   buildLeftHandTool,
+  buildToolGlow,
   buildUmbrella,
   CAB_MODELS,
+  FANTASY_MODELS,
   HANDHELD_MODELS,
   isCabModel,
+  isFantasyModel,
   TOOL_MODELS,
   toolModelFor,
 } from './tools.ts';
@@ -71,12 +74,22 @@ describe('cab models', () => {
 });
 
 describe('toolModelFor', () => {
-  it('gives every real tool its own model and the fantasy tools the vara for now', () => {
+  it('gives every tool its own model', () => {
+    expect(TOOL_MODELS).toHaveLength(TOOLS.length);
     expect(toolModelFor(0)).toBe('hands');
     expect(toolModelFor(1)).toBe('rake');
-    TOOLS.slice(0, 10).forEach((_tool, i) => expect(toolModelFor(i)).toBe(TOOL_MODELS[i]));
+    TOOLS.forEach((_tool, i) => expect(toolModelFor(i)).toBe(TOOL_MODELS[i]));
     expect(new Set(TOOL_MODELS).size).toBe(TOOL_MODELS.length);
-    expect(toolModelFor(14)).toBe('vara');
+    expect(toolModelFor(14)).toBe('chrono-vara');
+    expect(toolModelFor(99)).toBe('chrono-vara');
+  });
+
+  it('marks the fantasy and sci-fi tools (T11–T15), the ones that work on an area', () => {
+    TOOLS.forEach((tool, i) => {
+      const model = toolModelFor(i);
+      expect(isFantasyModel(model), tool.id).toBe(tool.kind !== 'real');
+      expect(isFantasyModel(model)).toBe(tool.targeting.mode === 'area' || tool.targeting.mode === 'zone');
+    });
   });
 
   it('marks the vehicle tools (T8–T10) as cabs', () => {
@@ -91,6 +104,35 @@ describe('toolModelFor', () => {
       true,
       true,
       true,
+      false,
+      false,
+      false,
+      false,
+      false,
     ]);
+  });
+});
+
+describe('fantasy tool models', () => {
+  it.each(FANTASY_MODELS)('%s has a valid body and a glow, near the hand and within budget', (model) => {
+    const body = buildHandTool(model, 3);
+    const glow = buildToolGlow(model, 3);
+    for (const geometry of [body, glow]) {
+      if (!geometry) throw new Error(`${model} has no glow`);
+      expect(hasInvalidPositions(geometry)).toBe(false);
+      expect(triangleCount(geometry)).toBeLessThanOrEqual(600);
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox;
+      // In hand space: in front of the grip (the chrono-vara reaches like the vara), never behind the camera.
+      expect(box?.max.z).toBeLessThan(0.25);
+      expect(box?.min.z).toBeGreaterThan(-3);
+      expect(box?.max.y).toBeLessThan(0.7);
+    }
+  });
+
+  it('gives the real tools no glow', () => {
+    for (const model of ['hands', ...HANDHELD_MODELS, ...CAB_MODELS] as const) {
+      expect(buildToolGlow(model, 1)).toBeNull();
+    }
   });
 });

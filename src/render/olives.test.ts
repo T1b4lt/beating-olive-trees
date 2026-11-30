@@ -1,7 +1,21 @@
-import { MeshStandardMaterial } from 'three';
+import {
+  Color,
+  MeshStandardMaterial,
+  ShaderLib,
+  type WebGLProgramParametersWithUniforms,
+  type WebGLRenderer,
+} from 'three';
 import { describe, expect, it } from 'vitest';
+import { OLIVE_COLORS } from '../assets/olive.ts';
 import { buildOliveTree } from '../assets/tree.ts';
-import { createOliveVisuals, OLIVES_PER_TREE, visibleOliveCount } from './olives.ts';
+import {
+  createOliveMaterial,
+  createOliveVisuals,
+  OLIVE_GLOW_LUMA,
+  oliveLook,
+  OLIVES_PER_TREE,
+  visibleOliveCount,
+} from './olives.ts';
 
 describe('visibleOliveCount', () => {
   it('is proportional to the fraction left, up to the maximum', () => {
@@ -42,9 +56,9 @@ describe('createOliveVisuals', () => {
   ]);
   const trees = new Map(
     [
-      { id: 0, x: 0, y: 0, z: 0, angle: 0, scale: 1, geometry: tree.geometry, seed: 1 },
-      { id: 1, x: 10, y: 0, z: 0, angle: 1, scale: 1.1, geometry: tree.geometry, seed: 2 },
-      { id: 2, x: 20, y: 0, z: 0, angle: 2, scale: 1, geometry: tree.geometry, seed: 3 },
+      { id: 0, zone: 0, x: 0, y: 0, z: 0, angle: 0, scale: 1, geometry: tree.geometry, seed: 1 },
+      { id: 1, zone: 1, x: 10, y: 0, z: 0, angle: 1, scale: 1.1, geometry: tree.geometry, seed: 2 },
+      { id: 2, zone: 1, x: 20, y: 0, z: 0, angle: 2, scale: 1, geometry: tree.geometry, seed: 3 },
     ].map((t) => [t.id, t]),
   );
   const visuals = createOliveVisuals({
@@ -86,5 +100,39 @@ describe('createOliveVisuals', () => {
     visuals.update();
     expect(visuals.visibleOlive(1, 0.5)).toBeNull();
     visuals.dispose();
+  });
+});
+
+describe('oliveLook', () => {
+  it('keeps the mix in the real zones, loads Zone 5 and gilds Zone 6', () => {
+    for (const zone of [0, 1, 2, 3, 4]) expect(oliveLook(zone)).toEqual({ darkSkew: 0, scale: 1, color: null });
+    const sea = oliveLook(5);
+    expect(sea.darkSkew).toBeGreaterThan(0.3);
+    expect(sea.scale).toBeGreaterThan(1);
+    expect(sea.color).toBeNull();
+    const elder = oliveLook(6);
+    expect(elder.color).not.toBeNull();
+    expect(elder.scale).toBeGreaterThan(sea.scale);
+  });
+
+  it('makes only the Elder gold bright enough to glow', () => {
+    const luma = (hex: string): number => {
+      const c = new Color(hex);
+      return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    };
+    for (const hex of Object.values(OLIVE_COLORS)) expect(luma(hex)).toBeLessThan(OLIVE_GLOW_LUMA);
+    expect(luma(oliveLook(6).color ?? '#000')).toBeGreaterThan(OLIVE_GLOW_LUMA + 0.15);
+  });
+
+  it('patches the olive material with the glow', () => {
+    const material = createOliveMaterial();
+    const shader = {
+      uniforms: {},
+      vertexShader: ShaderLib.standard.vertexShader,
+      fragmentShader: ShaderLib.standard.fragmentShader,
+    } as unknown as WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader, {} as WebGLRenderer);
+    expect(shader.fragmentShader).toContain('oliveGlow');
+    material.dispose();
   });
 });

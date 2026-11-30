@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryTreeStore } from '../world/memory-tree-store.ts';
-import { harvestBlock, harvestStep, takeSplit } from './harvest.ts';
+import { DEDUPE_LIMIT, harvestBlock, harvestStep, takeSplit } from './harvest.ts';
 import { createTestContext, recordEvents } from './test-utils.ts';
 
 describe('takeSplit', () => {
@@ -133,5 +133,30 @@ describe('harvestBlock', () => {
     const ctx = createTestContext();
     ctx.state.carried = 100;
     expect(harvestStep(ctx, [0], 1).blocked).toBe(harvestBlock(ctx, [0]));
+  });
+});
+
+describe('large target lists (area tools)', () => {
+  it('splits the rate over thousands of trees and skips the unowned ones', () => {
+    const store = createMemoryTreeStore([
+      { trees: 1, olivesPerTree: 10 },
+      { trees: 3_000, olivesPerTree: 1_000 },
+      { trees: 3_000, olivesPerTree: 1_000 },
+    ]);
+    const ctx = createTestContext(store);
+    ctx.state.owned.zones = 1;
+    ctx.state.owned.carrying = 10;
+    ctx.state.owned.tool = ctx.state.owned.equippedTool = 13;
+    const ids = Array.from({ length: 6_000 }, (_, i) => i + 1);
+    expect(ids.length).toBeGreaterThan(DEDUPE_LIMIT);
+    const result = harvestStep(ctx, ids, 1e-6);
+    expect(result.trees.every((t) => t.treeId <= 3_000)).toBe(true);
+    expect(result.taken).toBe(result.trees.reduce((sum, t) => sum + t.amount, 0));
+    expect(store.zoneRemaining(2)).toBe(3_000_000);
+    // A long step empties every owned tree and never touches the next zone.
+    harvestStep(ctx, ids, 1);
+    expect(store.zoneRemaining(1)).toBe(0);
+    expect(store.zoneRemaining(2)).toBe(3_000_000);
+    expect(harvestBlock(ctx, ids)).toBe('empty');
   });
 });

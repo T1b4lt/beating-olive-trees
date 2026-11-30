@@ -80,6 +80,7 @@ src/
 │   ├── walls.ts            # Ring walls, gates and their colliders (pure geometry)
 │   ├── beacons.ts          # Blink beacon pads (base + owned outposts) and the pad under the player (M7)
 │   ├── scenery.ts          # Zone scenery as data: Z1 field walls, Z4 terrace arcs (lazy index), landmark colliders
+│   ├── pipeline.ts         # Pneumatic pipeline inlets beside the owned outposts from Z3 (C10)
 │   └── spatial.ts          # Aim volumes, ray against trees, and the chunked grove index (ray, radius, cone)
 ├── render/                 # Everything three.js
 │   ├── renderer.ts         # WebGLRenderer, resize, quality presets
@@ -99,7 +100,9 @@ src/
 │   ├── tree-shake.ts       # Shake slots read by the tree shader: beaten and shaken trees sway on the GPU
 │   ├── nets.ts             # The net sheet under the worked tree, and the N3 roller machines
 │   ├── followers.ts        # Carry followers (wheelbarrow ahead; mule, trailer, truck, road train on the trail)
-│   ├── workers.ts          # Worker crews (A1–A4) at the worker frontier, nearest the player
+│   ├── workers.ts          # Worker crews (A1–A7) at the worker frontier, nearest the player
+│   ├── area-effects.ts     # Area tools (T11–T15): ground ring, sound rings, spirals, drones, beam, ghosts
+│   ├── pipeline.ts         # The pipeline inlets (instanced)
 │   ├── beacons.ts          # Blink beacon pads and their light columns
 │   ├── scenery.ts          # Z1 well and field walls, Z2 chapel (static), Z4 terrace walls (instanced, streamed)
 │   └── effects.ts          # Particles: pops, picks, falling olives, pour streams
@@ -113,7 +116,7 @@ src/
 │   ├── controller.ts       # Movement, sprint, jump, jetpack, simple collision
 │   ├── bindings.ts         # E, 1–9 and wheel → actions; tool cycling
 │   ├── interaction.ts      # Look ray, nearest interaction spot, which prompt to show
-│   └── targeting.ts        # The equipped tool's targets: single ray, forward cone (T10), reach
+│   └── targeting.ts        # The equipped tool's targets: single ray, forward cone (T10), area and zone circles
 ├── ui/
 │   ├── overlay.ts          # Click-to-play start screen and pause overlay (Phase 2, minimal)
 │   ├── debug-panel.ts      # lil-gui + Stats, loaded with a dynamic import() only with ?debug
@@ -348,11 +351,21 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
   within the tool's `reachM`; `cone` (the straddle harvester, T10) takes the `trees` nearest trees **with olives in
   owned zones** inside a 120° forward wedge on the ground plane (`CONE_HALF_ANGLE` = 60°) within the reach (10 m),
   and falls back to the tree under the crosshair when the wedge holds none, so the prompts still say "Zone locked"
-  or "This tree is bare". `area` and `zone` still aim like `single` (with a 6 m reach for "self" tools) until Phase 6
-  adds their aim-point placement and effects; their targeting slots into the same switch.
+  or "This tree is bare". Since Phase 6, `area` and `zone` take the trees with olives within the tool's radius of a
+  centre: the player for "self" tools, else the **aim point** (`aimPoint`): the trunk of the tree under the
+  crosshair (the crosshair ray is capped at 150 m, `AREA_RAY_MAX_M`), else where the ray meets the ground within the
+  reach (`groundDistance`, a march whose step grows with the distance: about 300 height samples for 2 km), else the
+  ground under the ray's end. The radius query (up to 70,000 ids for the chrono-vara) is copied into an array and
+  cached for 0.25 s or until the centre moves 2 % of the radius (`createRadiusCache`); a stale list is harmless, since
+  trees never gain olives. With no tree in the circle the tree under the crosshair is returned for the prompts.
 - `harvest.step()` only runs while LMB is held and targets exist. It applies the formulas in
   [ECONOMY.md](ECONOMY.md): it splits the rate across targets, clamps to capacity, takes from `TreeStore`, and adds
-  to `carried`.
+  to `carried`. Phase 6 made it fit the area tools: the owned check is an id comparison (zones are contiguous id
+  ranges), duplicates are only removed from lists up to 1,024 ids (`DEDUPE_LIMIT`; the radius queries never repeat a
+  tree), and `takeSplit` works on parallel arrays, reading each tree once. A 70,000-tree chrono-vara step went from
+  about 17 ms to 4–5 ms (Node, the development machine); it runs at most 20 times a second, only while harvesting.
+  The `harvested` event of a step over more than 8 trees is left to the area effects (`render/area-effects.ts`),
+  which shake and drop olives from a few trees near the player instead of all of them.
 - Feedback (particles, olive pops, tree shake) comes from `harvested` events carrying `{treeIds, amount}`. Since
   Phase 5: hands and the rake fly olives to the hand; beating tools (the vara onward) make them fall to the ground
   (`effects.fall`); every harvested tree shakes on the GPU (`render/tree-shake.ts`: up to 6 shake slots in uniforms,
@@ -406,10 +419,10 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 | `world/spatial`    | Grove index radius / cone / nearest / ray queries match brute force                                             |
 | `world/walls`      | Segments cover each ring but the gate openings; closed gates block, open gates let through                      |
 | `persistence/save` | Round-trip, migrations, corrupt-input handling                                                                  |
-| `player/targeting` | Single ray within reach, the cone's nearest trees with olives in owned zones, fallbacks                         |
+| `player/targeting` | Single ray within reach, the cone's nearest trees, area and zone circles, aim point, radius cache, fallbacks    |
 | `world/beacons`    | Pads beside the outposts, listing order, arrival facing, the pad under the player                               |
 | `world/scenery`    | Field walls and terraces clear of trunks and outposts, lazy terrace cache, landmark colliders                   |
-| `render/*` (pure)  | Viewmodel poses and rig swap, follower trail, net spread, worker sites, shake slots                             |
+| `render/*` (pure)  | Viewmodel poses and rig swap, follower trail, net spread, worker sites, shake slots, area effect motion         |
 | **Balance**        | Bot completes in 45–70 min, no gap > 5 min, every item bought, softlock table margins > 0                       |
 
 Rendering and three.js code is kept thin and covered by manual playtests and the debug overlay. Asset builders
@@ -428,7 +441,8 @@ get smoke tests: they return a geometry with a vertex count within budget and no
 - `ui/debug-panel.ts` is loaded with a dynamic `import()`, so lil-gui and Stats live in their own chunk.
 - Phase 4 adds `layout`, `teleportTargets`, `teleportTo(name)`, `hover(height)`, `unlockAllZones()`, `walk(f, r)`,
   `wheel(steps)` and `perf()`; `trees` is now the grove index. Phase 5 adds `rig()` (the first-person rig on screen
-  and the straddle cab's camera lift).
+  and the straddle cab's camera lift). Phase 6 adds `area()` (the area tool's circle, its target count and what
+  the area effects draw) and a third `walk` argument, `vertical` (+1 holds `Space`, −1 holds `C`, for the jetpack).
 - Panel: time-of-day slider, quality preset, fog density, teleport targets, hover height, player position, renderer info, and
   (Phase 3) an Economy folder: time scale ×1…×100, +100 / +10 K / +1 M coins, unlock the next zone, and a coins /
   load / storage read-out. Economy cheats go through `sim/debug.ts`. Setting owned tiers directly is left for later.
@@ -481,3 +495,26 @@ mesh or one instanced mesh per layer, built once and toggled.
   Z4 point takes 12–20 ms (once per area), later refills 1–4 ms. About 2,400 pieces (115 K triangles) are drawn.
 - **Blink beacons**: `E` on a pad opens the `travel` screen; `1`–`9`, W/S or the wheel and `E` pick a pad and the
   player is teleported there (`world/beacons.ts`, `ui/fast-travel-view.ts`).
+
+## 12. Fantasy and sci-fi (Phase 6)
+
+| Layer                 | Module                         | What                                                                                      | Draw calls |
+| --------------------- | ------------------------------ | ----------------------------------------------------------------------------------------- | ---------- |
+| Fantasy viewmodels    | `render/viewmodel.ts`          | T11–T15 in the right hand, their glowing parts in a second, unlit mesh (pulsing)          | 3–4        |
+| Area effects          | `render/area-effects.ts`       | Area ring, 3 pulse rings, the orbital beam, olive streams, 40 drones, up to 16 ghosts     | 1–6        |
+| Jetpack rig           | `render/viewmodel.ts`          | Two control arms held by both hands while moving (a ride rig like the handlebars)         | 1          |
+| Pipeline inlets (C10) | `render/pipeline.ts`           | Instanced inlets beside the owned outposts from Z3, with colliders                        | 1          |
+| Worker crews A5–A7    | `render/workers.ts`            | Harvest robot; hive tower + 12 instanced drones; nanite mist (`Points`, additive)         | ≤ 4        |
+| Base upgrades V5–V6   | `render/base.ts`               | PDO bottling stand, interplanetary olive exchange (rocket and dish)                       | ≤ 2        |
+| Zone 5 and 6 looks    | `render/trees.ts`, `olives.ts` | Z5 deeper loaded tint (trunk radius in the shader); Z5 dark, big olives; Z6 gold, glowing | 0          |
+
+- **Area effects** play on the **sites**: the trees of the olive pool (the 200 nearest the player) with olives inside
+  the area, at most 16 (`areaSites`). The rings are ribbons of 96 segments laid on the terrain each time they move
+  (97 height samples). All motion is pure: `ringRibbon`, `pulseRadius`, `spiralPosition`, `floatPosition`,
+  `dronePosition`, `ghostPose`.
+- **Jetpack** (`player/controller.ts`): a `flight` tuning (`jetpackFlight`) replaces gravity with a vertical speed
+  eased towards climbing, descending or 0 (`flyVertical`); the ceiling is measured from the ground below. In the air
+  the horizontal steering uses the jetpack's responsiveness. `game.ts` drops the ground colliders above 6 m and all
+  colliders above 20 m.
+- **Glowing olives**: `createOliveMaterial` adds an emissive term for olives brighter than `OLIVE_GLOW_LUMA`; only the
+  Elder gold is that bright, so one material serves every zone.

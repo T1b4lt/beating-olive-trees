@@ -11,10 +11,17 @@
  * shows the tool, its cab or the ride, the worked tree shakes and gets its nets, the load follows the player, the
  * worker crews stand at the frontier, value upgrades build at the base, the zones get their scenery, and the blink
  * beacons open the fast-travel list (`travel` mode). Each lives in its own `render/` module; this file wires them.
+ *
+ * Phase 6: the fantasy and sci-fi half. The area tools work on every tree in a circle round the player or the aim
+ * point (`player/targeting.ts`, the radius query cached), with their world effects in `render/area-effects.ts`; the
+ * jetpack flies (`player/controller.ts`), clearing the ground colliders once airborne; the pipeline's inlets stand
+ * at the outposts; the robots, drone hives and nanites join the crews; the PDO stand and the olive exchange build at
+ * the base; and Zones 5 and 6 get their overloaded and Elder looks.
  */
 import { Color, MeshStandardMaterial, PerspectiveCamera, type Vector3 } from 'three';
 import { SHOP_SIGN_SIZE } from './assets/buildings.ts';
 import { OLIVE_COLORS } from './assets/olive.ts';
+import { CARRYING, PIPELINE_MIN_ZONE } from './config/carrying.ts';
 import { SIM_HZ } from './config/constants.ts';
 import { EYE_HEIGHT_M, MOUSE_SENSITIVITY_RAD_PER_PX } from './config/player.ts';
 import { MOVEMENT } from './config/movement.ts';
@@ -32,6 +39,7 @@ import {
   createPlayerState,
   DEFAULT_TUNING,
   horizontalSpeed,
+  jetpackFlight,
   IDLE_INTENT,
   stepPlayer,
   type MoveIntent,
@@ -40,14 +48,16 @@ import {
   type PlayerTuning,
 } from './player/controller.ts';
 import { createInput } from './player/input.ts';
-import { resolveTargets, type TargetQueries } from './player/targeting.ts';
+import { createRadiusCache, resolveTargets, type TargetQueries } from './player/targeting.ts';
 import {
   lookDirection,
   nearestInteractable,
   promptFor,
+  withPipeline,
   type InteractionPoint,
   type PromptKind,
 } from './player/interaction.ts';
+import { areaSites, createAreaEffects, type AreaSite } from './render/area-effects.ts';
 import { createBase, createChalkboardTexture } from './render/base.ts';
 import { BASE_BEACON, HOPPER_MOUTH, INTERACTION_SPOTS, SPAWN } from './render/base-layout.ts';
 import { createBeacons } from './render/beacons.ts';
@@ -57,7 +67,8 @@ import { createEffects } from './render/effects.ts';
 import { createFollowers } from './render/followers.ts';
 import { createWorkerCrews } from './render/workers.ts';
 import { createNets, netsShown, type NetTree } from './render/nets.ts';
-import { createOliveVisuals, OLIVE_TREES, type OliveTree } from './render/olives.ts';
+import { createOliveMaterial, createOliveVisuals, OLIVE_TREES, type OliveTree } from './render/olives.ts';
+import { createPipelineInlets } from './render/pipeline.ts';
 import { createRenderer, QUALITY_NAMES, QUALITY_PRESETS, type QualityName } from './render/renderer.ts';
 import { createWorldScene, fogDensityAt, viewRangeFor } from './render/scene.ts';
 import { createScenery } from './render/scenery.ts';
@@ -99,6 +110,7 @@ import { createGroveIndex, type Blocker, type GroveIndex, type TreeBounds, type 
 import type { ChunkedTreeStore } from './world/tree-store.ts';
 import { fieldWalls, sceneryColliders, sceneryOccluders } from './world/scenery.ts';
 import { closedGateNear, wallCollidersNear } from './world/walls.ts';
+import { PIPELINE_INLET_COLLIDER_M, pipelineInlets } from './world/pipeline.ts';
 
 /** How often the HUD (and the open shop) refresh, in seconds: about 10 Hz. */
 const HUD_INTERVAL_S = 0.1;
@@ -137,6 +149,16 @@ const GATE_PROMPT_M = 4;
 
 /** Radius of an outpost's collision circle. */
 const OUTPOST_COLLIDER_M = 1.3;
+
+/**
+ * Above this height over the ground the trunks, walls and scenery no longer collide (a jetpack flight clears them),
+ * and above {@link CLEAR_BASE_M} the base buildings and outposts do not either.
+ */
+const CLEAR_GROUND_M = 6;
+const CLEAR_BASE_M = 20;
+
+/** Most auto-deposit effects (the pipeline and the pocket sack) per second. */
+const AUTO_DEPOSIT_FX_S = 0.4;
 
 /** Frame budgets, in milliseconds, for tree chunks and terrain tiles. */
 const TREE_BUDGET_MS = 2;
@@ -186,8 +208,11 @@ export interface BotDebugHandle {
   readonly press: (code: string) => void;
   /** Turns the camera towards a world point. */
   readonly lookAt: (x: number, y: number, z: number) => void;
-  /** Walks like W/S (`forward`) and D/A (`right`), each in [−1, 1], until called with zeros. */
-  readonly walk: (forward: number, right: number) => void;
+  /**
+   * Walks like W/S (`forward`) and D/A (`right`), each in [−1, 1], until called with zeros. `vertical` holds Space
+   * (+1: jump, or climb with the jetpack) or C (−1: descend).
+   */
+  readonly walk: (forward: number, right: number, vertical?: number) => void;
   /** Scrolls the mouse wheel by `steps` notches (+ down, − up), like the real wheel. */
   readonly wheel: (steps: number) => void;
   readonly setTimeScale: (scale: number) => void;
@@ -203,6 +228,12 @@ export interface BotDebugHandle {
   readonly perf: () => PerfSample;
   /** The first-person rig on screen (`tool:<model>` or `ride:<model>`) and the camera lift of the straddle cab. */
   readonly rig: () => { readonly shown: string; readonly eyeLift: number };
+  /** The area tool's circle and targets this frame, and what the area effects draw (Phase 6). */
+  readonly area: () => {
+    readonly area: { readonly x: number; readonly z: number; readonly radius: number } | null;
+    readonly targets: number;
+    readonly effects: ReturnType<ReturnType<typeof createAreaEffects>['shown']>;
+  };
   /** Canopy texels that disagree with the store (rebuilds a reference map, about 150 ms), and the queued work. */
   readonly canopyCheck: () => { readonly staleTexels: number; readonly pending: number };
 }
@@ -284,7 +315,12 @@ export function createGame(options: GameOptions): Game {
   // The grove: shared variants, streamed instances, walls, and the spatial index for aiming.
   const catalog = createTreeCatalog(layout, heightAt);
   const treeShakes = createTreeShakes();
-  const treeMaterial = createTreeMaterial(treeShakes.uniforms);
+  // Zone 5, the Sea of Olives, from its inner wall to the Elder Grove's.
+  const seaRing = layout.rings[5];
+  const elderRing = layout.rings[6];
+  const treeMaterial = createTreeMaterial(treeShakes.uniforms, {
+    ...(seaRing ? { overloadRing: [seaRing.wall ?? seaRing.inner, elderRing?.wall ?? Infinity] as const } : {}),
+  });
   const treeDepthMaterial = createTreeDepthMaterial(treeShakes.uniforms);
   const trees = createTreeLayer({
     layout,
@@ -345,6 +381,12 @@ export function createGame(options: GameOptions): Game {
       index.treesInCone(origin, dir, halfAngle, range, { withOlives: true }),
     positionOf: (id) => ({ x: layout.positions[id * 2] ?? 0, z: layout.positions[id * 2 + 1] ?? 0 }),
     harvestable: (id) => store.zoneOf(id) <= state.owned.zones,
+    // The area tools' circles hold up to 70,000 trees: the list is cached for a quarter second (see targeting.ts).
+    treesInRadius: createRadiusCache(
+      (x, z, r) => index.treesInRadius(x, z, r, { withOlives: true }),
+      () => performance.now() / 1000,
+    ),
+    heightAt,
   };
   const oliveTreeOf = (id: number): OliveTree | null => {
     if (id === 0) return { id, ...grandpa };
@@ -353,8 +395,9 @@ export function createGame(options: GameOptions): Game {
     const geometry = catalog.variants[p.variant]?.near;
     return geometry ? { ...p, geometry, seed: hash2(id, 5, seed) } : null;
   };
+  const oliveMaterial = createOliveMaterial();
   const olives = createOliveVisuals({
-    material,
+    material: oliveMaterial,
     treeOf: oliveTreeOf,
     initialOlives: (id) => initialOlives(store.zoneOf(id)),
     remaining: store.remaining,
@@ -370,7 +413,29 @@ export function createGame(options: GameOptions): Game {
     heightAt,
     shake: treeShakes.shake,
   });
-  scene.add(olives.group, effects.mesh, nets.group, followers.group, crews.group);
+  /** The trees the area effects play on: a tree's crown in world terms. */
+  const areaSiteOf = (id: number): AreaSite => {
+    const b = catalog.boundsOf(id);
+    return {
+      id,
+      x: b.x,
+      y: b.baseY,
+      z: b.z,
+      crownY: (b.canopyBottom + b.height) / 2,
+      crownRadius: b.canopyRadius,
+    };
+  };
+  const areaEffects = createAreaEffects({
+    seed,
+    material,
+    heightAt,
+    shake: (id, x, z, amplitude, durationS) => treeShakes.shake(id, x, z, amplitude, durationS),
+    drop: (id) => {
+      const from = olives.visibleOlive(id, fxRng());
+      if (from) effects.fall(from, heightAt(from.x, from.z) + 0.05, effectColor());
+    },
+  });
+  scene.add(olives.group, effects.mesh, nets.group, followers.group, crews.group, areaEffects.group);
   /** The tree the nets go under: the first target while harvesting. */
   const netTreeOf = (id: number): NetTree | null => {
     if (id <= 0) return null;
@@ -388,7 +453,10 @@ export function createGame(options: GameOptions): Game {
   followers.reset(player.x, player.z, player.yaw);
   let hoverHeight = 0;
   const input = createInput(canvas);
-  const tuningFor = (s: GameState): PlayerTuning => ({ ...DEFAULT_TUNING, walkSpeed: movementSpeed(s) });
+  const tuningFor = (s: GameState): PlayerTuning => {
+    const ceiling = itemAt(MOVEMENT, s.owned.movement).maxAltitudeM;
+    return { ...DEFAULT_TUNING, walkSpeed: movementSpeed(s), flight: ceiling === null ? null : jetpackFlight(ceiling) };
+  };
   let tuning = tuningFor(state);
   let tuningMovement = state.owned.movement;
   viewmodel.setRide(tuningMovement);
@@ -397,14 +465,19 @@ export function createGame(options: GameOptions): Game {
 
   // Deposit spots, outposts and blink beacons follow the owned zones (and the beacons, the movement gear).
   const beaconLayer = createBeacons(seed, material, heightAt, layout.outposts.length + 1);
-  scene.add(beaconLayer.group);
+  const inletLayer = createPipelineInlets(seed, material, heightAt, layout.outposts.length);
+  scene.add(beaconLayer.group, inletLayer.group);
   let worldKey = '';
   let spots: readonly InteractionPoint[] = INTERACTION_SPOTS;
   let outpostColliders: Collider[] = [];
   let beacons: readonly BeaconSite[] = [];
+  /** The lowest zone of a zone-bound auto-deposit (the pipeline), or `null`. */
+  const pipelineZone = (): number | null => itemAt(CARRYING, state.owned.carrying).autoDeposit?.minZone ?? null;
   const syncOwnedZones = (): void => {
     const fastTravel = itemAt(MOVEMENT, state.owned.movement).fastTravel;
-    const key = `${state.owned.zones}:${fastTravel}`;
+    // The inlets stay once the pipeline is bought, also with the pocket sack after it.
+    const pipeline = itemAt(CARRYING, state.owned.carrying).autoDeposit !== null;
+    const key = `${state.owned.zones}:${fastTravel}:${pipeline}`;
     if (key === worldKey) return;
     worldKey = key;
     const ownedZones = state.owned.zones;
@@ -418,16 +491,21 @@ export function createGame(options: GameOptions): Game {
       ...beacons.map((b): InteractionPoint => ({ kind: 'beacon', x: b.x, z: b.z, radius: BEACON_SPOT_M })),
     ];
     outpostColliders = owned.map((o) => circleCollider(o.x, o.z, OUTPOST_COLLIDER_M));
+    const inlets = pipeline ? pipelineInlets(layout.outposts, ownedZones, PIPELINE_MIN_ZONE) : [];
+    inletLayer.setInlets(inlets);
+    outpostColliders.push(...inlets.map((p) => circleCollider(p.x, p.z, PIPELINE_INLET_COLLIDER_M)));
   };
   syncOwnedZones();
 
   /**
-   * Everything the player can bump into near (`x`, `z`): the base, trunks, walls, closed gates, the scenery and the
-   * outposts. Hovering (the debug rig) clears the ground pieces: trunks, walls and scenery.
+   * Everything the player can bump into near (`x`, `z`) at `altitude` metres above the ground: the base, trunks,
+   * walls, closed gates, the scenery and the outposts. Hovering (the debug rig) and flying clear the ground pieces
+   * (trunks, walls and scenery); flying higher clears the base and the outposts too.
    */
-  const collidersNear = (x: number, z: number): Collider[] => {
+  const collidersNear = (x: number, z: number, altitude = 0): Collider[] => {
+    if (altitude > CLEAR_BASE_M) return [];
     const list: Collider[] = [...base.colliders];
-    if (hoverHeight <= 0) {
+    if (hoverHeight <= 0 && altitude <= CLEAR_GROUND_M) {
       for (const id of index.treesInRadius(x, z, COLLIDER_REACH_M)) {
         if (id === 0) continue; // Grandpa's trunk is one of the base colliders
         const r = catalog.trunkRadiusOf(id) * 1.2;
@@ -569,11 +647,15 @@ export function createGame(options: GameOptions): Game {
     if (message) toasts.show(message);
   };
   let picksThisFrame = 0;
+  let autoFxS = AUTO_DEPOSIT_FX_S;
   let pourTarget: Vec3 = HOPPER_MOUTH;
   const unsubscribers = [
     ctx.events.on('harvested', ({ trees: harvested }) => {
+      const equipped = itemAt(TOOLS, state.owned.equippedTool);
+      // Area and zone tools get their shakes and falling olives from the area effects, never from per-tree events.
+      if (equipped.targeting.mode === 'area' || equipped.targeting.mode === 'zone') return;
       // Hands and the rake pick olives into the load; beating and shaking tools make them rain onto the ground.
-      const beating = itemAt(TOOLS, state.owned.equippedTool).usesNets;
+      const beating = equipped.usesNets;
       const sway = TOOL_SHAKE[viewmodel.tool()];
       for (const tree of harvested) {
         const x = layout.positions[tree.treeId * 2] ?? 0;
@@ -589,7 +671,16 @@ export function createGame(options: GameOptions): Game {
       }
     }),
     ctx.events.on('deposited', ({ amount, auto }) => {
-      if (!auto) effects.pour(handPosition(), pourTarget, Math.min(48, Math.max(6, Math.round(amount / 4))));
+      if (!auto) {
+        effects.pour(handPosition(), pourTarget, Math.min(48, Math.max(6, Math.round(amount / 4))));
+        return;
+      }
+      // The pipeline and the pocket sack whisk the load away at the hip, a few olives at a time.
+      if (autoFxS < AUTO_DEPOSIT_FX_S) return;
+      autoFxS = 0;
+      const hand = handPosition();
+      const hip = { x: player.x, y: player.y + 0.9, z: player.z };
+      for (let i = 0; i < 3; i++) effects.pick({ ...hand, y: hand.y + 0.1 * i }, hip, effectColor());
     }),
     ctx.events.on('equipped', ({ toolIndex }) => viewmodel.setTool(toolIndex)),
     ctx.events.on('purchase', (payload) => showToast({ type: 'purchase', payload })),
@@ -652,6 +743,9 @@ export function createGame(options: GameOptions): Game {
   let olivePickedAt = { x: Infinity, z: Infinity };
   let cpuAverageMs = 0;
   let frameAverageMs = 16;
+  /** The olive pool's trees, nearest to the player first (also the area effects' candidate sites). */
+  let oliveTreeIds: number[] = [];
+  let lastAim: ReturnType<typeof resolveTargets> = { treeIds: [], aimed: null, area: null };
 
   /** Puts the camera at the player's eyes and fits the fog and the far plane to the height above the ground. */
   const syncCamera = (): Vector3 => {
@@ -671,7 +765,8 @@ export function createGame(options: GameOptions): Game {
   const pickOliveTrees = (): void => {
     olivePickedAt = { x: player.x, z: player.z };
     oliveTimerS = 0;
-    olives.setTrees(index.nearestTrees(player.x, player.z, OLIVE_TREES, OLIVE_SEARCH_M));
+    oliveTreeIds = Array.from(index.nearestTrees(player.x, player.z, OLIVE_TREES, OLIVE_SEARCH_M));
+    olives.setTrees(oliveTreeIds);
   };
 
   /** Builds everything around the camera at once (after a teleport, and at startup). */
@@ -707,7 +802,7 @@ export function createGame(options: GameOptions): Game {
       toggleMap();
       return;
     }
-    const spot = nearestInteractable(spots, player.x, player.z);
+    const spot = nearestInteractable(spots, player.x, player.z, player.y - heightAt(player.x, player.z));
     if (spot === 'hopper') {
       const outpost = layout.outposts.find((o) => Math.hypot(o.x - player.x, o.z - player.z) <= OUTPOST_SPOT_M + 0.5);
       pourTarget = outpost ? { x: outpost.x, y: heightAt(outpost.x, outpost.z) + 1.6, z: outpost.z } : HOPPER_MOUTH;
@@ -721,12 +816,16 @@ export function createGame(options: GameOptions): Game {
     const frameStart = performance.now();
     const dtS = timer.tick(nowMs);
     picksThisFrame = 0;
+    autoFxS += dtS;
     syncOwnedZones();
-    // Value upgrades build at the base: the washer (V2), the weighbridge (W1) and the own oil mill (V4).
+    // Value upgrades build at the base: the washer (V2), the weighbridge (W1), the own oil mill (V4), the PDO
+    // bottling stand (V5) and the interplanetary olive exchange (V6).
     base.setUpgrades({
       washer: state.owned.value >= 2,
       weighbridge: state.owned.autoSell,
       mill: state.owned.value >= 4,
+      bottling: state.owned.value >= 5,
+      exchange: state.owned.value >= 6,
     });
     syncAimBlockers();
     const takesInput = (): boolean => worldInput(mode) && (input.isLocked() || botDriven);
@@ -760,7 +859,7 @@ export function createGame(options: GameOptions): Game {
     const before = player;
     const env: PlayerEnvironment = {
       heightAt,
-      colliders: collidersNear(player.x, player.z),
+      colliders: collidersNear(player.x, player.z, player.y - heightAt(player.x, player.z)),
       boundsRadius: terrain.boundsRadius,
     };
     const intent = active ? (botIntent ?? input.moveIntent()) : IDLE_INTENT;
@@ -780,6 +879,7 @@ export function createGame(options: GameOptions): Game {
       targetQueries,
     );
     const targets = aim.treeIds;
+    lastAim = aim;
     const aimingAtTree = targets.length > 0;
     const aimBlock = aimingAtTree ? harvestBlock(ctx, targets) : null;
     const usingTool = active && (input.isButtonDown(0) || botUseTool);
@@ -822,15 +922,32 @@ export function createGame(options: GameOptions): Game {
       pickOliveTrees();
     }
     const popped = olives.update();
+    areaEffects.update({
+      dtS,
+      tool: viewmodel.tool(),
+      area: mode === 'start' ? null : aim.area,
+      using: harvesting,
+      feet: { x: player.x, y: player.y, z: player.z },
+      eye,
+      sites: aim.area
+        ? areaSites(
+            oliveTreeIds,
+            aim.area,
+            (id) => store.zoneOf(id) <= state.owned.zones && store.remaining(id) > 0,
+            areaSiteOf,
+          )
+        : [],
+    });
     for (const olive of popped.slice(0, MAX_POPS_PER_FRAME)) effects.pop(olive.position, olive.normal, olive.color);
     effects.update(dtS);
     beaconLayer.update(dtS);
     treeShakes.update(dtS);
+    const showNets = netsShown(state.owned.net, viewmodel.tool(), tool.usesNets, tool.targeting.mode);
     nets.update({
       dtS,
       tier: state.owned.net,
-      shown: netsShown(state.owned.net, viewmodel.tool(), tool.usesNets),
-      worked: harvesting && targets[0] !== undefined ? netTreeOf(targets[0]) : null,
+      shown: showNets,
+      worked: showNets && harvesting && targets[0] !== undefined ? netTreeOf(targets[0]) : null,
     });
     crews.update({
       dtS,
@@ -847,7 +964,8 @@ export function createGame(options: GameOptions): Game {
       yaw: player.yaw,
       carrying: state.owned.carrying,
       fill: Number.isFinite(capacity) && capacity > 0 ? state.carried / capacity : 0,
-      visible: hoverHeight <= 0,
+      // The followers wait on the ground while the player flies.
+      visible: hoverHeight <= 0 && player.y - heightAt(player.x, player.z) <= CLEAR_GROUND_M,
     });
     viewmodel.update({
       dtS,
@@ -864,17 +982,20 @@ export function createGame(options: GameOptions): Game {
     hudTimerS += dtS;
     if (hudTimerS >= HUD_INTERVAL_S) {
       hudTimerS = 0;
-      const spot = nearestInteractable(spots, player.x, player.z);
+      const spot = nearestInteractable(spots, player.x, player.z, player.y - heightAt(player.x, player.z));
       let prompt: PromptKind | null = null;
       if (mode === 'playing') {
-        prompt = promptFor({
-          interactable: spot,
-          aimingAtTree,
-          aimBlock,
-          carried: state.carried,
-          capacity: carryCapacity(state),
-          closedGate: closedGateNear(layout, player.x, player.z, GATE_PROMPT_M, gateOpen) !== null,
-        });
+        prompt = withPipeline(
+          promptFor({
+            interactable: spot,
+            aimingAtTree,
+            aimBlock,
+            carried: state.carried,
+            capacity: carryCapacity(state),
+            closedGate: closedGateNear(layout, player.x, player.z, GATE_PROMPT_M, gateOpen) !== null,
+          }),
+          pipelineZone(),
+        );
       }
       hud.update(hudView({ state, store, prompt }));
       // Out of olives and short of the next land: point at worker sell-back once, when it starts.
@@ -923,6 +1044,9 @@ export function createGame(options: GameOptions): Game {
       groveMap.dispose();
       fastTravel.dispose();
       beaconLayer.dispose();
+      inletLayer.dispose();
+      areaEffects.dispose();
+      oliveMaterial.dispose();
       hud.dispose();
       toasts.dispose();
       debugPanel?.dispose();
@@ -1019,8 +1143,11 @@ export function createGame(options: GameOptions): Game {
         const dy = y - (player.y + EYE_HEIGHT_M);
         player = { ...player, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
       },
-      walk: (forward, right) => {
-        botIntent = forward === 0 && right === 0 ? null : { forward, right, sprint: false, jump: false };
+      walk: (forward, right, vertical = 0) => {
+        botIntent =
+          forward === 0 && right === 0 && vertical === 0
+            ? null
+            : { forward, right, sprint: false, jump: vertical > 0, descend: vertical < 0 };
       },
       wheel: (steps) => {
         botWheel += steps * 100;
@@ -1032,6 +1159,11 @@ export function createGame(options: GameOptions): Game {
       unlockAllZones,
       perf,
       rig: () => ({ shown: viewmodel.shown(), eyeLift: viewmodel.eyeLift() }),
+      area: () => ({
+        area: lastAim.area ? { x: lastAim.area.x, z: lastAim.area.z, radius: lastAim.area.radius } : null,
+        targets: lastAim.treeIds.length,
+        effects: areaEffects.shown(),
+      }),
       canopyCheck: () => {
         const reference = createCanopyMap({ layout, fraction });
         reference.rebuild();

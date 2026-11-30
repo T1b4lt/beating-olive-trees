@@ -6,11 +6,27 @@
  * sees them whenever they are close, and they move on as the frontier sweeps outward.
  *
  * One merged mesh per hired worker type (A1 a labourer on a ladder, A2 a crew of four with poles and a net, A3 a
- * tractor with a trunk shaker and a trailer, A4 a convoy with a straddle harvester): at most four draw calls. The
- * worked trees near the player shake, below the player's own targets. Site selection is pure ({@link workerSites}, {@link hiredCrews}).
+ * tractor with a trunk shaker and a trailer, A4 a convoy with a straddle harvester, A5 a six-legged harvest robot, A6
+ * a drone hive tower with its drones circling the crown), and A7's nanite bloom as a drifting silver point cloud over
+ * the canopy: at most eight draw calls. The worked trees near the player shake, below the player's own targets.
+ * Site selection and the drone orbits are pure ({@link workerSites}, {@link hiredCrews}, {@link hiveDronePosition}).
  */
-import { Group, Mesh, type BufferGeometry, type Material } from 'three';
-import { buildCrew, CREW_KINDS, type CrewKind } from '../assets/characters.ts';
+import {
+  AdditiveBlending,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Points,
+  PointsMaterial,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+  type Material,
+  type Object3D,
+} from 'three';
+import { buildCrew, buildDrone, buildNaniteMist, CREW_KINDS, isMistCrew, type CrewKind } from '../assets/characters.ts';
+import { SUPPORT_COLORS } from '../assets/palette.ts';
 import { hash2, hashToUnit } from '../core/rng.ts';
 import { SHAKE_PRIORITY } from './tree-shake.ts';
 
@@ -32,9 +48,27 @@ const CREW_SHAKE: Readonly<Record<CrewKind, number>> = {
   crew: 0.012,
   mechanised: 0.03,
   convoy: 0.025,
+  robot: 0.015,
+  hive: 0.01,
+  nanite: 0.006,
 };
 
-/** The hired crews to draw, the most advanced first: one per worker type with units, A1–A4 only. Pure. */
+/** Drones circling the crown of a drone hive's tree. */
+export const HIVE_DRONES = 12;
+
+/**
+ * Where drone `i` of a hive is at `timeS`, relative to the tree's trunk base: circling the crown on a tilted orbit,
+ * each at its own radius, height and speed, dipping into the canopy now and then. Pure.
+ */
+export function hiveDronePosition(i: number, timeS: number): { x: number; y: number; z: number } {
+  const speed = 0.6 + (i % 5) * 0.12;
+  const a = timeS * speed + (i / HIVE_DRONES) * Math.PI * 2;
+  const radius = 3 + (i % 3) * 0.8 + Math.sin(timeS * 0.9 + i) * 0.6;
+  const dip = Math.max(0, Math.sin(timeS * 0.7 + i * 1.7)) ** 6 * 1.5;
+  return { x: Math.cos(a) * radius, y: 5.5 + (i % 4) * 0.5 + Math.sin(a * 2) * 0.4 - dip, z: Math.sin(a) * radius };
+}
+
+/** The hired crews to draw, the most advanced first: one per worker type with units. Pure. */
 export function hiredCrews(workers: readonly number[]): CrewKind[] {
   const crews: CrewKind[] = [];
   for (let i = Math.min(workers.length, CREW_KINDS.length) - 1; i >= 0; i--) {
@@ -125,25 +159,90 @@ export interface WorkerCrews {
   readonly dispose: () => void;
 }
 
+/** How a crew is drawn: the object to place at its tree, and an optional animation (seconds since start). */
+interface CrewVisual {
+  readonly object: Object3D;
+  readonly animate?: (timeS: number) => void;
+}
+
 /** Creates the worker crews. Add `group` to the scene. */
 export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
   const { seed, material, positions, hasOlives, heightAt, shake } = options;
   const group = new Group();
   group.name = 'worker-crews';
-  const geometries = new Map<CrewKind, BufferGeometry>();
-  const meshes = new Map<CrewKind, Mesh>();
-  const meshFor = (kind: CrewKind): Mesh => {
-    let mesh = meshes.get(kind);
-    if (!mesh) {
-      const geometry = buildCrew(kind, seed + CREW_KINDS.indexOf(kind) * 31);
-      geometries.set(kind, geometry);
-      mesh = new Mesh(geometry, material);
-      mesh.name = `crew-${kind}`;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      meshes.set(kind, mesh);
+  const geometries: BufferGeometry[] = [];
+  const materials: Material[] = [];
+  const visuals = new Map<CrewKind, CrewVisual>();
+
+  /** The nanite bloom: a soft silver mist that breathes and turns slowly over the crown. */
+  const buildMist = (kind: CrewKind): CrewVisual => {
+    const geometry = buildNaniteMist(seed + CREW_KINDS.indexOf(kind) * 31);
+    const mistMaterial = new PointsMaterial({
+      color: SUPPORT_COLORS.naniteSilver,
+      size: 0.22,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    });
+    geometries.push(geometry);
+    materials.push(mistMaterial);
+    const points = new Points(geometry, mistMaterial);
+    points.name = 'crew-nanite';
+    return {
+      object: points,
+      animate: (t) => {
+        points.rotation.y = t * 0.15;
+        points.scale.set(1 + Math.sin(t * 0.8) * 0.06, 1 + Math.sin(t * 1.3) * 0.1, 1 + Math.cos(t * 0.8) * 0.06);
+        mistMaterial.opacity = 0.45 + 0.15 * Math.sin(t * 2.1);
+      },
+    };
+  };
+
+  /** The drone hive: the tower, plus its drones circling the tree's crown. */
+  const buildHive = (mesh: Mesh): CrewVisual => {
+    const droneGeometry = buildDrone(seed + 77);
+    geometries.push(droneGeometry);
+    const drones = new InstancedMesh(droneGeometry, material, HIVE_DRONES);
+    drones.name = 'crew-hive-drones';
+    drones.frustumCulled = false;
+    const holder = new Group();
+    holder.add(mesh, drones);
+    const matrix = new Matrix4();
+    const turn = new Quaternion();
+    const up = new Vector3(0, 1, 0);
+    const at = new Vector3();
+    const one = new Vector3(1, 1, 1);
+    return {
+      object: holder,
+      animate: (t) => {
+        for (let i = 0; i < HIVE_DRONES; i++) {
+          const p = hiveDronePosition(i, t);
+          turn.setFromAxisAngle(up, -t * (0.6 + (i % 5) * 0.12));
+          drones.setMatrixAt(i, matrix.compose(at.set(p.x, p.y, p.z), turn, one));
+        }
+        drones.instanceMatrix.needsUpdate = true;
+      },
+    };
+  };
+
+  const visualFor = (kind: CrewKind): CrewVisual => {
+    let visual = visuals.get(kind);
+    if (!visual) {
+      if (isMistCrew(kind)) {
+        visual = buildMist(kind);
+      } else {
+        const geometry = buildCrew(kind, seed + CREW_KINDS.indexOf(kind) * 31);
+        geometries.push(geometry);
+        const mesh = new Mesh(geometry, material);
+        mesh.name = `crew-${kind}`;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        visual = kind === 'hive' ? buildHive(mesh) : { object: mesh };
+      }
+      visuals.set(kind, visual);
     }
-    return mesh;
+    return visual;
   };
 
   let sites: number[] = [];
@@ -178,14 +277,15 @@ export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
       sites.forEach((id, i) => {
         const kind = crews[i];
         if (!kind) return;
-        const mesh = meshFor(kind);
+        const visual = visualFor(kind);
         const x = positions[id * 2] ?? 0;
         const z = positions[id * 2 + 1] ?? 0;
         // A steady, per-tree orientation, and a little working bob.
         const yaw = hashToUnit(hash2(id, 17, seed)) * Math.PI * 2;
-        mesh.position.set(x, heightAt(x, z) + Math.abs(Math.sin(timeS * 3 + i)) * 0.03, z);
-        mesh.rotation.set(0, yaw, 0);
-        group.add(mesh);
+        visual.object.position.set(x, heightAt(x, z) + Math.abs(Math.sin(timeS * 3 + i)) * 0.03, z);
+        visual.object.rotation.set(0, yaw, 0);
+        visual.animate?.(timeS + i);
+        group.add(visual.object);
         if (Math.hypot(x - frame.playerX, z - frame.playerZ) <= CREW_SHAKE_RADIUS_M) {
           shake(id, x, z, CREW_SHAKE[kind], 0.2, SHAKE_PRIORITY.crew);
         }
@@ -195,7 +295,13 @@ export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
     dispose: () => {
       group.removeFromParent();
       group.clear();
-      for (const geometry of geometries.values()) geometry.dispose();
+      for (const geometry of geometries) geometry.dispose();
+      for (const m of materials) m.dispose();
+      for (const visual of visuals.values()) {
+        visual.object.traverse((o) => {
+          if (o instanceof InstancedMesh) o.dispose();
+        });
+      }
     },
   };
 }

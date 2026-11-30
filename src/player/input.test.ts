@@ -15,7 +15,7 @@ const held = (...codes: string[]) => {
 
 describe('intentFromKeys', () => {
   it('is idle with no keys', () => {
-    expect(intentFromKeys(held())).toEqual({ forward: 0, right: 0, sprint: false, jump: false });
+    expect(intentFromKeys(held())).toEqual({ forward: 0, right: 0, sprint: false, jump: false, descend: false });
   });
 
   it('maps WASD, arrows, Shift and Space', () => {
@@ -24,7 +24,10 @@ describe('intentFromKeys', () => {
       right: 1,
       sprint: true,
       jump: true,
+      descend: false,
     });
+    expect(intentFromKeys(held('KeyC')).descend).toBe(true);
+    expect(intentFromKeys(held('ControlLeft')).descend).toBe(false);
     expect(intentFromKeys(held('ArrowDown', 'ArrowLeft'))).toMatchObject({ forward: -1, right: -1 });
   });
 

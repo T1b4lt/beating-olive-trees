@@ -5,6 +5,7 @@ import { overlapsAny } from '../core/collision.ts';
 import {
   BASE_BEACON,
   BASE_BUILDINGS,
+  BASE_PROPS,
   facing,
   GRANDPAS_TREE,
   HOPPER_MOUTH,
@@ -30,16 +31,16 @@ describe('base layout', () => {
   const base = createBase({ seed: 1, material, heightAt: () => 0, signTexture: null });
   const staticColliders = base.colliders.length;
   // Every check below holds with all the upgrade buildings standing.
-  base.setUpgrades({ washer: true, weighbridge: true, mill: true });
+  base.setUpgrades({ washer: true, weighbridge: true, mill: true, bottling: true, exchange: true });
 
   it('adds and removes the upgrade buildings’ colliders in place', () => {
     const other = createBase({ seed: 2, material, heightAt: () => 0, signTexture: null });
     const colliders = other.colliders;
     const before = colliders.length;
-    other.setUpgrades({ washer: false, weighbridge: false, mill: true });
+    other.setUpgrades({ washer: false, weighbridge: false, mill: true, bottling: false, exchange: false });
     expect(colliders.length).toBeGreaterThan(before);
     expect(other.blockers.length).toBeGreaterThan(0);
-    other.setUpgrades({ washer: false, weighbridge: false, mill: false });
+    other.setUpgrades({ washer: false, weighbridge: false, mill: false, bottling: false, exchange: false });
     expect(colliders.length).toBe(before);
     expect(base.colliders.length).toBeGreaterThan(staticColliders);
     other.dispose();
@@ -49,6 +50,23 @@ describe('base layout', () => {
     expect(overlapsAny({ x: BASE_BEACON.x, z: BASE_BEACON.z }, 1.4, base.colliders)).toBe(false);
     for (const spot of INTERACTION_SPOTS) {
       expect(Math.hypot(spot.x - BASE_BEACON.x, spot.z - BASE_BEACON.z)).toBeGreaterThan(spot.radius + 1.6);
+    }
+  });
+
+  it('keeps the upgrade buildings apart from each other and from the props', () => {
+    const spots = [
+      ...Object.values(UPGRADE_BUILDINGS),
+      ...BASE_PROPS,
+      BASE_BEACON,
+      SPAWN,
+      ...Object.values(BASE_BUILDINGS),
+    ];
+    const { bottling, exchange } = UPGRADE_BUILDINGS;
+    for (const b of [bottling, exchange]) {
+      for (const other of spots) {
+        if (other === b) continue;
+        expect(Math.hypot(other.x - b.x, other.z - b.z)).toBeGreaterThan(5);
+      }
     }
   });
 

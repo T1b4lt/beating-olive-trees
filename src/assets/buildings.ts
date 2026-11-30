@@ -7,11 +7,14 @@
  */
 import {
   BoxGeometry,
+  ConeGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
   IcosahedronGeometry,
   PlaneGeometry,
   Shape,
+  SphereGeometry,
+  TorusGeometry,
   type BufferGeometry,
   type ColorRepresentation,
 } from 'three';
@@ -554,6 +557,144 @@ export function buildOilMill(seed: number): BuildingAsset {
   return {
     geometry: mergeParts(parts),
     colliders: [boxCollider(0, 0, w + 0.1, d + 0.1), boxCollider(tx, 0, 2.6, d)],
+  };
+}
+
+/**
+ * The PDO bottling stand (V5, "a label on every bottle"): an open shed with a terracotta lean-to roof over a
+ * bottling table, crates of green bottles with cream labels, and a pallet of boxed bottles beside it. Its open front
+ * faces local +Z. About 5 × 3.5 m.
+ */
+export function buildBottlingStand(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const wood = tint(SUPPORT_COLORS.wood, rng);
+  const parts: BufferGeometry[] = [box([5, 0.15, 3.5], SUPPORT_COLORS.concrete, { position: [0, 0.075, 0] })];
+  // Four posts and a lean-to roof sloping to the back.
+  for (const [x, z, h] of [
+    [-2.3, 1.6, 2.9],
+    [2.3, 1.6, 2.9],
+    [-2.3, -1.6, 2.4],
+    [2.3, -1.6, 2.4],
+  ] as const) {
+    parts.push(box([0.15, h, 0.15], wood, { position: [x, h / 2, z] }));
+  }
+  parts.push(box([5.4, 0.1, 3.9], tint(PALETTE.terracotta, rng), { position: [0, 2.7, 0], rotation: [-0.14, 0, 0] }));
+  // The bottling table with a row of bottles on it.
+  parts.push(box([3.2, 0.08, 0.9], wood, { position: [0, 0.95, -0.6] }));
+  for (const x of [-1.4, 1.4]) parts.push(box([0.08, 0.9, 0.8], wood, { position: [x, 0.5, -0.6] }));
+  const bottle = (x: number, y: number, z: number): BufferGeometry[] => [
+    cylinder(0.05, 0.05, 0.24, 6, '#2F5A32', { position: [x, y + 0.12, z] }),
+    cylinder(0.018, 0.04, 0.1, 6, '#2F5A32', { position: [x, y + 0.29, z] }),
+    cylinder(0.052, 0.052, 0.09, 6, '#EFE6C8', { position: [x, y + 0.12, z] }),
+  ];
+  for (let i = 0; i < 9; i++) parts.push(...bottle(-1.3 + i * 0.32, 0.99, -0.6));
+  // Crates of bottles on the floor and a pallet of boxes beside the stand.
+  for (const [x, z] of [
+    [-1.6, 0.8],
+    [-0.9, 0.9],
+  ] as const) {
+    parts.push(box([0.6, 0.3, 0.45], tint(SUPPORT_COLORS.woodLight, rng), { position: [x, 0.3, z] }));
+    for (let i = 0; i < 3; i++) parts.push(...bottle(x - 0.18 + i * 0.18, 0.45, z));
+  }
+  parts.push(box([1.2, 0.15, 1.0], wood, { position: [3.3, 0.075, 0.6] }));
+  for (const [x, y, z] of [
+    [3.0, 0.4, 0.35],
+    [3.6, 0.4, 0.35],
+    [3.0, 0.4, 0.85],
+    [3.6, 0.4, 0.85],
+    [3.3, 0.9, 0.6],
+  ] as const) {
+    parts.push(box([0.55, 0.5, 0.45], tint('#C8A877', rng), { position: [x, y, z] }));
+  }
+  return {
+    geometry: mergeParts(parts),
+    colliders: [boxCollider(0, -0.6, 3.4, 1.0), boxCollider(3.3, 0.6, 1.3, 1.1)],
+  };
+}
+
+/**
+ * A pneumatic pipeline inlet (C10): a steel funnel on a thick vertical pipe that bends into the ground, a pressure
+ * gauge and a green valve wheel. About 3 m tall, centred on its pipe.
+ */
+export function buildPipelineInlet(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const steel = tint(SUPPORT_COLORS.steel, rng, 0.04);
+  const parts: BufferGeometry[] = [
+    cylinder(0.65, 0.65, 0.12, 10, SUPPORT_COLORS.concrete, { position: [0, 0.06, 0] }),
+    cylinder(0.22, 0.22, 2.3, 8, steel, { position: [0, 1.2, 0] }),
+    cylinder(0.26, 0.26, 0.12, 8, SUPPORT_COLORS.steelDark, { position: [0, 1.2, 0] }),
+    // The funnel mouth, open side up, and a band of olive green.
+    cylinder(0.7, 0.24, 0.7, 10, steel, { position: [0, 2.7, 0] }, true),
+    cylinder(0.71, 0.71, 0.08, 10, PALETTE.oliveGreen, { position: [0, 3.02, 0] }, true),
+  ];
+  parts.push(flipWinding(cylinder(0.7, 0.24, 0.7, 10, shade(steel, 0.6), { position: [0, 2.7, 0] }, true)));
+  // A gauge and a valve wheel on the pipe.
+  parts.push(
+    cylinder(0.09, 0.09, 0.05, 8, PALETTE.whitewash, { position: [0.24, 1.6, 0], rotation: [0, 0, Math.PI / 2] }),
+  );
+  parts.push(part(new TorusGeometry(0.14, 0.025, 4, 10), PALETTE.net, { position: [0, 0.9, 0.26] }));
+  return { geometry: mergeParts(parts), colliders: [circleCollider(0, 0, 0.5)] };
+}
+
+/** The exchange's rocket: how tall it stands on its pad. */
+export const EXCHANGE_ROCKET_HEIGHT = 11;
+
+/**
+ * The interplanetary olive exchange (V6): a round launch pad with a slim white rocket on its fins, its nose cone in
+ * terracotta, an olive-green band, and a satellite dish on a lattice mast beside it, turned to the sky.
+ */
+export function buildOliveExchange(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const white = tint(PALETTE.whitewash, rng, 0.03);
+  const parts: BufferGeometry[] = [
+    cylinder(3.4, 3.6, 0.3, 12, SUPPORT_COLORS.concrete, { position: [0, 0.15, 0] }),
+    cylinder(2.2, 2.2, 0.02, 12, SUPPORT_COLORS.harvesterYellow, { position: [0, 0.31, 0] }),
+    cylinder(2.0, 2.0, 0.03, 12, SUPPORT_COLORS.concrete, { position: [0, 0.32, 0] }),
+  ];
+  const body = EXCHANGE_ROCKET_HEIGHT - 3;
+  parts.push(cylinder(0.75, 0.75, body, 10, white, { position: [0, 1 + body / 2, 0] }));
+  parts.push(cylinder(0.77, 0.77, 0.7, 10, PALETTE.oliveGreen, { position: [0, 1 + body * 0.7, 0] }));
+  parts.push(
+    part(new ConeGeometry(0.75, 2.2, 10), tint(PALETTE.terracotta, rng), { position: [0, 1 + body + 1.1, 0] }),
+  );
+  parts.push(cylinder(0.55, 0.7, 0.9, 10, SUPPORT_COLORS.steelDark, { position: [0, 0.75, 0] }));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    parts.push(
+      box([0.08, 1.8, 1.1], tint(PALETTE.terracotta, rng), {
+        position: [Math.sin(a) * 0.95, 1.4, Math.cos(a) * 0.95],
+        rotation: [0, a, 0],
+      }),
+    );
+  }
+  // The dish on its mast, west of the pad, tilted up towards the sky.
+  const mx = -4.6;
+  for (const [dx, dz] of [
+    [-0.3, -0.3],
+    [0.3, -0.3],
+    [0, 0.35],
+  ] as const) {
+    parts.push(
+      part(new CylinderGeometry(0.05, 0.08, 3.2, 4), SUPPORT_COLORS.steel, {
+        position: [mx + dx * 0.5, 1.6, dz * 0.5],
+        rotation: [dz * 0.12, 0, -dx * 0.12],
+      }),
+    );
+  }
+  const dish = part(new SphereGeometry(1.6, 10, 4, 0, Math.PI * 2, 0, 0.9), SUPPORT_COLORS.steel, {
+    position: [mx, 2.6, 0],
+    rotation: [0.6, 0, 0.3],
+  });
+  parts.push(dish, flipWinding(dish.clone()));
+  parts.push(
+    part(new CylinderGeometry(0.04, 0.04, 1.4, 4), SUPPORT_COLORS.steelDark, {
+      position: [mx - 0.35, 3.6, 0.55],
+      rotation: [0.6, 0, 0.3],
+    }),
+  );
+  return {
+    geometry: mergeParts(parts),
+    colliders: [circleCollider(0, 0, 1.4), circleCollider(mx, 0, 0.6)],
   };
 }
 

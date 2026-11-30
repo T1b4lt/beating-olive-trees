@@ -2,7 +2,7 @@
  * The HUD as data (docs/GAME_DESIGN.md § 8): every string and level the HUD shows, computed from the game state.
  * Pure, so the formatting is unit-tested; `hud.ts` only writes the result into the DOM.
  */
-import { CARRYING } from '../config/carrying.ts';
+import { CARRYING, PIPELINE_MIN_ZONE } from '../config/carrying.ts';
 import { TOOLS } from '../config/tools.ts';
 import { ZONES, zoneOlives } from '../config/zones.ts';
 import { formatNumber, formatRate } from '../core/format.ts';
@@ -64,7 +64,7 @@ export function hudZone(state: GameState): number {
 }
 
 /** Text of a contextual prompt. */
-export function promptText(kind: PromptKind, carried: number): string {
+export function promptText(kind: PromptKind, carried: number, pipelineZone: number = PIPELINE_MIN_ZONE): string {
   switch (kind) {
     case 'deposit':
       return `E: Deposit ${formatNumber(carried)} olives`;
@@ -76,6 +76,8 @@ export function promptText(kind: PromptKind, carried: number): string {
       return 'E: Fast travel (blink beacon)';
     case 'full':
       return 'Basket full: take it to the hopper';
+    case 'full-pipeline':
+      return `Load full: the pipeline takes it from Zone ${pipelineZone} outward (or use a hopper)`;
     case 'gate':
       return 'Gate locked: buy the next zone in shop (Land)';
     case 'locked':
@@ -93,6 +95,7 @@ export function hudView(input: HudInput): HudView {
   const zone = hudZone(state);
   const config = itemAt(ZONES, zone);
   const progress = Math.min(Math.max(zoneProgress(store, zone, zoneOlives(config)), 0), 1);
+  const carrying = itemAt(CARRYING, state.owned.carrying);
   const capacity = carryCapacity(state);
   const tool = itemAt(TOOLS, state.owned.equippedTool);
   const percent = Math.floor(progress * 100);
@@ -100,7 +103,7 @@ export function hudView(input: HudInput): HudView {
     remaining: formatNumber(store.totalRemaining(), state.settings.shortNumbers ? 'short' : 'full'),
     zoneLabel: `${config.id} ${config.name} · ${percent}%`,
     zoneProgress: progress,
-    carryName: itemAt(CARRYING, state.owned.carrying).name,
+    carryName: carrying.name,
     carried: `${formatNumber(state.carried)} / ${formatNumber(capacity)}`,
     carryFraction: capacity > 0 && Number.isFinite(capacity) ? Math.min(state.carried / capacity, 1) : 0,
     carryLevel: carryLevel(state.carried, capacity),
@@ -108,6 +111,8 @@ export function hudView(input: HudInput): HudView {
     toolRate: `${formatNumber(toolRate(state))} olives/s`,
     coins: `${formatNumber(state.coins)} coins`,
     workers: `Workers ${formatRate(workerRate(state))}`,
-    prompt: input.prompt ? promptText(input.prompt, state.carried) : null,
+    prompt: input.prompt
+      ? promptText(input.prompt, state.carried, carrying.autoDeposit?.minZone ?? PIPELINE_MIN_ZONE)
+      : null,
   };
 }

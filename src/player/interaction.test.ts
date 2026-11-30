@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { lookDirection, nearestInteractable, promptFor, type PromptInput } from './interaction.ts';
+import {
+  lookDirection,
+  MAX_INTERACT_ALTITUDE_M,
+  nearestInteractable,
+  promptFor,
+  withPipeline,
+  type PromptInput,
+} from './interaction.ts';
 
 describe('lookDirection', () => {
   it('looks towards -Z at yaw 0 and is normalised', () => {
@@ -28,6 +35,11 @@ describe('nearestInteractable', () => {
     expect(nearestInteractable(points, 2.9, 0)).toBe('shop');
     expect(nearestInteractable(points, 0, 4)).toBeNull();
   });
+
+  it('blocks interactions above the ground-altitude limit', () => {
+    expect(nearestInteractable(points, 0, 0, MAX_INTERACT_ALTITUDE_M)).toBe('hopper');
+    expect(nearestInteractable(points, 0, 0, MAX_INTERACT_ALTITUDE_M + 0.1)).toBeNull();
+  });
 });
 
 describe('promptFor', () => {
@@ -52,5 +64,14 @@ describe('promptFor', () => {
     expect(promptFor({ ...base, aimingAtTree: true, aimBlock: 'empty' })).toBe('bare');
     expect(promptFor({ ...base, aimingAtTree: true, aimBlock: null })).toBe('harvest');
     expect(promptFor(base)).toBeNull();
+  });
+});
+
+describe('withPipeline', () => {
+  it('points a full load at the pipeline when there is one', () => {
+    expect(withPipeline('full', 3)).toBe('full-pipeline');
+    expect(withPipeline('full', null)).toBe('full');
+    expect(withPipeline('harvest', 3)).toBe('harvest');
+    expect(withPipeline(null, 3)).toBeNull();
   });
 });

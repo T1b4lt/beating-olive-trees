@@ -67,4 +67,18 @@ export const SUPPORT_COLORS = {
   strawHat: '#D8BE7A',
   /** The blink beacon's glow (a pale cyan, kept soft so it sits in the warm palette). */
   beaconGlow: '#9FE3E0',
+  /** Fantasy and sci-fi tools (Phase 6): the tuning fork's brass, the harp's gilded frame, the uplink's tablet. */
+  brass: '#C9A24A',
+  harpGold: '#D8B45A',
+  batonWhite: '#EDE8DC',
+  tabletShell: '#3A3F44',
+  tabletBumper: '#D9692B',
+  /** Glows: the fork's sound rings and the harp's strings (warm), the sci-fi screens and drones (cyan). */
+  glowWarm: '#FFE7A8',
+  glowCyan: '#8FE8FF',
+  /** Elder olives: pale gold, lit from within. */
+  elderOlive: '#EAD98A',
+  /** The harvest robots' and drones' white shells and the nanite mist's silver. */
+  robotShell: '#E4E6E1',
+  naniteSilver: '#D8E2E6',
 } as const;

@@ -25,13 +25,13 @@ import { mulberry32, randomRange } from '../core/rng.ts';
 import { jitterVertices, mergeParts, part, segment, shade } from './geometry.ts';
 import { PALETTE, SUPPORT_COLORS } from './palette.ts';
 
-/** Vehicles the player rides (movement upgrades M3–M6). */
-export type RideModel = 'bicycle' | 'moped' | 'quad' | 'pickup';
+/** Vehicles the player rides (movement upgrades M3–M6), and the jetpack's control arms (M8). */
+export type RideModel = 'bicycle' | 'moped' | 'quad' | 'pickup' | 'jetpack';
 
 /** Rides with handlebars (the hands hold the grips). */
 export type HandlebarModel = Exclude<RideModel, 'pickup'>;
 
-/** The ride of each movement index (M1 … M8). Boots, espadrilles and the jetpack (Phase 6) have none. */
+/** The ride of each movement index (M1 … M8). Boots and espadrilles have none. */
 export const RIDE_MODELS: readonly (RideModel | null)[] = [
   null,
   null,
@@ -40,7 +40,7 @@ export const RIDE_MODELS: readonly (RideModel | null)[] = [
   'quad',
   'pickup',
   'pickup', // blink beacons keep the pickup for driving
-  null,
+  'jetpack',
 ];
 
 /** The ride for a movement index, or `null` when the player walks. */
@@ -53,6 +53,7 @@ export const HANDLEBAR_GRIPS: Readonly<Record<HandlebarModel, { x: number; y: nu
   bicycle: { x: 0.3, y: -0.26, z: -0.6 },
   moped: { x: 0.33, y: -0.25, z: -0.62 },
   quad: { x: 0.4, y: -0.27, z: -0.6 },
+  jetpack: { x: 0.36, y: -0.3, z: -0.48 },
 };
 
 /** A wheel standing in the YZ plane (axle along X), `radius` with a tyre of `tube`. */
@@ -133,6 +134,16 @@ export function buildHandlebars(model: HandlebarModel, seed: number): BufferGeom
     }
     parts.push(box([0.42, 0.5, 0.06], paint, [0, -0.72, -0.62], [-0.35, 0, 0]));
     parts.push(wheel(0.25, 0.04, [0, -1.15, -0.95], SUPPORT_COLORS.rubber));
+  } else if (model === 'jetpack') {
+    // Two control arms coming forward from the pack at the hips, each with a throttle grip and a glowing gauge.
+    const paint = shade(SUPPORT_COLORS.steelDark, randomRange(rng, 0.95, 1.1));
+    for (const side of [-1, 1]) {
+      const x = side * grip.x;
+      parts.push(segment([side * 0.45, -0.75, 0.05], [x, grip.y - 0.05, grip.z + 0.05], 0.025, 0.02, 5, paint));
+      parts.push(segment([x, grip.y - 0.06, grip.z], [x, grip.y + 0.04, grip.z], 0.02, 0.02, 5, SUPPORT_COLORS.rubber));
+      parts.push(box([0.05, 0.03, 0.06], SUPPORT_COLORS.motorOrange, [x, grip.y - 0.075, grip.z - 0.01]));
+      parts.push(box([0.03, 0.012, 0.03], SUPPORT_COLORS.glowCyan, [x, grip.y - 0.055, grip.z - 0.02]));
+    }
   } else {
     const paint = shade(SUPPORT_COLORS.harvesterYellow, randomRange(rng, 0.92, 1.05));
     parts.push(...bar(grip, SUPPORT_COLORS.steelDark));

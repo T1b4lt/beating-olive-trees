@@ -48,7 +48,7 @@ export interface Input {
 }
 
 /**
- * Decodes WASD / arrows, Shift and Space into a {@link MoveIntent}. Opposite keys cancel out. Pure, so it is easy to
+ * Decodes WASD / arrows, Shift, Space and C (the jetpack's descent) into a {@link MoveIntent}. Opposite keys cancel out. Pure, so it is easy to
  * test and reuse.
  */
 export function intentFromKeys(isDown: (code: string) => boolean): MoveIntent {
@@ -58,6 +58,8 @@ export function intentFromKeys(isDown: (code: string) => boolean): MoveIntent {
     right: axis(isDown('KeyD') || isDown('ArrowRight'), isDown('KeyA') || isDown('ArrowLeft')),
     sprint: isDown('ShiftLeft') || isDown('ShiftRight'),
     jump: isDown('Space'),
+    // Not Ctrl: Ctrl+W would close the browser tab while flying forward.
+    descend: isDown('KeyC'),
   };
 }
 

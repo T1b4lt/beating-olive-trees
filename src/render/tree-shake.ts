@@ -54,6 +54,12 @@ export const TOOL_SHAKE: Readonly<Record<ToolModel, number>> = {
   'trunk-shaker': 0.035,
   'umbrella-shaker': 0.035,
   straddle: 0.025,
+  // The area tools shake a handful of the trees they work on near the player (render/area-effects.ts).
+  'tuning-fork': 0.015,
+  'gravity-harp': 0.01,
+  'swarm-baton': 0.012,
+  'orbital-uplink': 0.03,
+  'chrono-vara': 0.02,
 };
 
 /**

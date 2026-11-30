@@ -23,12 +23,17 @@ export function lookDirection(yaw: number, pitch: number): Vec3 {
   return { x: -Math.sin(yaw) * cos, y: Math.sin(pitch), z: -Math.cos(yaw) * cos };
 }
 
-/** The closest interaction point within its radius of (`x`, `z`), or `null`. */
+/** Maximum height above the ground at which ground interaction points can be used, in metres. */
+export const MAX_INTERACT_ALTITUDE_M = 2;
+
+/** The closest interaction point within its radius of (`x`, `z`), or `null` (also `null` above {@link MAX_INTERACT_ALTITUDE_M}). */
 export function nearestInteractable(
   points: readonly InteractionPoint[],
   x: number,
   z: number,
+  altitude = 0,
 ): InteractableKind | null {
+  if (altitude > MAX_INTERACT_ALTITUDE_M) return null;
   let best: InteractableKind | null = null;
   let bestDistance = Infinity;
   for (const point of points) {
@@ -43,7 +48,7 @@ export function nearestInteractable(
 
 /** Which contextual prompt to show above the crosshair (the HUD turns it into text). */
 export type PromptKind =
-  'deposit' | 'hopper-empty' | 'shop' | 'beacon' | 'full' | 'gate' | 'locked' | 'bare' | 'harvest';
+  'deposit' | 'hopper-empty' | 'shop' | 'beacon' | 'full' | 'full-pipeline' | 'gate' | 'locked' | 'bare' | 'harvest';
 
 /** What {@link promptFor} decides from. */
 export interface PromptInput {
@@ -80,4 +85,13 @@ export function promptFor(input: PromptInput): PromptKind | null {
     default:
       return 'harvest';
   }
+}
+
+/**
+ * With the pneumatic pipeline (C10) a full load does not need a walk to a hopper: the pipeline takes it in the
+ * owned zones from Z3 outward, so the "full" prompt says so. `pipelineZone` is the pipeline's lowest zone, or `null`
+ * without a zone-bound auto-deposit (no pipeline, or the pocket-dimension sack, which is never full). Pure.
+ */
+export function withPipeline(kind: PromptKind | null, pipelineZone: number | null): PromptKind | null {
+  return kind === 'full' && pipelineZone !== null ? 'full-pipeline' : kind;
 }

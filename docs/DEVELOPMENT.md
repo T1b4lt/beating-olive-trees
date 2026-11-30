@@ -103,7 +103,8 @@ set to `/beating-olive-trees/`.
   `__bot.layout` and `__bot.trees` (the grove index: `byId`, `raycast`, `treesInRadius`, `treesInCone`,
   `nearestTrees`), and `__bot.perf()` (draw calls, triangles, CPU and frame time, streaming counters). Phase 5
   adds `__bot.rig()` (the first-person rig on screen, `tool:<model>` or `ride:<model>`, and the straddle cab's camera
-  lift). Scripted runs that edit sources while a page is open lose it to the dev server's reload: run them against a
+  lift). Phase 6 adds `__bot.area()` (the area tool's circle, target count and drawn effects) and
+  `__bot.walk(forward, right, vertical)`, where `vertical` +1 holds `Space` and −1 holds `C` (the jetpack). Scripted runs that edit sources while a page is open lose it to the dev server's reload: run them against a
   server started with `hmr: false` (a small Vite config whose `root` is the repository).
 - Headless Chrome renders with SwiftShader (on the CPU), so a frame there takes 300–500 ms: scripted runs should wait
   for frames (`requestAnimationFrame`) rather than fixed sleeps, or two teleports can land in the same frame.

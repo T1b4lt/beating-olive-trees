@@ -21,6 +21,7 @@ import {
 } from 'three';
 import { buildNetRoller, buildNetSheet } from '../assets/nets.ts';
 import type { ToolModel } from '../assets/tools.ts';
+import type { Targeting } from '../config/tools.ts';
 
 /** Seconds for a sheet to spread out under a new tree. */
 export const NET_SPREAD_S = 0.6;
@@ -45,9 +46,21 @@ export function netRadius(canopyRadius: number): number {
   return Math.max(1.5, canopyRadius * NET_REACH);
 }
 
-/** Whether nets show: some owned, and a tool that uses them without catching the olives itself. */
-export function netsShown(tier: number, tool: ToolModel, usesNets: boolean): boolean {
-  return tier > 0 && usesNets && tool !== 'umbrella-shaker' && tool !== 'straddle';
+/** Whether nets show: some owned, and a single-tree or cone tool that uses them without catching the olives itself. */
+export function netsShown(
+  tier: number,
+  tool: ToolModel,
+  usesNets: boolean,
+  targeting: Targeting['mode'] = 'single',
+): boolean {
+  return (
+    tier > 0 &&
+    usesNets &&
+    tool !== 'umbrella-shaker' &&
+    tool !== 'straddle' &&
+    targeting !== 'area' &&
+    targeting !== 'zone'
+  );
 }
 
 /**
