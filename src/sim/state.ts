@@ -80,6 +80,11 @@ export interface GameState {
   stats: LifetimeStats;
   /** `timePlayedS` at which the game was completed, or `null`. */
   completedAt: number | null;
+  /**
+   * Whether the player picked the last olive left on Grandpa's Tree after the end (docs/GAME_DESIGN.md § 10): the
+   * final action of the game, after which the final statistics and the credits show.
+   */
+  lastOlivePicked: boolean;
   /** Player settings. */
   settings: Settings;
 }
@@ -119,6 +124,7 @@ export function createInitialState(options: InitialStateOptions = {}): GameState
     milestones: [],
     stats: { harvested: 0, earned: 0, distanceM: 0, purchases: 0, workersSold: 0, refunded: 0 },
     completedAt: null,
+    lastOlivePicked: false,
     settings: options.settings
       ? sanitizeSettings({ ...DEFAULT_SETTINGS, ...options.settings })
       : { ...DEFAULT_SETTINGS },
