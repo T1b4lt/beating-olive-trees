@@ -134,6 +134,21 @@ describe('createTreeMaterial', () => {
     expect(shader.uniforms.treeShakes).toBe(shakes.uniforms.treeShakes);
     material.dispose();
   });
+
+  it('tints the Zone 5 ring deeper, by the trunk position', () => {
+    const material = createTreeMaterial(undefined, { overloadRing: [1_577, 4_253] });
+    const shader = {
+      uniforms: {},
+      vertexShader: ShaderLib.standard.vertexShader,
+      fragmentShader: ShaderLib.standard.fragmentShader,
+    } as unknown as WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader, {} as WebGLRenderer);
+    expect(shader.vertexShader).toContain('treeOverload');
+    const ring = (shader.uniforms as Record<string, { value: { x: number; y: number } }>).treeOverloadRing;
+    expect(ring?.value.x).toBe(1_577);
+    expect(ring?.value.y).toBe(4_253);
+    material.dispose();
+  });
 });
 
 describe('createTreeDepthMaterial', () => {

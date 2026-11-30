@@ -28,6 +28,7 @@ import {
   Quaternion,
   RGBADepthPacking,
   Sphere,
+  Vector2,
   Vector3,
   Vector4,
   type BufferGeometry,
@@ -171,24 +172,45 @@ function patchShake(shader: WebGLProgramParametersWithUniforms, shake: TreeShake
     .replace('#include <begin_vertex>', SHAKE_VERTEX_GLSL);
 }
 
+/** Options of {@link createTreeMaterial}. */
+export interface TreeMaterialOptions {
+  /**
+   * The ring of Zone 5, "The Sea of Olives" (inner and outer radius from the origin, metres): its loaded trees are
+   * tinted a deeper purple, impossibly heavy with fruit. The trees are told apart by their trunk position on the GPU,
+   * so no instance data is needed.
+   */
+  readonly overloadRing?: readonly [number, number];
+}
+
+/** How much deeper (and more purple) a loaded leaf is: a grove tree, and a Zone 5 tree. */
+export const LOADED_TINT = [0.8, 0.72, 0.84] as const;
+export const OVERLOADED_TINT = [0.6, 0.46, 0.66] as const;
+
 /**
  * The tree material: the shared flat, vertex-coloured look, plus a tint from the instance colour's red channel,
  * read as the tree's remaining fraction. Leaves (vertices greener than red) go from dark and loaded (1) to plain
- * silver-green (0); bark is untouched. With `shake` (render/tree-shake.ts) the instances standing on a shake slot sway.
+ * silver-green (0); bark is untouched; Zone 5's loaded trees are darker still ({@link TreeMaterialOptions}). With
+ * `shake` (render/tree-shake.ts) the instances standing on a shake slot sway.
  */
-export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMaterial {
+export function createTreeMaterial(shake?: TreeShakeUniforms, options: TreeMaterialOptions = {}): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
   const harvested = new Color(PALETTE.leafSilver);
   const leaf = new Color(PALETTE.leaf);
   const leafLuma = 0.2126 * leaf.r + 0.7152 * leaf.g + 0.0722 * leaf.b;
   // Without a shake controller the slots stay empty (amplitude 0), so the same shader works everywhere.
   const shakeUniforms = shake ?? stillShakes();
+  // An empty ring (inner > outer) when there is no Zone 5.
+  const ring = options.overloadRing ?? [1, 0];
   material.onBeforeCompile = (shader) => {
     shader.uniforms.treeHarvested = { value: harvested };
     shader.uniforms.treeLeafLuma = { value: leafLuma };
+    shader.uniforms.treeOverloadRing = { value: new Vector2(ring[0], ring[1]) };
     patchShake(shader, shakeUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 treeHarvested;\nuniform float treeLeafLuma;`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nuniform vec3 treeHarvested;\nuniform float treeLeafLuma;\nuniform vec2 treeOverloadRing;`,
+      )
       .replace(
         '#include <color_vertex>',
         /* glsl */ `
@@ -199,8 +221,15 @@ export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMater
     float treeRemaining = clamp( instanceColor.r, 0.0, 1.0 );
     float treeLeaf = step( vColor.r * 1.05, vColor.g );
     float treeShade = dot( vColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / treeLeafLuma;
-    // Loaded: a deeper, slightly purple green (olive clusters). Harvested: plain silver-green.
-    vec3 treeLoaded = vColor.rgb * vec3( 0.8, 0.72, 0.84 );
+    // Loaded: a deeper, slightly purple green (olive clusters), darker still in the Sea of Olives (Zone 5).
+    // Harvested: plain silver-green.
+    #ifdef USE_INSTANCING
+      float treeRadius = length( ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xz );
+      float treeOverload = step( treeOverloadRing.x, treeRadius ) * step( treeRadius, treeOverloadRing.y );
+    #else
+      float treeOverload = 0.0;
+    #endif
+    vec3 treeLoaded = vColor.rgb * mix( vec3( ${LOADED_TINT.join(', ')} ), vec3( ${OVERLOADED_TINT.join(', ')} ), treeOverload );
     vec3 treeBare = treeHarvested * treeShade * 0.92;
     vColor.rgb = mix( vColor.rgb, mix( treeBare, treeLoaded, treeRemaining ), treeLeaf );
   #endif
@@ -208,7 +237,7 @@ export function createTreeMaterial(shake?: TreeShakeUniforms): MeshStandardMater
 `,
       );
   };
-  material.customProgramCacheKey = () => 'tree-remaining-tint-shake';
+  material.customProgramCacheKey = () => 'tree-remaining-tint-shake-overload';
   return material;
 }
 

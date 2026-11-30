@@ -7,6 +7,10 @@
  * The nearest {@link FINE_OLIVE_TREES} use the detailed olive (80 triangles), the others an 8-triangle octahedron (a
  * pixel or two on screen at that distance), so the olive layer stays within the triangle budget. Each pooled tree owns a fixed block of instances; hidden olives get
  * a zero scale, so updating a tree only rewrites its own block. Trees entering or leaving the pool never pop.
+ *
+ * Phase 6 gives the last zones their look ({@link oliveLook}): Zone 5's trees are impossibly loaded with big, dark
+ * olives, and Zone 6's Elder olives are pale gold and glow (the olive material lights bright olives from within,
+ * {@link createOliveMaterial}).
  */
 import {
   Color,
@@ -14,12 +18,14 @@ import {
   Group,
   InstancedMesh,
   Matrix4,
+  MeshStandardMaterial,
   Quaternion,
   Vector3,
   type BufferGeometry,
   type Material,
 } from 'three';
 import { buildOliveGeometry, OLIVE_COLORS, oliveMix, pickOliveVariant } from '../assets/olive.ts';
+import { PALETTE, SUPPORT_COLORS } from '../assets/palette.ts';
 import { cachedCanopyOliveSlots } from '../assets/olive-slots.ts';
 import { mulberry32, shuffled } from '../core/rng.ts';
 import type { Vec3 } from '../world/spatial.ts';
@@ -48,10 +54,65 @@ export function visibleOliveCount(remaining: number, initial: number, max: numbe
   return Math.min(max, Math.ceil((max * Math.min(remaining, initial)) / initial));
 }
 
+/** How a zone's olives look: the ripeness skew, the size, and a colour that replaces the mix (the Elder gold). */
+export interface OliveLook {
+  /** Shift of the ripeness mix towards ripe, dark olives, 0–1 (`oliveMix`). */
+  readonly darkSkew: number;
+  /** Size multiplier of the olives on the tree. */
+  readonly scale: number;
+  /** One colour for every olive (sRGB hex), or `null` for the seeded ripe / veraison / green mix. */
+  readonly color: string | null;
+}
+
+/** The Sea of Olives and the Elder Grove (docs/GAME_DESIGN.md § 5.2). */
+const SEA_ZONE = 5;
+const ELDER_ZONE = 6;
+
+/**
+ * The olives' look in a zone: Zone 5 skews dark and shows them bigger (impossibly loaded), Zone 6 shows large,
+ * pale-gold Elder olives that glow. Every other zone keeps the seeded mix at the normal size. Pure.
+ */
+export function oliveLook(zone: number): OliveLook {
+  if (zone === SEA_ZONE) return { darkSkew: 0.6, scale: 1.35, color: null };
+  if (zone >= ELDER_ZONE) return { darkSkew: 0, scale: 2.2, color: SUPPORT_COLORS.elderOlive };
+  return { darkSkew: 0, scale: 1, color: null };
+}
+
+/** Brighter olives than this (relative luminance of the linear colour) glow: only the Elder gold is that bright. */
+export const OLIVE_GLOW_LUMA = 0.35;
+
+/**
+ * The olive material: the shared flat, vertex-coloured look, plus a glow from within for bright olives (the Elder
+ * gold, see {@link OLIVE_GLOW_LUMA}), tinted like the Elder glow of docs/ART_DIRECTION.md § 2. The ripe, veraison and
+ * green olives are far darker, so they are untouched. The caller owns the material.
+ */
+export function createOliveMaterial(): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.6, metalness: 0 });
+  const glow = new Color(PALETTE.elderGlow);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.oliveGlow = { value: glow };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform vec3 oliveGlow;`)
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `#include <emissivemap_fragment>
+#if defined( USE_COLOR )
+  float oliveLuma = dot( vColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+  totalEmissiveRadiance += oliveGlow * smoothstep( ${OLIVE_GLOW_LUMA.toFixed(2)}, ${(OLIVE_GLOW_LUMA + 0.15).toFixed(2)}, oliveLuma ) * 0.55;
+#endif
+`,
+      );
+  };
+  material.customProgramCacheKey = () => 'olive-glow';
+  return material;
+}
+
 /** A tree that carries representative olives. */
 export interface OliveTree {
   /** Tree id in the `TreeStore`. */
   readonly id: number;
+  /** The tree's zone (its olives' look, {@link oliveLook}). */
+  readonly zone: number;
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -159,7 +220,6 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
   const up = new Vector3(0, 1, 0);
   const oliveRotation = new Quaternion();
   const euler = new Euler();
-  const one = new Vector3(1, 1, 1);
 
   const meshOf = (fine: boolean): InstancedMesh => (fine ? fineMesh : coarseMesh);
 
@@ -172,7 +232,10 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
       new Vector3(tree.scale, tree.scale, tree.scale),
     );
     const rng = mulberry32(tree.seed ^ 0x51f7);
-    const mix = oliveMix(tree.seed);
+    const look = oliveLook(tree.zone);
+    const mix = oliveMix(tree.seed, look.darkSkew);
+    const size = new Vector3(look.scale, look.scale, look.scale);
+    const fixed = look.color === null ? null : new Color(look.color);
     const shared = cachedCanopyOliveSlots(tree.geometry, OLIVES_PER_TREE, SLOT_SEED);
     return shuffled(shared, rng).map((s): Slot => {
       const position = new Vector3(s.x, s.y, s.z).applyMatrix4(treeMatrix);
@@ -180,8 +243,9 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
       // Olives hang: the long axis (local Z) points roughly down, with a seeded tilt.
       euler.set(Math.PI / 2 + (rng() - 0.5) * 0.8, rng() * Math.PI * 2, (rng() - 0.5) * 0.8);
       oliveRotation.setFromEuler(euler);
-      const matrix = new Matrix4().compose(position, oliveRotation, one);
-      const color = new Color(OLIVE_COLORS[pickOliveVariant(mix, rng())]);
+      const matrix = new Matrix4().compose(position, oliveRotation, size);
+      const variant = OLIVE_COLORS[pickOliveVariant(mix, rng())];
+      const color = fixed ? fixed.clone() : new Color(variant);
       return { position, normal, matrix, color };
     });
   };
