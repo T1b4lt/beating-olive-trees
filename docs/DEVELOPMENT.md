@@ -101,7 +101,10 @@ set to `/beating-olive-trees/`.
   Phase 4 adds `__bot.walk(forward, right)` and `__bot.wheel(steps)` (keys and the wheel need the pointer lock),
   `__bot.teleportTo('Z5')` (or any name in `__bot.teleportTargets`), `__bot.hover(height)`, `__bot.unlockAllZones()`,
   `__bot.layout` and `__bot.trees` (the grove index: `byId`, `raycast`, `treesInRadius`, `treesInCone`,
-  `nearestTrees`), and `__bot.perf()` (draw calls, triangles, CPU and frame time, streaming counters).
+  `nearestTrees`), and `__bot.perf()` (draw calls, triangles, CPU and frame time, streaming counters). Phase 5
+  adds `__bot.rig()` (the first-person rig on screen, `tool:<model>` or `ride:<model>`, and the straddle cab's camera
+  lift). Scripted runs that edit sources while a page is open lose it to the dev server's reload: run them against a
+  server started with `hmr: false` (a small Vite config whose `root` is the repository).
 - Headless Chrome renders with SwiftShader (on the CPU), so a frame there takes 300–500 ms: scripted runs should wait
   for frames (`requestAnimationFrame`) rather than fixed sleeps, or two teleports can land in the same frame.
 - The game starts behind a "Click to play" screen because pointer lock needs a user gesture. After pressing Esc,
