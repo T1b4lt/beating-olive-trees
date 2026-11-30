@@ -286,7 +286,7 @@ export interface CabParts {
 }
 
 /** Where the clamp arm's pivot sits in camera space. */
-export const CAB_ARM_PIVOT = [0.75, -1.0, -1.3] as const;
+export const CAB_ARM_PIVOT = [0.7, -0.95, -1.4] as const;
 
 /** Where the umbrella's centre sits in camera space (around the clamped trunk ahead). */
 export const CAB_UMBRELLA_CENTRE = [0.4, -1.25, -4.2] as const;
@@ -300,17 +300,17 @@ function tractorCab(paint: ColorRepresentation, rng: () => number): BufferGeomet
   const parts: BufferGeometry[] = [];
   // A-pillars leaning back, and the roof edge across the top.
   for (const side of [-1, 1]) {
-    parts.push(segment([side * 0.78, -0.55, -0.85], [side * 0.72, 0.65, -0.55], 0.035, 0.035, 4, frame));
-    parts.push(segment([side * 0.9, -0.6, 0.1], [side * 0.9, 0.7, 0.05], 0.035, 0.035, 4, frame));
+    parts.push(segment([side * 0.8, -0.6, -0.95], [side * 0.72, 0.5, -0.9], 0.035, 0.035, 4, frame));
+    parts.push(segment([side * 0.95, -0.6, 0.1], [side * 0.9, 0.55, 0.05], 0.035, 0.035, 4, frame));
   }
-  parts.push(segment([-0.75, 0.66, -0.56], [0.75, 0.66, -0.56], 0.04, 0.04, 4, frame));
-  parts.push(part(new BoxGeometry(1.9, 0.06, 0.8), shade(paint, 0.9), { position: [0, 0.72, -0.2] }));
+  parts.push(segment([-0.74, 0.49, -0.9], [0.74, 0.49, -0.9], 0.04, 0.04, 4, frame));
+  parts.push(part(new BoxGeometry(1.9, 0.06, 1.0), shade(paint, 0.9), { position: [0, 0.56, -0.4] }));
   // Dashboard, steering column and wheel.
-  parts.push(part(new BoxGeometry(1.4, 0.18, 0.3), SUPPORT_COLORS.rubber, { position: [0, -0.52, -0.78] }));
-  parts.push(segment([0, -0.6, -0.72], [0, -0.38, -0.5], 0.025, 0.025, 5, SUPPORT_COLORS.steelDark));
+  parts.push(part(new BoxGeometry(1.4, 0.16, 0.3), SUPPORT_COLORS.rubber, { position: [0, -0.44, -0.85] }));
+  parts.push(segment([0, -0.5, -0.8], [0, -0.32, -0.64], 0.025, 0.025, 5, SUPPORT_COLORS.steelDark));
   parts.push(
     part(new TorusGeometry(0.17, 0.018, 4, 12), SUPPORT_COLORS.rubber, {
-      position: [0, -0.36, -0.48],
+      position: [0, -0.3, -0.62],
       rotation: [-0.9, 0, 0],
     }),
   );
@@ -370,20 +370,20 @@ function straddleCab(rng: () => number): BufferGeometry[] {
   const frame = SUPPORT_COLORS.rubber;
   const parts: BufferGeometry[] = [];
   for (const side of [-1, 1]) {
-    parts.push(segment([side * 0.85, -0.7, -0.95], [side * 0.8, 0.6, -0.7], 0.04, 0.04, 4, frame));
-    // The machine's legs, straddling the row, going down out of view.
-    parts.push(segment([side * 1.4, -0.9, -0.6], [side * 1.6, -3.2, -1.6], 0.14, 0.12, 6, yellow));
-    parts.push(part(new BoxGeometry(0.5, 0.5, 1.6), yellow, { position: [side * 1.35, -1.0, -0.4] }));
+    parts.push(segment([side * 0.85, -0.7, -1.0], [side * 0.78, 0.52, -0.95], 0.04, 0.04, 4, frame));
+    // The machine's front legs, straddling the row, going down to the ground ahead.
+    parts.push(segment([side * 1.4, -0.95, -2.3], [side * 1.55, -2.6, -2.6], 0.14, 0.12, 6, yellow));
+    parts.push(part(new BoxGeometry(0.5, 0.45, 1.8), yellow, { position: [side * 1.35, -0.95, -1.4] }));
   }
-  parts.push(segment([-0.8, 0.61, -0.71], [0.8, 0.61, -0.71], 0.045, 0.045, 4, frame));
-  parts.push(part(new BoxGeometry(2.2, 0.08, 1.2), yellow, { position: [0, 0.68, -0.25] }));
+  parts.push(segment([-0.8, 0.5, -0.96], [0.8, 0.5, -0.96], 0.045, 0.045, 4, frame));
+  parts.push(part(new BoxGeometry(2.2, 0.08, 1.4), yellow, { position: [0, 0.58, -0.4] }));
   // The low window frame (the view down to the hedgerow) and the dashboard with a joystick.
-  parts.push(segment([-0.8, -0.72, -0.96], [0.8, -0.72, -0.96], 0.04, 0.04, 4, frame));
-  parts.push(part(new BoxGeometry(1.2, 0.12, 0.3), SUPPORT_COLORS.rubber, { position: [0, -0.62, -0.75] }));
-  parts.push(segment([0.42, -0.6, -0.65], [0.42, -0.45, -0.6], 0.012, 0.012, 4, SUPPORT_COLORS.steelDark));
-  parts.push(part(new BoxGeometry(0.05, 0.05, 0.05), SUPPORT_COLORS.tractorRed, { position: [0.42, -0.43, -0.6] }));
+  parts.push(segment([-0.8, -0.46, -1.0], [0.8, -0.46, -1.0], 0.04, 0.04, 4, frame));
+  parts.push(part(new BoxGeometry(1.2, 0.12, 0.3), SUPPORT_COLORS.rubber, { position: [0, -0.46, -0.8] }));
+  parts.push(segment([0.42, -0.42, -0.72], [0.42, -0.3, -0.68], 0.012, 0.012, 4, SUPPORT_COLORS.steelDark));
+  parts.push(part(new BoxGeometry(0.05, 0.05, 0.05), SUPPORT_COLORS.tractorRed, { position: [0.42, -0.28, -0.68] }));
   // The front beam that crosses over the row below the cab.
-  parts.push(part(new BoxGeometry(3.4, 0.3, 0.35), yellow, { position: [0, -1.55, -2.0] }));
+  parts.push(part(new BoxGeometry(3.2, 0.3, 0.35), yellow, { position: [0, -1.0, -2.35] }));
   return parts;
 }
 
