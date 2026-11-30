@@ -127,10 +127,15 @@ src/
 │   ├── fast-travel.ts  fast-travel-view.ts # The blink beacons' fast-travel list + its pure key handling
 │   ├── menus.ts  menus-view.ts # Title screen, pause menu, settings, credits and New Game confirmation
 │   ├── save-indicator.ts   # Subtle top-right "Saving…" / "Saved" / "Save failed" badge
+│   ├── i18n-dom.ts         # translated(): static labels marked with data-i18n, rewritten on a language change
 │   ├── loading.ts          # Loading screen while the layout worker plants the grove
 │   ├── dom.ts              # Tiny DOM helpers
 │   ├── stats-overlay.ts  ending.ts
 │   └── styles.css          # (today: src/style.css)
+├── i18n/                   # Languages (Phase 8): English and Spanish catalogues, active language, t()
+│   ├── i18n.ts             # setLanguage(), t(key, params), itemName(), zoneName(), milestoneText(), number styles
+│   ├── messages.en.ts      # English catalogue: the reference shape (`Messages`)
+│   └── messages.es.ts      # Spanish catalogue, typed as `Messages` (same keys, checked by tsc)
 ├── audio/
 │   └── audio.ts            # WebAudio: procedural SFX and ambient layers
 └── persistence/
@@ -144,6 +149,8 @@ scripts/
 Dependency rules, enforced by review and kept simple:
 
 - `core` and `config` depend on nothing.
+- `i18n` depends on `core` and `config` only. `ui`, `game.ts`, `main.ts` and `scripts/` use it; `sim`, `world` and
+  `render` never do (they deal in ids and numbers, and `game.ts` passes texts in, such as the shop sign).
 - `sim` depends on `core`, `config`, and **interfaces** from `world` (never on `render`, `ui` or `player`).
 - `render`, `ui`, `audio` and `player` read state and listen to events. They never change economy state directly;
   they call `sim` functions or send commands.
@@ -536,3 +543,33 @@ mesh or one instanced mesh per layer, built once and toggled.
   colliders above 20 m.
 - **Glowing olives**: `createOliveMaterial` adds an emissive term for olives brighter than `OLIVE_GLOW_LUMA`; only the
   Elder gold is that bright, so one material serves every zone.
+
+## 13. Internationalisation (Phase 8)
+
+The game is fully playable in **English** and **Spanish** (`Language = 'en' | 'es'` in `config/settings.ts`).
+
+- **Catalogues**: `i18n/messages.en.ts` is the reference; its type is `Messages`, and `messages.es.ts` is typed as
+  `Messages`, so a missing or extra key fails the type check. `i18n.test.ts` also checks that every item, zone and
+  milestone of `config/` has a text in each language, that no text is empty, and that every translation has the same
+  `{placeholders}` as the English one.
+- **No texts in `config/`**: the data tables keep ids and numbers only. Item names and flavour lines (`items.T3`),
+  zone names (`zones.Z3`) and milestone toasts (`milestones['harvested-1k']`) are looked up by id
+  (`itemName(id)`, `zoneName(index)`, `milestoneText(id)`).
+- **One language per name**: names are never mixed. English names are fully English (`Day labourer`, `Wooden
+beating pole`, `The Farmhouse Estate`) and Spanish names fully Spanish (`Jornalero`, `Vara de madera`, `La Finca
+del Cortijo`); no translation in brackets.
+- **Lookup**: `t('menu.continue')`, `t('units.coins', { n })`. `MessageKey` is the union of the dotted paths of the
+  catalogue's string leaves, so a typo in a key is a type error.
+- **Active language**: one per page. `setLanguage()` also switches the **number style** of `core/format.ts`
+  (`setNumberStyle`): English `6,207,705,060,500`, `1.25 M`, `12.0 B`, `1.00 T`, `2.00 Qa`; Spanish
+  `6.207.705.060.500`, `1,25 M`, `12,0 mil M`, `1,00 B` (a Spanish _billón_ is 10¹²), `2,00 mil B`.
+- **Choosing the language**: a `language` setting (Settings → Language), saved with the other settings. On a first
+  launch without stored settings the browser's preferred languages pick it (`detectLanguage(navigator.languages)`,
+  anything else falls back to English). `main.ts` sets it before the loading screen.
+- **Live switching**: `onLanguageChange()` listeners redraw the UI. Static labels are created with
+  `translated(element, { text, title, 'aria-label' })` (`ui/i18n-dom.ts`), which stores the keys in `data-i18n*`
+  attributes, and `applyTranslations(root)` rewrites them. Views that build texts from the state (HUD, shop cards,
+  menus' summary, fast-travel list) are simply recomputed. `game.ts` also updates `<html lang>`, the page title and
+  the shop's chalkboard sign (`drawChalkboard`).
+- **Out of scope**: the `?debug` panel and the balance simulator stay in English; technical details inside error
+  messages (save validation) are not translated, only the sentence around them.

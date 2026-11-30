@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguage } from '../i18n/i18n.ts';
 import { estimatedIncome } from '../sim/income.ts';
 import { buy } from '../sim/shop.ts';
 import { createTestContext } from '../sim/test-utils.ts';
 import { landShortfall } from '../sim/softlock.ts';
-import { keyStat, OUT_OF_OLIVES_HINT, outOfOlivesHint, SHOP_TAB_IDS, sellView, shopCards } from './shop-view.ts';
+import {
+  keyStat,
+  outOfOlivesHint,
+  outOfOlivesText,
+  SHOP_TAB_IDS,
+  sellView,
+  shopCards,
+  shopTabLabel,
+} from './shop-view.ts';
 import { findItem } from '../sim/shop.ts';
 
 /** Looks up an item that must exist. */
@@ -103,8 +112,8 @@ describe('worker sell-back', () => {
     expect(outOfOlivesHint(landShortfall(ctx.state, ctx.store))).toBe(''); // no worker to sell
     ctx.state.owned.workers[0] = 1;
     const shortfall = landShortfall(ctx.state, ctx.store);
-    expect(outOfOlivesHint(shortfall)).toBe(OUT_OF_OLIVES_HINT);
-    expect(shopCards('land', ctx.state, 0, shortfall)[0]).toMatchObject({ id: 'Z1', note: OUT_OF_OLIVES_HINT });
+    expect(outOfOlivesHint(shortfall)).toBe(outOfOlivesText());
+    expect(shopCards('land', ctx.state, 0, shortfall)[0]).toMatchObject({ id: 'Z1', note: outOfOlivesText() });
     expect(shopCards('land', ctx.state, 0)[0]?.note).toBe('Not affordable yet');
     expect(outOfOlivesHint(null)).toBe('');
   });
@@ -144,5 +153,22 @@ describe('sellView', () => {
       earned: '1,284 coins',
       carriedNote: '3 olives still in your load: deposit them first',
     });
+  });
+});
+
+describe('shop in Spanish', () => {
+  afterEach(() => setLanguage('en'));
+
+  it('translates tabs, cards, stats and the Sell tab', () => {
+    setLanguage('es');
+    expect(shopTabLabel('land')).toBe('Tierras');
+    const { state } = createTestContext();
+    const cards = shopCards('tools', state, 1);
+    expect(cards[0]).toMatchObject({ name: 'Manos desnudas', note: 'Equipado' });
+    expect(cards[1]).toMatchObject({ name: 'Rastrillo de mano', price: '40 monedas' });
+    expect(cards[2]).toMatchObject({ note: 'Después de Rastrillo de mano' });
+    expect(keyStat(item('N1'), state)).toBe('×1,5 ritmo con herramientas que usan mantos');
+    state.storage = 12_345;
+    expect(sellView(state).storage).toBe('12,3 mil aceitunas');
   });
 });

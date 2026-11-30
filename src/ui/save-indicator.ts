@@ -2,6 +2,7 @@
  * Subtle autosave / manual-save status badge in the top-right corner of the screen.
  */
 import type { SaveStatus } from '../persistence/storage.ts';
+import { t } from '../i18n/i18n.ts';
 import { el, setText } from './dom.ts';
 
 /** How long "Saved" stays visible before fading out, in milliseconds. */
@@ -38,15 +39,15 @@ export function createSaveIndicator(root: HTMLElement): SaveIndicator {
       element.hidden = false;
       element.dataset.status = status;
       if (status === 'saving') {
-        setText(element, 'Saving…');
+        setText(element, t('save.saving'));
       } else if (status === 'saved') {
-        setText(element, 'Saved');
+        setText(element, t('save.saved'));
         hideTimer = win.setTimeout(() => {
           hideTimer = null;
           element.hidden = true;
         }, SAVE_INDICATOR_HOLD_MS);
       } else {
-        setText(element, 'Save failed');
+        setText(element, t('save.failed'));
         hideTimer = win.setTimeout(() => {
           hideTimer = null;
           element.hidden = true;

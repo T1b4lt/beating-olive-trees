@@ -214,6 +214,7 @@ describe('persistence/save', () => {
         musicVolume: Number.NaN,
         quality: 'ultra',
         shortNumbers: true,
+        language: 'klingon',
       }),
     ).toEqual({
       sensitivity: 3,
@@ -224,6 +225,8 @@ describe('persistence/save', () => {
       musicVolume: DEFAULT_SETTINGS.musicVolume,
       quality: 'medium',
       shortNumbers: true,
+      language: 'en',
     });
+    expect(sanitizeSettings({ language: 'ES' }).language).toBe('es');
   });
 });

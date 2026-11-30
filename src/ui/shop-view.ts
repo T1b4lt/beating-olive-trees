@@ -1,6 +1,7 @@
 /**
  * The shop as data (docs/GAME_DESIGN.md § 6.1): tabs, item cards and the Sell tab, computed from the game state with
- * the simulation's shop and economy functions. Pure, so it is unit-tested; `shop.ts` renders it.
+ * the simulation's shop and economy functions, with texts in the active language (`src/i18n/`). Pure, so it is
+ * unit-tested; `shop.ts` renders it.
  */
 import { CARRYING } from '../config/carrying.ts';
 import { LAND } from '../config/land.ts';
@@ -10,7 +11,8 @@ import { TOOLS } from '../config/tools.ts';
 import { AUTO_SELL, VALUES } from '../config/value.ts';
 import { WORKERS } from '../config/workers.ts';
 import { ZONES } from '../config/zones.ts';
-import { formatDuration, formatNumber } from '../core/format.ts';
+import { formatDuration, formatFixed, formatNumber } from '../core/format.ts';
+import { itemText, t, zoneLabel, type MessageKey } from '../i18n/i18n.ts';
 import { slotForTool } from '../player/bindings.ts';
 import { itemAt, pricePerOlive, toolRate } from '../sim/economy.ts';
 import { timeUntilAffordable } from '../sim/income.ts';
@@ -32,20 +34,27 @@ export type ShopTabId = 'sell' | ShopTab;
 /** Tabs in display order. */
 export const SHOP_TAB_IDS: readonly ShopTabId[] = ['sell', ...SHOP_TABS];
 
-/** Tab titles. */
-export const SHOP_TAB_LABELS: Readonly<Record<ShopTabId, string>> = {
-  sell: 'Sell',
-  tools: 'Tools',
-  nets: 'Nets',
-  carrying: 'Carrying',
-  movement: 'Movement',
-  workers: 'Workers',
-  value: 'Value',
-  land: 'Land',
+/** Message key of each tab title. */
+const SHOP_TAB_KEYS: Readonly<Record<ShopTabId, MessageKey>> = {
+  sell: 'shop.tabs.sell',
+  tools: 'shop.tabs.tools',
+  nets: 'shop.tabs.nets',
+  carrying: 'shop.tabs.carrying',
+  movement: 'shop.tabs.movement',
+  workers: 'shop.tabs.workers',
+  value: 'shop.tabs.value',
+  land: 'shop.tabs.land',
 };
 
+/** The title of a tab in the active language. */
+export function shopTabLabel(tab: ShopTabId): string {
+  return t(SHOP_TAB_KEYS[tab]);
+}
+
 /** The hint on the Land card (and the toast) when the player is out of olives but can sell workers back. */
-export const OUT_OF_OLIVES_HINT = 'Out of olives? Sell workers back in the Workers tab';
+export function outOfOlivesText(): string {
+  return t('shop.outOfOlives');
+}
 
 /** The sell-back button of a worker card. */
 export interface SellBackView {
@@ -92,12 +101,17 @@ export interface SellView {
 
 /** Coins with the short number format. */
 function coins(value: number): string {
-  return `${formatNumber(value)} coins`;
+  return t('units.coins', { n: formatNumber(value) });
 }
 
 /** A multiplier such as `×1.5`. */
 function times(multiplier: number): string {
-  return `×${multiplier}`;
+  return `×${decimal(multiplier)}`;
+}
+
+/** A small number as written in the active language (`2.5` or `2,5`). */
+function decimal(value: number): string {
+  return Number.isInteger(value) ? String(value) : formatFixed(value, 1);
 }
 
 /** The key stat of an item (from its config table). */
@@ -105,35 +119,40 @@ export function keyStat(item: ShopItem, state: GameState): string {
   switch (item.track) {
     case 'tool': {
       const tool = itemAt(TOOLS, item.index);
-      const reach = tool.reachM === null ? 'around you' : `reach ${tool.reachM} m`;
-      const nets = tool.usesNets ? ' · uses nets' : '';
-      return `${formatNumber(toolRate(state, item.index))} olives/s · ${reach}${nets}`;
+      const reach =
+        tool.reachM === null ? t('shop.stats.aroundYou') : t('shop.stats.reach', { m: decimal(tool.reachM) });
+      const nets = tool.usesNets ? t('shop.stats.usesNets') : '';
+      return t('shop.stats.tool', { rate: formatNumber(toolRate(state, item.index)), reach }) + nets;
     }
     case 'net':
-      return `${times(itemAt(NETS, item.index).multiplier)} rate for tools that use nets`;
+      return t('shop.stats.net', { times: times(itemAt(NETS, item.index).multiplier) });
     case 'carrying': {
       const carrying = itemAt(CARRYING, item.index);
       const holds = Number.isFinite(carrying.capacity)
-        ? `Holds ${formatNumber(carrying.capacity)} olives`
-        : 'Unlimited';
-      return carrying.autoDeposit ? `${holds} · auto-deposit` : holds;
+        ? t('shop.stats.holds', { n: formatNumber(carrying.capacity) })
+        : t('shop.stats.unlimited');
+      return carrying.autoDeposit ? holds + t('shop.stats.autoDeposit') : holds;
     }
     case 'movement': {
       const movement = itemAt(MOVEMENT, item.index);
-      const extra = movement.maxAltitudeM !== null ? ' · flight' : movement.fastTravel ? ' · fast travel' : '';
-      return `${movement.speedMps} m/s${extra}`;
+      const extra =
+        movement.maxAltitudeM !== null ? t('shop.stats.flight') : movement.fastTravel ? t('shop.stats.fastTravel') : '';
+      return t('shop.stats.speed', { speed: movement.speedMps }) + extra;
     }
     case 'worker': {
       const owned = state.owned.workers[item.index] ?? 0;
-      return `+${formatNumber(itemAt(WORKERS, item.index).rate)} olives/s each · ${owned} hired`;
+      return t('shop.stats.worker', { rate: formatNumber(itemAt(WORKERS, item.index).rate), owned });
     }
     case 'value':
-      return `${times(itemAt(VALUES, item.index).multiplier)} price per olive`;
+      return t('shop.stats.value', { times: times(itemAt(VALUES, item.index).multiplier) });
     case 'autoSell':
-      return `Sells storage every ${AUTO_SELL.intervalS} s`;
+      return t('shop.stats.autoSell', { s: AUTO_SELL.intervalS });
     case 'land': {
       const zone = itemAt(ZONES, itemAt(LAND, item.index).zone);
-      return `${formatNumber(zone.trees)} trees · ${formatNumber(zone.trees * zone.olivesPerTree)} olives`;
+      return t('shop.stats.land', {
+        trees: formatNumber(zone.trees),
+        olives: formatNumber(zone.trees * zone.olivesPerTree),
+      });
     }
   }
 }
@@ -142,10 +161,12 @@ export function keyStat(item: ShopItem, state: GameState): string {
 function upcomingNote(item: ShopItem, state: GameState): string {
   if (item.track !== 'worker' && item.track !== 'autoSell') {
     const previous = trackItems(item.track)[item.index - 1];
-    if (previous && previous.index >= ownedIndexFloor(item, state)) return `After ${previous.config.name}`;
+    if (previous && previous.index >= ownedIndexFloor(item, state)) {
+      return t('shop.notes.after', { name: itemText(previous.id).name });
+    }
   }
-  const zone = ZONES[item.config.unlockZone];
-  return zone ? `Needs ${zone.id} ${zone.name} (Land)` : 'Locked';
+  const zone = item.config.unlockZone;
+  return zone < ZONES.length ? t('shop.notes.needsLand', { zone: zoneLabel(zone) }) : t('shop.notes.locked');
 }
 
 /** First index of the track that is not owned yet (workers and the contract: always 0). */
@@ -171,23 +192,25 @@ function ownedIndexFloor(item: ShopItem, state: GameState): number {
 
 /** Note of an owned item. */
 function ownedNote(item: ShopItem, state: GameState): string {
-  if (item.track !== 'tool') return 'Owned';
-  if (item.index === state.owned.equippedTool) return 'Equipped';
+  if (item.track !== 'tool') return t('shop.notes.owned');
+  if (item.index === state.owned.equippedTool) return t('shop.notes.equipped');
   const slot = slotForTool(item.index, state.owned.tool);
-  return slot === null ? 'Owned' : `Owned · key ${slot + 1}`;
+  return slot === null ? t('shop.notes.owned') : t('shop.notes.ownedKey', { key: slot + 1 });
 }
 
 /** The note under the price of an available item, from the time until affordable (see `timeUntilAffordable`). */
 function priceNote(affordable: boolean, wait: number): string {
   if (affordable) return '';
-  if (wait <= 0) return 'Affordable after selling'; // the unsold olives cover the rest
-  return Number.isFinite(wait) ? `Affordable in ~${formatDuration(wait)}` : 'Not affordable yet';
+  if (wait <= 0) return t('shop.notes.afterSelling'); // the unsold olives cover the rest
+  return Number.isFinite(wait)
+    ? t('shop.notes.affordableIn', { time: formatDuration(wait) })
+    : t('shop.notes.notAffordable');
 }
 
 /** The sell-back button of a worker card, when at least one unit is hired. */
 function sellBackView(item: ShopItem, state: GameState): SellBackView | null {
   if (item.track !== 'worker' || (state.owned.workers[item.index] ?? 0) < 1) return null;
-  return { workerIndex: item.index, label: `Sell 1 (+${coins(sellBackValue(item.index, state))})` };
+  return { workerIndex: item.index, label: t('shop.sellOne', { coins: coins(sellBackValue(item.index, state)) }) };
 }
 
 /**
@@ -195,7 +218,7 @@ function sellBackView(item: ShopItem, state: GameState): SellBackView | null {
  * stuck before the next zone and has workers to sell back; empty otherwise.
  */
 export function outOfOlivesHint(shortfall: LandShortfall | null): string {
-  return shortfall && shortfall.refundable > 0 ? OUT_OF_OLIVES_HINT : '';
+  return shortfall && shortfall.refundable > 0 ? outOfOlivesText() : '';
 }
 
 /**
@@ -228,8 +251,8 @@ export function shopCards(
     const details = {
       id: item.id,
       status,
-      name: item.config.name,
-      flavour: item.config.description,
+      name: itemText(item.id).name,
+      flavour: itemText(item.id).description,
       sellBack: sellBackView(item, state),
     };
     const stat = keyStat(item, state);
@@ -256,12 +279,11 @@ export function sellView(state: GameState): SellView {
   const price = pricePerOlive(state);
   const decimals = Number.isInteger(price) ? 0 : 2;
   return {
-    storage: `${formatNumber(state.storage)} olives`,
-    pricePerOlive: `${price < 10_000 ? price.toFixed(decimals) : formatNumber(price)} coins`,
+    storage: t('units.olives', { n: formatNumber(state.storage) }),
+    pricePerOlive: t('units.coins', { n: price < 10_000 ? formatFixed(price, decimals) : formatNumber(price) }),
     saleValue: coins(state.storage * price),
     canSell: state.storage > 0,
     earned: coins(state.stats.earned),
-    carriedNote:
-      state.carried > 0 ? `${formatNumber(state.carried)} olives still in your load: deposit them first` : '',
+    carriedNote: state.carried > 0 ? t('shop.sell.carried', { n: formatNumber(state.carried) }) : '',
   };
 }

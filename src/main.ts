@@ -1,13 +1,15 @@
 /**
- * Entry point: a thin bootstrap. It peeks any saved game and persisted settings, shows the loading screen, builds
- * the grove layout (in a worker) in parallel with loading the compressed tree blob from IndexedDB, then mounts the
- * game on the page and starts it (see `game.ts`).
+ * Entry point: a thin bootstrap. It peeks any saved game and persisted settings, picks the language, shows the
+ * loading screen, builds the grove layout (in a worker) in parallel with loading the compressed tree blob from
+ * IndexedDB, then mounts the game on the page and starts it (see `game.ts`).
  */
 import './style.css';
+import { detectLanguage } from './config/settings.ts';
 import { TOTAL_TREES, ZONES } from './config/zones.ts';
 import { createGame, type Game } from './game.ts';
 import { loadLayout } from './layout-client.ts';
 import { parseLaunchOptions } from './launch-options.ts';
+import { getLanguage, setLanguage, t } from './i18n/i18n.ts';
 import { createSaveStorage } from './persistence/storage.ts';
 import { GRANDPAS_TREE } from './render/base-layout.ts';
 import { createLoadingScreen } from './ui/loading.ts';
@@ -26,6 +28,12 @@ const quality = rawLaunch.explicitQuality
   ? rawLaunch.quality
   : (savedSettings?.quality ?? (peek.status === 'ok' ? peek.record.state.settings.quality : rawLaunch.quality));
 const launch = { ...rawLaunch, seed, quality };
+
+// The language of the loading screen: the stored settings, else the saved game's, else the browser's.
+const browserLanguage = detectLanguage(navigator.languages);
+setLanguage(savedSettings?.language ?? (peek.status === 'ok' ? peek.record.state.settings.language : browserLanguage));
+document.documentElement.lang = getLanguage();
+document.title = t('game.title');
 
 const loading = createLoadingScreen(document.body, TOTAL_TREES);
 let game: Game | null = null;
@@ -50,12 +58,13 @@ void Promise.all([
       storage,
       loadedSave,
       initialSettings: savedSettings,
+      defaultLanguage: browserLanguage,
     });
     loading.dispose();
     game.start();
   })
   .catch((error: unknown) => {
-    loading.setText(`The grove could not be planted: ${error instanceof Error ? error.message : String(error)}`);
+    loading.setText(t('loading.failed', { error: error instanceof Error ? error.message : String(error) }));
   });
 
 // Vite hot reload: release the old game before the module is replaced.

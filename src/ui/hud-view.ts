@@ -1,11 +1,12 @@
 /**
  * The HUD as data (docs/GAME_DESIGN.md § 8): every string and level the HUD shows, computed from the game state.
- * Pure, so the formatting is unit-tested; `hud.ts` only writes the result into the DOM.
+ * Pure (texts in the active language, see `src/i18n/`), so the formatting is unit-tested; `hud.ts` only writes the result into the DOM.
  */
 import { CARRYING, PIPELINE_MIN_ZONE } from '../config/carrying.ts';
 import { TOOLS } from '../config/tools.ts';
 import { ZONES, zoneOlives } from '../config/zones.ts';
 import { formatNumber, formatRate } from '../core/format.ts';
+import { itemName, t, zoneLabel } from '../i18n/i18n.ts';
 import type { PromptKind } from '../player/interaction.ts';
 import { carryCapacity, itemAt, toolRate, workerRate } from '../sim/economy.ts';
 import { zoneProgress } from '../sim/progression.ts';
@@ -67,25 +68,25 @@ export function hudZone(state: GameState): number {
 export function promptText(kind: PromptKind, carried: number, pipelineZone: number = PIPELINE_MIN_ZONE): string {
   switch (kind) {
     case 'deposit':
-      return `E: Deposit ${formatNumber(carried)} olives`;
+      return t('prompts.deposit', { n: formatNumber(carried) });
     case 'hopper-empty':
-      return 'Hopper: harvest some olives first';
+      return t('prompts.hopperEmpty');
     case 'shop':
-      return 'E: Shop';
+      return t('prompts.shop');
     case 'beacon':
-      return 'E: Fast travel (blink beacon)';
+      return t('prompts.beacon');
     case 'full':
-      return 'Basket full: take it to the hopper';
+      return t('prompts.full');
     case 'full-pipeline':
-      return `Load full: the pipeline takes it from Zone ${pipelineZone} outward (or use a hopper)`;
+      return t('prompts.fullPipeline', { zone: pipelineZone });
     case 'gate':
-      return 'Gate locked: buy the next zone in shop (Land)';
+      return t('prompts.gate');
     case 'locked':
-      return 'Zone locked: buy in shop (Land)';
+      return t('prompts.locked');
     case 'bare':
-      return 'This tree is bare';
+      return t('prompts.bare');
     case 'harvest':
-      return 'Hold left mouse: harvest';
+      return t('prompts.harvest');
   }
 }
 
@@ -101,16 +102,16 @@ export function hudView(input: HudInput): HudView {
   const percent = Math.floor(progress * 100);
   return {
     remaining: formatNumber(store.totalRemaining(), state.settings.shortNumbers ? 'short' : 'full'),
-    zoneLabel: `${config.id} ${config.name} · ${percent}%`,
+    zoneLabel: `${zoneLabel(zone)} · ${percent}%`,
     zoneProgress: progress,
-    carryName: carrying.name,
+    carryName: itemName(carrying.id),
     carried: `${formatNumber(state.carried)} / ${formatNumber(capacity)}`,
     carryFraction: capacity > 0 && Number.isFinite(capacity) ? Math.min(state.carried / capacity, 1) : 0,
     carryLevel: carryLevel(state.carried, capacity),
-    toolName: tool.name,
-    toolRate: `${formatNumber(toolRate(state))} olives/s`,
-    coins: `${formatNumber(state.coins)} coins`,
-    workers: `Workers ${formatRate(workerRate(state))}`,
+    toolName: itemName(tool.id),
+    toolRate: t('units.olivesPerSecond', { n: formatNumber(toolRate(state)) }),
+    coins: t('units.coins', { n: formatNumber(state.coins) }),
+    workers: t('hud.workers', { rate: formatRate(workerRate(state)) }),
     prompt: input.prompt
       ? promptText(input.prompt, state.carried, carrying.autoDeposit?.minZone ?? PIPELINE_MIN_ZONE)
       : null,

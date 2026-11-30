@@ -1,5 +1,5 @@
 /**
- * The shop overlay, La Tienda de la Cooperativa (docs/GAME_DESIGN.md § 6.1): tabs, item cards with Buy buttons
+ * The shop overlay, the Cooperative Shop (docs/GAME_DESIGN.md § 6.1): tabs, item cards with Buy buttons
  * (and a small "Sell 1" button on hired worker types), and the Sell tab. Everything it shows comes from `shop-view.ts`, and every button calls back into the simulation
  * through {@link ShopHandlers}; the overlay never changes the game state itself.
  *
@@ -11,10 +11,12 @@ import type { BuyResult, SellWorkerResult } from '../sim/shop.ts';
 import type { LandShortfall } from '../sim/softlock.ts';
 import type { GameState } from '../sim/state.ts';
 import { formatNumber } from '../core/format.ts';
+import { itemName, onLanguageChange, t, type MessageKey } from '../i18n/i18n.ts';
 import { el, setText } from './dom.ts';
+import { applyTranslations, translated } from './i18n-dom.ts';
 import {
   SHOP_TAB_IDS,
-  SHOP_TAB_LABELS,
+  shopTabLabel,
   outOfOlivesHint,
   sellView,
   shopCards,
@@ -65,12 +67,12 @@ interface CardElements {
 }
 
 /** Messages for refused purchases (normally the Buy button is disabled before that can happen). */
-const BUY_FAILURES: Readonly<Record<Exclude<BuyResult, { ok: true }>['reason'], string>> = {
-  'unknown-item': 'Unknown item.',
-  'already-owned': 'You already own it.',
-  'out-of-order': 'Buy the previous item first.',
-  locked: 'Buy the land first.',
-  unaffordable: 'Not enough coins yet.',
+const BUY_FAILURES: Readonly<Record<Exclude<BuyResult, { ok: true }>['reason'], MessageKey>> = {
+  'unknown-item': 'shop.failures.unknownItem',
+  'already-owned': 'shop.failures.alreadyOwned',
+  'out-of-order': 'shop.failures.outOfOrder',
+  locked: 'shop.failures.locked',
+  unaffordable: 'shop.failures.unaffordable',
 };
 
 /** Creates the (hidden) shop inside `root`. */
@@ -81,21 +83,20 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
   const element = el(doc, 'div', 'shop');
   element.hidden = true;
   element.setAttribute('role', 'dialog');
-  element.setAttribute('aria-label', 'Shop');
+  translated(element, { 'aria-label': 'shop.dialog' });
   const panel = el(doc, 'div', 'shop__panel');
   const header = el(doc, 'header', 'shop__header');
-  const title = el(doc, 'h2', 'shop__title', 'La Tienda de la Cooperativa');
+  const title = translated(el(doc, 'h2', 'shop__title'), { text: 'shop.title' });
   const coins = el(doc, 'div', 'shop__coins');
   const closeButton = el(doc, 'button', 'shop__close', '×');
   closeButton.type = 'button';
-  closeButton.title = 'Close (E or Esc)';
-  closeButton.setAttribute('aria-label', 'Close the shop');
+  translated(closeButton, { title: 'shop.closeTitle', 'aria-label': 'shop.closeLabel' });
   header.append(title, coins, closeButton);
 
   const nav = el(doc, 'nav', 'shop__tabs');
   const tabButtons = new Map<ShopTabId, HTMLButtonElement>();
   for (const id of SHOP_TAB_IDS) {
-    const button = el(doc, 'button', 'shop__tab', SHOP_TAB_LABELS[id]);
+    const button = el(doc, 'button', 'shop__tab', shopTabLabel(id));
     button.type = 'button';
     button.dataset.tab = id;
     tabButtons.set(id, button);
@@ -103,7 +104,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
   }
   const body = el(doc, 'div', 'shop__body');
   const message = el(doc, 'div', 'shop__message');
-  const footer = el(doc, 'footer', 'shop__footer', 'E or Esc: close · the grove keeps working while you shop');
+  const footer = translated(el(doc, 'footer', 'shop__footer'), { text: 'shop.footer' });
   panel.append(header, nav, body, message, footer);
   element.append(panel);
   root.append(element);
@@ -145,11 +146,11 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
       sellButton = el(doc, 'button', 'shop-card__sell', card.sellBack.label);
       sellButton.type = 'button';
       sellButton.dataset.sellWorker = String(card.sellBack.workerIndex);
-      sellButton.title = 'Sell one unit back for half the price paid for it';
+      sellButton.title = t('shop.sellOneTitle');
       row.append(sellButton);
     }
     if (card.status === 'available') {
-      button = el(doc, 'button', 'shop-card__buy', 'Buy');
+      button = el(doc, 'button', 'shop-card__buy', t('shop.buy'));
       button.type = 'button';
       button.dataset.buy = card.id;
       row.append(button);
@@ -182,15 +183,15 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
         sell.append(row);
         return value;
       };
-      const storage = line('In storage');
-      const price = line('Price per olive');
-      const value = line('Sale value');
-      const button = el(doc, 'button', 'shop-sell__button', 'Sell all');
+      const storage = line(t('shop.sell.storage'));
+      const price = line(t('shop.sell.pricePerOlive'));
+      const value = line(t('shop.sell.saleValue'));
+      const button = el(doc, 'button', 'shop-sell__button', t('shop.sell.sellAll'));
       button.type = 'button';
       button.dataset.sell = '';
       const carried = el(doc, 'p', 'shop-sell__note');
       sell.append(button, carried);
-      const earned = line('Lifetime earnings');
+      const earned = line(t('shop.sell.earned'));
       body.append(sell);
       sellParts = { storage, price, value, earned, carried, button };
       signature = 'sell';
@@ -225,7 +226,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
       // Items further ahead stay a mystery: one small "???" chip each.
       const hidden = views.filter((v) => v.status === 'hidden').length;
       if (hidden > 0) {
-        const later = el(doc, 'div', 'shop__later', 'Later: ');
+        const later = el(doc, 'div', 'shop__later', t('shop.later'));
         for (let i = 0; i < hidden; i++) later.append(el(doc, 'span', 'shop__mystery', '???'));
         body.append(later);
       }
@@ -254,7 +255,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
   const update = (): void => {
     if (!open) return;
     const state = handlers.getState();
-    setText(coins, `${formatNumber(state.coins)} coins`);
+    setText(coins, t('units.coins', { n: formatNumber(state.coins) }));
     const income = handlers.getIncome();
     const shortfall = handlers.getShortfall();
     updateTabs(state, income, shortfall);
@@ -282,7 +283,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     const buyButton = target.closest<HTMLButtonElement>('[data-buy]');
     if (buyButton?.dataset.buy) {
       const result = handlers.buy(buyButton.dataset.buy);
-      flash(result.ok ? `Bought ${result.item.config.name}.` : BUY_FAILURES[result.reason]);
+      flash(result.ok ? t('shop.flash.bought', { name: itemName(result.item.id) }) : t(BUY_FAILURES[result.reason]));
       update();
       return;
     }
@@ -291,15 +292,22 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
       const result = handlers.sellWorker(Number(sellWorkerButton.dataset.sellWorker));
       flash(
         result.ok
-          ? `Sold 1 ${result.item.config.name} for ${formatNumber(result.refund)} coins.`
-          : 'No worker of that kind to sell.',
+          ? t('shop.flash.soldWorker', {
+              name: itemName(result.item.id),
+              coins: t('units.coins', { n: formatNumber(result.refund) }),
+            })
+          : t('shop.flash.noWorker'),
       );
       update();
       return;
     }
     if (target.closest('[data-sell]')) {
       const earned = handlers.sellAll();
-      flash(earned > 0 ? `Sold for ${formatNumber(earned)} coins.` : 'Nothing to sell yet.');
+      flash(
+        earned > 0
+          ? t('shop.flash.sold', { coins: t('units.coins', { n: formatNumber(earned) }) })
+          : t('shop.flash.nothingToSell'),
+      );
       update();
       return;
     }
@@ -314,8 +322,18 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     }
   };
 
+  /** Redraws every label in the new language (cards and the Sell tab are rebuilt on the next update). */
+  const relabel = (): void => {
+    applyTranslations(element);
+    for (const [id, button] of tabButtons) setText(button, shopTabLabel(id));
+    signature = '';
+    sellParts = null;
+    update();
+  };
+
   element.addEventListener('click', onClick);
   win.addEventListener('keydown', onKeyDown);
+  const stopRelabel = onLanguageChange(relabel);
 
   return {
     element,
@@ -337,6 +355,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     selectTab,
     update,
     dispose: () => {
+      stopRelabel();
       win.clearTimeout(messageTimer);
       element.removeEventListener('click', onClick);
       win.removeEventListener('keydown', onKeyDown);

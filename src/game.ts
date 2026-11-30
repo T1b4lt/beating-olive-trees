@@ -24,7 +24,7 @@ import { OLIVE_COLORS } from './assets/olive.ts';
 import { CARRYING, PIPELINE_MIN_ZONE } from './config/carrying.ts';
 import { SIM_HZ } from './config/constants.ts';
 import { EYE_HEIGHT_M, MOUSE_SENSITIVITY_RAD_PER_PX } from './config/player.ts';
-import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './config/settings.ts';
+import { DEFAULT_SETTINGS, sanitizeSettings, type Language, type Settings } from './config/settings.ts';
 import { MOVEMENT } from './config/movement.ts';
 import { TOOLS } from './config/tools.ts';
 import { ZONES } from './config/zones.ts';
@@ -59,7 +59,7 @@ import {
   type PromptKind,
 } from './player/interaction.ts';
 import { areaSites, createAreaEffects, type AreaSite } from './render/area-effects.ts';
-import { createBase, createChalkboardTexture } from './render/base.ts';
+import { createBase, createChalkboardTexture, drawChalkboard } from './render/base.ts';
 import { BASE_BEACON, HOPPER_MOUTH, INTERACTION_SPOTS, SPAWN } from './render/base-layout.ts';
 import { createBeacons } from './render/beacons.ts';
 import { countMismatchedTexels, createCanopyMap } from './render/canopy-map.ts';
@@ -94,6 +94,7 @@ import { addDistance } from './sim/stats.ts';
 import { simTick } from './sim/tick.ts';
 import type { DebugPanel } from './ui/debug-panel.ts';
 import { createFastTravel } from './ui/fast-travel.ts';
+import { onLanguageChange, setLanguage, t, zoneLabel } from './i18n/i18n.ts';
 import { travelKey, travelWheel } from './ui/fast-travel-view.ts';
 import { createGroveMap } from './ui/grove-map.ts';
 import { GROVE_MAP_MIN_ZONE, mapAvailable } from './ui/grove-map-view.ts';
@@ -266,6 +267,8 @@ export interface GameOptions {
   readonly loadedSave?: LoadSaveResult;
   /** Standalone settings loaded from `localStorage` at startup. */
   readonly initialSettings?: Settings | null;
+  /** Language for a first launch without stored settings (usually from the browser's preferred languages). */
+  readonly defaultLanguage?: Language;
 }
 
 /** The running game. */
@@ -290,9 +293,11 @@ export function createGame(options: GameOptions): Game {
   });
   const startingSettings = sanitizeSettings({
     ...DEFAULT_SETTINGS,
+    language: options.defaultLanguage ?? DEFAULT_SETTINGS.language,
     ...options.initialSettings,
     ...(launch.explicitQuality ? { quality: launch.quality } : {}),
   });
+  setLanguage(startingSettings.language);
   const ctx = createSimContext(store, createInitialState({ seed, settings: startingSettings }));
   const { state } = ctx;
   const clock = new FixedStepClock({ hz: SIM_HZ });
@@ -323,7 +328,7 @@ export function createGame(options: GameOptions): Game {
   });
   scene.add(terrain.group);
   const { heightAt } = terrain;
-  const signTexture = createChalkboardTexture(SHOP_SIGN_SIZE.width / SHOP_SIGN_SIZE.height);
+  const signTexture = createChalkboardTexture(SHOP_SIGN_SIZE.width / SHOP_SIGN_SIZE.height, t('shop.title'));
   signTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const base = createBase({ seed, material, heightAt, signTexture });
   scene.add(base.group);
@@ -548,6 +553,15 @@ export function createGame(options: GameOptions): Game {
   hud.setVisible(false);
   const toasts = createToasts(uiRoot);
   const saveIndicator = createSaveIndicator(uiRoot);
+  /** Follows the game language outside the overlays: the page language and title, the shop sign and the HUD. */
+  const syncLanguage = (): void => {
+    document.documentElement.lang = state.settings.language;
+    document.title = t('game.title');
+    drawChalkboard(signTexture, t('shop.title'));
+    hud.update(hudView({ state, store, prompt: null }));
+  };
+  syncLanguage();
+  const stopLanguageSync = onLanguageChange(syncLanguage);
 
   /** Triggers a browser file download of `text` as `filename`. */
   const downloadText = (filename: string, text: string): void => {
@@ -582,6 +596,7 @@ export function createGame(options: GameOptions): Game {
     const next = sanitizeSettings({ ...state.settings, ...patch });
     state.settings = next;
     storage.saveSettings(next);
+    setLanguage(next.language);
     if (camera.fov !== next.fov) {
       camera.fov = next.fov;
       camera.updateProjectionMatrix();
@@ -609,6 +624,7 @@ export function createGame(options: GameOptions): Game {
     trees.refreshAll();
     followers.reset(player.x, player.z, player.yaw);
     outOfOlivesShown = false;
+    setLanguage(state.settings.language);
     if (camera.fov !== state.settings.fov) {
       camera.fov = state.settings.fov;
       camera.updateProjectionMatrix();
@@ -619,7 +635,8 @@ export function createGame(options: GameOptions): Game {
     if (running) primeWorld();
   };
 
-  let savedSummary: string | null = null;
+  /** The stored save shown under Continue (its summary is formatted on demand, in the current language). */
+  let savedRecord: SaveRecord | null = null;
   /**
    * Seed of a stored save that belongs to a different grove than the one on screen (for example when `?seed=` in the
    * URL differs from the save). Continue then reloads into that grove instead of playing the fresh one.
@@ -656,7 +673,7 @@ export function createGame(options: GameOptions): Game {
     } else {
       player = createPlayerState(SPAWN.x, SPAWN.z, SPAWN.yaw, heightAt);
     }
-    savedSummary = formatSaveSummary(record);
+    savedRecord = record;
     syncAfterStateSwap();
   };
 
@@ -670,7 +687,7 @@ export function createGame(options: GameOptions): Game {
       pitch: player.pitch,
     });
     await storage.writeSave(record, store.exportRemaining());
-    savedSummary = formatSaveSummary(record);
+    savedRecord = record;
     menus.refresh();
   };
 
@@ -681,7 +698,7 @@ export function createGame(options: GameOptions): Game {
 
   const requestPlayLock = (): void => {
     void input.requestLock().then((ok) => {
-      if (!ok) menus.hint('The browser needs a moment after Esc. Click again.');
+      if (!ok) menus.hint(t('menu.lockRetry'));
     });
   };
 
@@ -698,13 +715,13 @@ export function createGame(options: GameOptions): Game {
   const menus = createMenus(uiRoot, {
     getSettings: () => state.settings,
     updateSettings,
-    getSaveSummary: () => savedSummary,
+    getSaveSummary: () => (savedRecord ? formatSaveSummary(savedRecord) : null),
     onContinue: () => {
       if (pendingSaveSeed === null) {
         requestPlayLock();
         return;
       }
-      menus.hint('Loading your saved grove…');
+      menus.hint(t('menu.loadingSave'));
       void autosaver.suspend().then(reloadIntoSavedGrove);
     },
     onNewGame: async () => {
@@ -712,7 +729,7 @@ export function createGame(options: GameOptions): Game {
       Object.assign(state, createInitialState({ seed, settings: preserved }));
       store.reset();
       player = createPlayerState(SPAWN.x, SPAWN.z, SPAWN.yaw, heightAt);
-      savedSummary = null;
+      savedRecord = null;
       pendingSaveSeed = null;
       autosaver.resetTimer();
       await storage.deleteSave();
@@ -743,7 +760,7 @@ export function createGame(options: GameOptions): Game {
       try {
         parsed = await importSave(await file.text());
       } catch (error) {
-        return { ok: false, message: `Could not read the file: ${errorMessage(error)}` };
+        return { ok: false, message: t('menu.readFailed', { error: errorMessage(error) }) };
       }
       if (!parsed.ok) return { ok: false, message: parsed.error };
       const { record, trees: importedTrees } = parsed.value;
@@ -753,19 +770,19 @@ export function createGame(options: GameOptions): Game {
         await storage.writeSave(record, importedTrees);
       } catch (error) {
         autosaver.resume();
-        return { ok: false, message: `Could not store the imported save: ${errorMessage(error)}` };
+        return { ok: false, message: t('menu.storeFailed', { error: errorMessage(error) }) };
       }
       storage.saveSettings(record.state.settings);
       if (record.state.seed !== layout.seed) {
         // The autosaver stays suspended: the page is about to reload into the imported grove.
         reloadIntoSavedGrove();
-        return { ok: true, message: 'Reloading grove for imported seed…' };
+        return { ok: true, message: t('menu.reloadingImported') };
       }
       applyLoadedSave(record, importedTrees);
       pendingSaveSeed = null;
       autosaver.resume();
       autosaver.resetTimer();
-      return { ok: true, message: 'Save imported.' };
+      return { ok: true, message: t('menu.imported') };
     },
     onQuitToTitle: async () => {
       await autosaver.flush();
@@ -798,7 +815,7 @@ export function createGame(options: GameOptions): Game {
     if (mode !== 'shop' && shop.isOpen()) shop.close();
     if (mode !== 'map' && groveMap.isOpen()) groveMap.close();
     if (mode !== 'travel' && fastTravel.isOpen()) fastTravel.close();
-    if (mode === 'paused') menus.hint(previous === 'resuming' ? 'Click Resume to take the controls back.' : '');
+    if (mode === 'paused') menus.hint(previous === 'resuming' ? t('menu.clickResume') : '');
   };
   const shop = createShop(uiRoot, {
     getState: () => state,
@@ -837,8 +854,7 @@ export function createGame(options: GameOptions): Game {
       return;
     }
     if (!mapAvailable(state.owned.zones)) {
-      const zone = ZONES[GROVE_MAP_MIN_ZONE];
-      toasts.show({ text: `The grove map opens with ${zone?.id ?? ''} ${zone?.name ?? ''}`.trim(), tone: 'info' });
+      toasts.show({ text: t('toasts.mapLocked', { zone: zoneLabel(GROVE_MAP_MIN_ZONE) }), tone: 'info' });
       return;
     }
     setMode('open-map');
@@ -853,10 +869,7 @@ export function createGame(options: GameOptions): Game {
   const openTravel = (): void => {
     setMode('open-travel');
     if (currentMode() === 'travel') {
-      fastTravel.open(
-        beacons.map((b) => b.name),
-        beaconIndexAt(beacons, player.x, player.z),
-      );
+      fastTravel.open(beacons, beaconIndexAt(beacons, player.x, player.z));
     }
   };
   /** Runs a key (or wheel step) in the fast-travel list. */
@@ -1027,16 +1040,16 @@ export function createGame(options: GameOptions): Game {
     } else {
       // The URL asked for another grove: keep the save untouched and let Continue reload into its grove.
       pendingSaveSeed = loadedSave.record.state.seed;
-      savedSummary = formatSaveSummary(loadedSave.record);
+      savedRecord = loadedSave.record;
     }
     menus.refresh();
   } else if (loadedSave?.status === 'corrupt') {
     const brokenRaw = loadedSave.raw;
     toasts.show({
-      text: `Saved game could not be loaded (${loadedSave.error}). Starting fresh.`,
+      text: t('toasts.corruptSave', { error: loadedSave.error }),
       tone: 'info',
       action: {
-        label: 'Download broken save',
+        label: t('toasts.downloadBrokenSave'),
         onClick: () => downloadText('beating-olive-trees-broken-save.json', brokenRaw),
       },
     });
@@ -1339,6 +1352,7 @@ export function createGame(options: GameOptions): Game {
       base.dispose();
       terrain.dispose();
       sky.dispose();
+      stopLanguageSync();
       signTexture.dispose();
       material.dispose();
       gameRenderer.dispose();

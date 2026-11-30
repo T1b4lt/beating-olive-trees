@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { formatDuration, formatNumber, formatRate } from './format.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  ENGLISH_NUMBER_STYLE,
+  formatDuration,
+  formatFixed,
+  formatNumber,
+  formatRate,
+  numberStyle,
+  setNumberStyle,
+  type NumberStyle,
+} from './format.ts';
 
 describe('formatNumber (full)', () => {
   it('groups thousands', () => {
@@ -92,5 +101,26 @@ describe('formatDuration', () => {
     [Infinity, '∞'],
   ])('formats %d s as %s', (seconds, expected) => {
     expect(formatDuration(seconds)).toBe(expected);
+  });
+});
+
+describe('number styles', () => {
+  const spanish: NumberStyle = { group: '.', decimal: ',', suffixes: ['mil', 'M', 'mil M', 'B', 'mil B'] };
+  afterEach(() => setNumberStyle(ENGLISH_NUMBER_STYLE));
+
+  it('is English by default', () => {
+    expect(numberStyle()).toBe(ENGLISH_NUMBER_STYLE);
+    expect(formatFixed(1.25, 2)).toBe('1.25');
+  });
+
+  it('uses the separators and suffixes of the active style', () => {
+    setNumberStyle(spanish);
+    expect(formatNumber(1_234_567, 'full')).toBe('1.234.567');
+    expect(formatNumber(12_345)).toBe('12,3 mil');
+    expect(formatNumber(3_400_000)).toBe('3,40 M');
+    expect(formatNumber(1.5e12)).toBe('1,50 B');
+    expect(formatNumber(1.239e20)).toBe('1,23e20');
+    expect(formatRate(2.5)).toBe('+2,5/s');
+    expect(formatFixed(0.75, 2)).toBe('0,75');
   });
 });

@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { travelKey, travelRows, travelWheel } from './fast-travel-view.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguage } from '../i18n/i18n.ts';
+import { beaconLabel, travelKey, travelRows, travelWheel } from './fast-travel-view.ts';
+
+describe('beaconLabel', () => {
+  afterEach(() => setLanguage('en'));
+
+  it('names the base and the outposts in the active language', () => {
+    expect(beaconLabel({ zone: null, dir: null })).toBe('Base (the farmhouse)');
+    expect(beaconLabel({ zone: 3, dir: 'N' })).toBe('Z3 north outpost');
+    setLanguage('es');
+    expect(beaconLabel({ zone: null, dir: null })).toBe('Base (el cortijo)');
+    expect(beaconLabel({ zone: 4, dir: 'W' })).toBe('Puesto oeste de Z4');
+  });
+});
 
 describe('travelRows', () => {
   it('numbers the first nine pads and marks where the player is and the selection', () => {

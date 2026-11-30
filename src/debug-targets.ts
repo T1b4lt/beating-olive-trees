@@ -2,7 +2,7 @@
  * Debug teleport targets (docs/DEVELOPMENT.md, `?debug`): the base, the middle of every zone and every outpost, so
  * any part of the 9 km grove is one click (or one `__bot.teleportTo('Z5')`) away. Pure.
  */
-import { ZONES } from './config/zones.ts';
+import { EN } from './i18n/messages.en.ts';
 import { SPAWN } from './render/base-layout.ts';
 import type { GroveLayout } from './world/layout.ts';
 
@@ -23,7 +23,7 @@ function yawTowards(x: number, z: number, tx: number, tz: number): number {
   return Math.atan2(-(tx - x), -(tz - z));
 }
 
-/** The debug teleport targets of a layout: the base, one per zone (`Z3 The Cortijo Estate`) and one per outpost. */
+/** The debug teleport targets of a layout: the base, one per zone (`Z3 The Farmhouse Estate`) and one per outpost. */
 export function teleportTargets(layout: GroveLayout): TeleportTarget[] {
   const targets: TeleportTarget[] = [{ name: 'Base', x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw }];
   layout.rings.forEach((ring, zone) => {
@@ -31,8 +31,9 @@ export function teleportTargets(layout: GroveLayout): TeleportTarget[] {
     // The middle of the ring, a little east of the south gate, looking outward (south).
     const r = (ring.inner + ring.outer) / 2;
     const a = Math.PI / 2 - Math.min(0.2, 6 / r);
-    const config = ZONES[zone];
-    const name = `${config?.id ?? `Z${zone}`} ${config?.name ?? ''}`.trim();
+    // Debug tools stay in English, whatever the game language.
+    const zones: Readonly<Record<string, string | undefined>> = EN.zones;
+    const name = `Z${zone} ${zones[`Z${zone}`] ?? ''}`.trim();
     targets.push({ name, x: Math.cos(a) * r, z: Math.sin(a) * r, yaw: Math.PI });
   });
   for (const o of layout.outposts) {

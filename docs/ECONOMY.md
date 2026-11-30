@@ -50,7 +50,7 @@ workerRefund(i, n) = workerPrice(i, n − 1) × 0.5                     // selli
 | Z4 bought                  | 31:27          | 35–45 min      |
 | Z5 bought (fantasy starts) | 40:15          | 50–60 min      |
 | Z6 bought                  | 49:02          | 65–80 min      |
-| Chrono-vara (last tool)    | 52:10          | 75–100 min     |
+| Chrono-pole (last tool)    | 52:10          | 75–100 min     |
 | Game completed             | **56:57**      | **80–110 min** |
 
 The bot is a greedy "perfect player". It wastes no time, buys at the exact optimal moment, and spends 40% of its
@@ -108,15 +108,15 @@ The bot parameters are in `src/config/balance.ts`.
 ```
   0m 21s  carry Wicker basket  [25]
   0m 55s  tool  Hand rake  [40]
-  1m 05s  move  Espadrilles (alpargatas)  [60]
+  1m 05s  move  Espadrilles  [60]
   1m 55s  ZONE  Z1  [300]
-  4m 25s  tool  Vara (wooden beating pole)  [900]
+  4m 25s  tool  Wooden beating pole  [900]
   4m 29s  value Hand sorting  [120]
-  4m 36s  carry Esparto pannier (espuerta)  [400]
-  4m 46s  nets  Jute sheets (mantos de arpillera)  [500]
+  4m 36s  carry Esparto pannier  [400]
+  4m 46s  nets  Jute sheets  [500]
   5m 04s  move  Bicycle  [1,500]
   6m 43s  tool  Telescopic fibreglass pole  [8,000]
-  6m 44s  work  Day labourer (jornalero)  [150]
+  6m 44s  work  Day labourer  [150]
   8m 04s  carry Burlap sacks  [5,000]
   8m 58s  ZONE  Z2  [25.0 K]
  11m 54s  tool  Electric vibrating rake  [100 K]
@@ -126,7 +126,7 @@ The bot parameters are in `src/config/balance.ts`.
  13m 39s  value Cleaning and washing machine  [150 K]
  14m 14s  nets  Nylon mesh nets  [200 K]
  16m 29s  tool  Pneumatic comb rig  [1.50 M]
- 16m 30s  work  Harvest crew (cuadrilla)  [15.0 K]
+ 16m 30s  work  Harvest crew  [15.0 K]
  18m 15s  carry Mule with panniers  [800 K]
  19m 15s  ZONE  Z3  [2.00 M]
  19m 31s  move  Quad bike  [1.00 M]
@@ -158,11 +158,11 @@ The bot parameters are in `src/config/balance.ts`.
  51m 00s  value Interplanetary olive exchange  [10.0 T]
  51m 22s  tool  Swarm conductor's baton  [5.00 T]
  51m 44s  tool  Orbital shaker uplink  [10.0 T]
- 52m 10s  tool  Chrono-vara  [20.0 T]
+ 52m 10s  tool  Chrono-pole  [20.0 T]
  52m 27s  work  Nanite bloom  [10.0 T]
 
 COMPLETED at 56m 57s — 100.00%
-Workers owned: Day labourer (jornalero) 60, Harvest crew (cuadrilla) 51, Mechanised team 48, Cooperative contract 49, Harvest robot 37, Drone hive 36, Nanite bloom 15
+Workers owned: Day labourer 60, Harvest crew 51, Mechanised team 48, Cooperative contract 49, Harvest robot 37, Drone hive 36, Nanite bloom 15
 Purchases: 343, longest gap: 4m 38s
 Capacity-limited seconds: 0
 ```
@@ -202,7 +202,7 @@ visual reach still grows from 200 m to 1.5 km.
 - The longest waits (about 4.5 minutes) sit in Z3 and Z4, while the bot saves up for the tractor trunk shaker and the
   straddle harvester. Humans buy workers meanwhile, but watch these spots.
 - The bot hires many cheap old workers late in the game (for example 60 day labourers). They are harmless, but
-  Phase 8 might hide or merge early worker types once they are obsolete.
+  Phase 9 might hide or merge early worker types once they are obsolete.
 
 ## 6. Softlock safety
 
@@ -255,6 +255,9 @@ playtests (a general sell-back for the newest item of a track would close it).
 - An optional setting forces short form on the main counter too.
 - Implementation: one pure function `formatNumber(value, mode)` in `src/core/format.ts`, unit-tested at each
   suffix boundary.
+- **Spanish** (Phase 8) swaps the separators and suffixes: `6.207.705.060.500`, `12,3 mil`, `1,25 M`, `12,0 mil M`,
+  `1,50 B` (_billón_ = 10¹²), `2,00 mil B`; rates `+2,5/s`. See
+  [ARCHITECTURE.md § 13](ARCHITECTURE.md#13-internationalisation-phase-8).
 
 ## 8. Fun conversions (statistics screen)
 

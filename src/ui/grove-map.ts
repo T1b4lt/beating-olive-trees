@@ -7,7 +7,9 @@
 import { ZONES } from '../config/zones.ts';
 import type { CanopyMap } from '../render/canopy-map.ts';
 import type { GroveLayout } from '../world/layout.ts';
+import { onLanguageChange, t } from '../i18n/i18n.ts';
 import { el } from './dom.ts';
+import { applyTranslations, translated } from './i18n-dom.ts';
 import {
   canopyColor,
   mapToWorld,
@@ -56,19 +58,22 @@ export function createGroveMap(root: HTMLElement, options: GroveMapOptions): Gro
   const element = el(doc, 'div', 'grove-map');
   element.hidden = true;
   const panel = el(doc, 'div', 'grove-map__panel');
-  const title = el(doc, 'div', 'grove-map__title', 'The grove');
+  const title = translated(el(doc, 'div', 'grove-map__title'), { text: 'map.title' });
   const canvas = el(doc, 'canvas', 'grove-map__canvas');
   canvas.width = MAP_PIXELS;
   canvas.height = MAP_PIXELS;
   const legend = el(doc, 'div', 'grove-map__legend');
-  const loaded = el(doc, 'span', 'grove-map__key grove-map__key--loaded', 'Loaded');
-  const harvested = el(doc, 'span', 'grove-map__key grove-map__key--harvested', 'Harvested');
-  const outpost = el(doc, 'span', 'grove-map__key grove-map__key--outpost', 'Outpost');
+  const loaded = translated(el(doc, 'span', 'grove-map__key grove-map__key--loaded'), { text: 'map.loaded' });
+  const harvested = translated(el(doc, 'span', 'grove-map__key grove-map__key--harvested'), {
+    text: 'map.harvested',
+  });
+  const outpost = translated(el(doc, 'span', 'grove-map__key grove-map__key--outpost'), { text: 'map.outpost' });
   const hint = el(doc, 'span', 'grove-map__hint', '');
   legend.append(loaded, harvested, outpost, hint);
   panel.append(title, canvas, legend);
   element.append(panel);
   root.append(element);
+  const stopRelabel = onLanguageChange(() => applyTranslations(element));
   const context = canvas.getContext('2d');
   const image = context?.createImageData(MAP_PIXELS, MAP_PIXELS) ?? null;
   const worldHalf = Math.ceil(layout.outerWall * 1.04);
@@ -87,7 +92,7 @@ export function createGroveMap(root: HTMLElement, options: GroveMapOptions): Gro
     drawRings(context, view);
     drawOutposts(context, view);
     drawPlayer(context, view, player);
-    hint.textContent = `×${zoom} · wheel: zoom · M: close`;
+    hint.textContent = t('map.hint', { zoom });
   };
 
   /** Fills the image from the canopy map (one sample per pixel). */
@@ -204,6 +209,9 @@ export function createGroveMap(root: HTMLElement, options: GroveMapOptions): Gro
         draw();
       }
     },
-    dispose: () => element.remove(),
+    dispose: () => {
+      stopRelabel();
+      element.remove();
+    },
   };
 }

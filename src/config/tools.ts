@@ -29,8 +29,6 @@ export interface ToolConfig extends ItemConfig {
 export const TOOLS: readonly ToolConfig[] = [
   {
     id: 'T1',
-    name: 'Bare hands',
-    description: 'How Grandpa did it. And his grandpa.',
     kind: 'real',
     rate: 2,
     price: 0,
@@ -41,8 +39,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T2',
-    name: 'Hand rake',
-    description: 'A plastic comb on a short handle. Gentle on the fruit.',
     kind: 'real',
     rate: 10,
     price: 40,
@@ -53,8 +49,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T3',
-    name: 'Vara (wooden beating pole)',
-    description: 'Olive-wood pole. This is why the game has the name it has.',
     kind: 'real',
     rate: 60,
     price: 900,
@@ -65,8 +59,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T4',
-    name: 'Telescopic fibreglass pole',
-    description: 'Lighter, longer, reaches the crown.',
     kind: 'real',
     rate: 300,
     price: 8e3,
@@ -77,8 +69,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T5',
-    name: 'Electric vibrating rake',
-    description: 'Battery on your belt, buzzing fingers on a pole.',
     kind: 'real',
     rate: 2e3,
     price: 1e5,
@@ -89,8 +79,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T6',
-    name: 'Pneumatic comb rig',
-    description: 'A compressor on the tractor feeds four combs at once.',
     kind: 'real',
     rate: 1e4,
     price: 1.5e6,
@@ -101,8 +89,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T7',
-    name: 'Portable branch shaker',
-    description: 'A backpack motor with a hook. Grab a limb, shake it hard.',
     kind: 'real',
     rate: 6e4,
     price: 1.5e7,
@@ -113,8 +99,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T8',
-    name: 'Tractor trunk shaker',
-    description: 'Clamp the trunk, shake the whole tree for four seconds.',
     kind: 'real',
     rate: 3e5,
     price: 1e8,
@@ -125,8 +109,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T9',
-    name: 'Umbrella trunk shaker',
-    description: 'An upside-down umbrella catches everything. No nets needed.',
     kind: 'real',
     rate: 2e6,
     price: 3e9,
@@ -137,8 +119,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T10',
-    name: 'Straddle harvester',
-    description: 'Drives over the rows like a giant beetle.',
     kind: 'real',
     rate: 1e7,
     price: 2e10,
@@ -149,8 +129,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T11',
-    name: 'Resonance tuning fork',
-    description: 'Strike it, and every olive within earshot lets go. Nobody knows who forged it.',
     kind: 'fantasy',
     rate: 6e7,
     price: 2e11,
@@ -161,8 +139,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T12',
-    name: 'Gravity harp',
-    description: 'Pluck the strings and gravity politely reverses for olives.',
     kind: 'fantasy',
     rate: 3e8,
     price: 2e12,
@@ -173,8 +149,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T13',
-    name: "Swarm conductor's baton",
-    description: 'Two thousand drones follow your wrist.',
     kind: 'sci-fi',
     rate: 5e8,
     price: 5e12,
@@ -185,8 +159,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T14',
-    name: 'Orbital shaker uplink',
-    description: 'A satellite tickles the ground at exactly the right frequency.',
     kind: 'sci-fi',
     rate: 1e9,
     price: 1e13,
@@ -197,8 +169,6 @@ export const TOOLS: readonly ToolConfig[] = [
   },
   {
     id: 'T15',
-    name: 'Chrono-vara',
-    description: 'Beat the same tree in ten thousand moments at once.',
     kind: 'sci-fi',
     rate: 2e9,
     price: 2e13,

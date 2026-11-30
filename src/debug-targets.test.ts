@@ -42,7 +42,7 @@ describe('teleportTargets', () => {
 
   it('finds targets by full name or by zone id, and nothing for unknown names', () => {
     expect(findTarget(targets, 'Base')).toBe(targets[0]);
-    expect(findTarget(targets, 'Z3')?.name).toBe('Z3 The Cortijo Estate');
+    expect(findTarget(targets, 'Z3')?.name).toBe('Z3 The Farmhouse Estate');
     expect(findTarget(targets, 'Z9')).toBeUndefined();
   });
 });

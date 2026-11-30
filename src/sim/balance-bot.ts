@@ -47,8 +47,6 @@ export interface BotPurchase {
   readonly timeS: number;
   /** Item id. */
   readonly itemId: string;
-  /** Item name. */
-  readonly name: string;
   /** Track of the item. */
   readonly track: ItemTrack;
   /** Price paid. */
@@ -83,7 +81,7 @@ export interface BotResult {
   /** Every worker unit sold back, in order (the greedy strategy never sells). */
   readonly sellBacks: readonly BotSellBack[];
   /** Units owned per worker type at the end. */
-  readonly workersOwned: readonly { readonly id: string; readonly name: string; readonly owned: number }[];
+  readonly workersOwned: readonly { readonly id: string; readonly owned: number }[];
   /** Seconds in which the carried load filled up during the harvest (the carrying gear was too small). */
   readonly capacityLimitedS: number;
   /** Final game state. */
@@ -223,8 +221,7 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     const first = c.item.track !== 'worker' || (state.owned.workers[c.item.index] ?? 0) === 0;
     const result = buy(ctx, c.item.id);
     if (!result.ok) throw new Error(`Bot could not buy ${c.item.id}: ${result.reason}`);
-    const { id, name } = c.item.config;
-    purchases.push({ timeS: state.timePlayedS, itemId: id, name, track: c.item.track, price: result.price, first });
+    purchases.push({ timeS: state.timePlayedS, itemId: c.item.id, track: c.item.track, price: result.price, first });
   };
 
   /** One shopping round of the worker spammer. */
@@ -284,7 +281,7 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     harvestedFraction: 1 - ctx.store.totalRemaining() / TOTAL_OLIVES,
     purchases,
     sellBacks,
-    workersOwned: WORKERS.map((w, i) => ({ id: w.id, name: w.name, owned: state.owned.workers[i] ?? 0 })),
+    workersOwned: WORKERS.map((w, i) => ({ id: w.id, owned: state.owned.workers[i] ?? 0 })),
     capacityLimitedS,
     state,
   };

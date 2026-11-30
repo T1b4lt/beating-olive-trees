@@ -20,6 +20,35 @@ export function parseQuality(value: string | null | undefined): QualityName {
   return QUALITY_NAMES.find((name) => name === lower) ?? DEFAULT_QUALITY;
 }
 
+/** Game languages (docs/ARCHITECTURE.md § 13). The texts live in `src/i18n/`. */
+export type Language = 'en' | 'es';
+
+/** All languages, in the order the settings menu lists them. */
+export const LANGUAGES: readonly Language[] = ['en', 'es'];
+
+/** Language used when nothing else is known. */
+export const DEFAULT_LANGUAGE: Language = 'en';
+
+/** Reads a language code, falling back to `fallback` for missing or unknown values. */
+export function parseLanguage(value: unknown, fallback: Language = DEFAULT_LANGUAGE): Language {
+  if (typeof value !== 'string') return fallback;
+  const lower = value.toLowerCase();
+  return LANGUAGES.find((language) => language === lower) ?? fallback;
+}
+
+/**
+ * The first supported language among the browser's preferred ones (`navigator.languages`, for example
+ * `['es-ES', 'en']` → `es`), or {@link DEFAULT_LANGUAGE}.
+ */
+export function detectLanguage(preferred: readonly string[]): Language {
+  for (const tag of preferred) {
+    const primary = tag.split('-')[0]?.toLowerCase();
+    const match = LANGUAGES.find((language) => language === primary);
+    if (match) return match;
+  }
+  return DEFAULT_LANGUAGE;
+}
+
 /** Player settings saved with the game and persisted across sessions. */
 export interface Settings {
   /** Mouse look sensitivity multiplier (0.2–3.0, default 1). */
@@ -38,6 +67,8 @@ export interface Settings {
   quality: QualityName;
   /** Show the main remaining counter in short form (`1.2 T`) instead of full digits. */
   shortNumbers: boolean;
+  /** Language of every text in the game (`en`, `es`). */
+  language: Language;
 }
 
 /** Allowed numeric ranges for settings sliders and validation. */
@@ -57,6 +88,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   musicVolume: 0.7,
   quality: DEFAULT_QUALITY,
   shortNumbers: false,
+  language: DEFAULT_LANGUAGE,
 };
 
 function clampRange(value: unknown, min: number, max: number, fallback: number): number {
@@ -104,5 +136,6 @@ export function sanitizeSettings(input: unknown): Settings {
     ),
     quality: parseQuality(qualityRaw),
     shortNumbers: parseBool(raw.shortNumbers, DEFAULT_SETTINGS.shortNumbers),
+    language: parseLanguage(raw.language),
   };
 }

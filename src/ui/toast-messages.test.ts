@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguage } from '../i18n/i18n.ts';
 import { toastFor } from './toast-messages.ts';
 
 describe('toastFor', () => {
@@ -7,9 +8,7 @@ describe('toastFor', () => {
       'Bought Hand rake (equipped)',
     );
     expect(toastFor({ type: 'purchase', payload: { itemId: 'C2', price: 25 } })?.text).toBe('Bought Wicker basket');
-    expect(toastFor({ type: 'purchase', payload: { itemId: 'A1', price: 150 } })?.text).toBe(
-      'Hired: Day labourer (jornalero)',
-    );
+    expect(toastFor({ type: 'purchase', payload: { itemId: 'A1', price: 150 } })?.text).toBe('Hired: Day labourer');
     expect(toastFor({ type: 'purchase', payload: { itemId: 'Z1', price: 300 } })?.text).toContain(
       'The Backyard Orchard is yours',
     );
@@ -32,5 +31,17 @@ describe('toastFor', () => {
       text: 'Out of olives? Sell workers back in the Workers tab',
       tone: 'info',
     });
+  });
+});
+
+describe('toastFor in Spanish', () => {
+  afterEach(() => setLanguage('en'));
+
+  it('announces events in Spanish', () => {
+    setLanguage('es');
+    expect(toastFor({ type: 'purchase', payload: { itemId: 'A1', price: 150 } })?.text).toBe('Contratado: Jornalero');
+    expect(toastFor({ type: 'zoneCompleted', payload: { zone: 0 } })?.text).toBe(
+      '¡Cosechadas todas las aceitunas de El Olivo del Abuelo!',
+    );
   });
 });

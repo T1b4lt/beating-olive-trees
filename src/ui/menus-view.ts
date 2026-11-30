@@ -1,47 +1,59 @@
 /**
- * Pure formatting and data for the Title screen, Pause menu, Settings and Credits (docs/GAME_DESIGN.md § 11).
+ * Pure formatting and data for the Title screen, Pause menu, Settings and Credits (docs/GAME_DESIGN.md § 11), in
+ * the active language.
  */
 import type { QualityName } from '../config/settings.ts';
 import { ZONES } from '../config/zones.ts';
-import { formatDuration, formatNumber } from '../core/format.ts';
+import { formatDuration, formatFixed, formatNumber } from '../core/format.ts';
+import { t, zoneLabel, type MessageKey } from '../i18n/i18n.ts';
 import type { SaveRecord } from '../persistence/save.ts';
 
+/** One row of a two-column list: a fixed text (a key name) or a message key, and a message key. */
+export interface MenuLine {
+  /** Shown as is (key names such as `W A S D`), unless `termKey` is set. */
+  readonly term?: string;
+  readonly termKey?: MessageKey;
+  /** Shown as is (proper names), unless `valueKey` is set. */
+  readonly value?: string;
+  readonly valueKey?: MessageKey;
+}
+
 /** Controls summary shown on the Title and Pause screens. */
-export const MENU_CONTROLS: readonly (readonly [string, string])[] = [
-  ['Mouse', 'Look'],
-  ['W A S D', 'Move'],
-  ['Shift', 'Sprint'],
-  ['Space / C', 'Jump (Jetpack: climb / descend)'],
-  ['Left mouse', 'Harvest (hold)'],
-  ['E', 'Deposit, open shop, use beacons'],
-  ['1–9 / wheel', 'Switch tools'],
-  ['M', 'Grove map (from Zone 3)'],
-  ['Esc', 'Pause'],
+export const MENU_CONTROLS: readonly MenuLine[] = [
+  { termKey: 'controls.mouse', valueKey: 'controls.look' },
+  { term: 'W A S D', valueKey: 'controls.move' },
+  { term: 'Shift', valueKey: 'controls.sprint' },
+  { term: 'Space / C', valueKey: 'controls.jump' },
+  { termKey: 'controls.leftMouse', valueKey: 'controls.harvest' },
+  { term: 'E', valueKey: 'controls.interact' },
+  { termKey: 'controls.wheel', valueKey: 'controls.tools' },
+  { term: 'M', valueKey: 'controls.map' },
+  { term: 'Esc', valueKey: 'controls.pause' },
 ];
 
 /** Credits entries shown in the Credits screen. */
-export const CREDITS_LINES: readonly (readonly [string, string])[] = [
-  ['Game', 'Beating Olive Trees'],
-  ['Concept & Design', 'Inspired by 50 Trillion Grains of Sand and Every Last Grain'],
-  ['Setting', 'The winter olive harvest of Andalusia (Jaén & Córdoba)'],
-  ['Engine & Tools', 'TypeScript · three.js · Vite · Vitest'],
+export const CREDITS_LINES: readonly MenuLine[] = [
+  { termKey: 'credits.game', valueKey: 'game.title' },
+  { termKey: 'credits.design', valueKey: 'credits.designValue' },
+  { termKey: 'credits.setting', valueKey: 'credits.settingValue' },
+  { termKey: 'credits.engine', value: 'TypeScript · three.js · Vite · Vitest' },
 ];
 
-/** Human-readable quality preset label. */
+/** Message key of each quality preset label. */
+export const QUALITY_KEYS: Readonly<Record<QualityName, MessageKey>> = {
+  low: 'settings.qualities.low',
+  medium: 'settings.qualities.medium',
+  high: 'settings.qualities.high',
+};
+
+/** Human-readable quality preset label, in the active language. */
 export function qualityLabel(quality: QualityName): string {
-  switch (quality) {
-    case 'low':
-      return 'Low';
-    case 'medium':
-      return 'Medium';
-    case 'high':
-      return 'High';
-  }
+  return t(QUALITY_KEYS[quality]);
 }
 
-/** Formats mouse sensitivity multiplier, e.g. `1.00×`. */
+/** Formats mouse sensitivity multiplier, e.g. `1.00×` (`1,00×` in Spanish). */
 export function formatSensitivity(value: number): string {
-  return `${value.toFixed(2)}×`;
+  return `${formatFixed(value, 2)}×`;
 }
 
 /** Formats vertical field of view in degrees, e.g. `70°`. */
@@ -59,14 +71,12 @@ export function formatSaveSummary(record: SaveRecord): string {
   const { state, zoneRemaining } = record;
   const totalLeft = zoneRemaining.reduce((sum, n) => sum + n, 0);
   if (state.completedAt !== null) {
-    return `Completed in ${formatDuration(state.completedAt)}`;
+    return t('menu.completedIn', { time: formatDuration(state.completedAt) });
   }
   const zoneIndex = Math.min(Math.max(state.owned.zones, 0), ZONES.length - 1);
-  const zone = ZONES[zoneIndex];
-  const zoneLabel = zone ? `${zone.id} ${zone.name}` : `Z${zoneIndex}`;
   const time = formatDuration(state.timePlayedS);
   const left = formatNumber(totalLeft, state.settings.shortNumbers ? 'short' : 'full');
-  return `${zoneLabel} · ${time} · ${left} left`;
+  return t('menu.summary', { zone: zoneLabel(zoneIndex), time, left });
 }
 
 /** Builds a safe timestamped filename for `.bot-save` exports. */

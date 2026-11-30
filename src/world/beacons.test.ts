@@ -25,18 +25,11 @@ describe('outpostBeacon', () => {
 
 describe('beaconSites', () => {
   it('lists the base, then the owned outposts by zone and compass order', () => {
-    expect(beaconSites(OUTPOSTS, 2, BASE).map((s) => s.name)).toEqual(['Base (the cortijo)']);
-    const sites = beaconSites(OUTPOSTS, 4, BASE);
-    expect(sites.map((s) => s.name)).toEqual([
-      'Base (the cortijo)',
-      'Z3 north outpost',
-      'Z3 east outpost',
-      'Z3 south outpost',
-      'Z3 west outpost',
-      'Z4 north outpost',
-      'Z4 west outpost',
-    ]);
-    expect(sites[0]).toMatchObject({ x: BASE.x, z: BASE.z, zone: null });
+    const pads = (owned: number): string[] =>
+      beaconSites(OUTPOSTS, owned, BASE).map((s) => (s.zone === null ? 'base' : `Z${s.zone} ${s.dir}`));
+    expect(pads(2)).toEqual(['base']);
+    expect(pads(4)).toEqual(['base', 'Z3 N', 'Z3 E', 'Z3 S', 'Z3 W', 'Z4 N', 'Z4 W']);
+    expect(beaconSites(OUTPOSTS, 4, BASE)[0]).toMatchObject({ x: BASE.x, z: BASE.z, zone: null, dir: null });
   });
 
   it('turns an arriving player away from the base', () => {

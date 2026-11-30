@@ -6,6 +6,14 @@
  * `Enter` or `Space` travel to the selected pad. Choosing the pad the player stands on closes the list, as do `Q` and
  * `Backspace` (`Esc` pauses, as everywhere).
  */
+import { t } from '../i18n/i18n.ts';
+import type { BeaconSite } from '../world/beacons.ts';
+
+/** The name of a beacon pad in the list: the base, or `Z3 north outpost` (in the active language). */
+export function beaconLabel(site: Pick<BeaconSite, 'zone' | 'dir'>): string {
+  if (site.zone === null || site.dir === null) return t('travel.base');
+  return t('travel.outpost', { zone: `Z${site.zone}`, direction: t(`travel.directions.${site.dir}`) });
+}
 
 /** One row of the list. */
 export interface TravelRow {

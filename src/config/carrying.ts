@@ -21,8 +21,6 @@ export interface CarryingConfig extends ItemConfig {
 export const CARRYING: readonly CarryingConfig[] = [
   {
     id: 'C1',
-    name: 'Apron pouch',
-    description: 'Starting gear.',
     capacity: 100,
     price: 0,
     unlockZone: 0,
@@ -30,8 +28,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C2',
-    name: 'Wicker basket',
-    description: 'Woven willow on your hip. Six hundred olives, if you pack them well.',
     capacity: 600,
     price: 25,
     unlockZone: 0,
@@ -39,8 +35,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C3',
-    name: 'Esparto pannier (espuerta)',
-    description: 'Woven esparto grass, the way the cortijo has always carried olives.',
     capacity: 5e3,
     price: 400,
     unlockZone: 1,
@@ -48,8 +42,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C4',
-    name: 'Burlap sacks',
-    description: 'Fill one, tie it off, start the next.',
     capacity: 25e3,
     price: 5e3,
     unlockZone: 1,
@@ -57,8 +49,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C5',
-    name: 'Wheelbarrow',
-    description: 'One wheel, two handles. Pushed in front of you wherever you go.',
     capacity: 3e5,
     price: 6e4,
     unlockZone: 2,
@@ -66,8 +56,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C6',
-    name: 'Mule with panniers',
-    description: 'Patient, stubborn, and it follows you around.',
     capacity: 2e6,
     price: 8e5,
     unlockZone: 2,
@@ -75,8 +63,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C7',
-    name: 'Tractor trailer',
-    description: 'A farm trailer that follows you along the rows.',
     capacity: 25e6,
     price: 1e7,
     unlockZone: 3,
@@ -84,8 +70,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C8',
-    name: 'Tipper truck',
-    description: 'Tip the whole load into the hopper and go back for more. It follows you.',
     capacity: 25e7,
     price: 1.5e8,
     unlockZone: 3,
@@ -93,8 +77,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C9',
-    name: 'Road train',
-    description: 'A truck with two trailers in tow. Mind the corners.',
     capacity: 3e9,
     price: 2e9,
     unlockZone: 4,
@@ -102,8 +84,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C10',
-    name: 'Pneumatic olive pipeline',
-    description: 'Auto-deposits every 2 s while you are inside any owned zone from Z3 outward.',
     capacity: 3e9,
     price: 3e10,
     unlockZone: 5,
@@ -111,8 +91,6 @@ export const CARRYING: readonly CarryingConfig[] = [
   },
   {
     id: 'C11',
-    name: 'Pocket-dimension sack',
-    description: 'Removes carrying entirely: auto-deposit, anywhere.',
     capacity: Infinity,
     price: 1e12,
     unlockZone: 5,
