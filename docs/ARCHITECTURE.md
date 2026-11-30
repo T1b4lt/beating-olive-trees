@@ -357,11 +357,15 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
   Phase 5: hands and the rake fly olives to the hand; beating tools (the vara onward) make them fall to the ground
   (`effects.fall`); every harvested tree shakes on the GPU (`render/tree-shake.ts`: up to 6 shake slots in uniforms,
   the tree shader sways the instances standing on a slot's trunk, more the higher the vertex), harder with the
-  heavier tools (`TOOL_SHAKE`).
+  heavier tools (`TOOL_SHAKE`). The shadow pass of the close trees uses a depth material with the same sway
+  (`createTreeDepthMaterial`), so the shadows sway too. The worker crews shake their trees only within 60 m of the
+  player and at a lower priority (`SHAKE_PRIORITY`): a crew shake never takes a slot from one of the player's targets.
+  The sway clock wraps at a multiple of 2π (`SHAKE_TIME_WRAP_S`), so the phase never jumps.
 - **Phase 3–4**: every tool aims with the single ray (`world/spatial.ts`, on the grove index since Phase 4) against a canopy-shaped volume per tree: an
   ellipsoid as wide as the canopy, cut flat at the lowest leaves and at the top (a rounded barrel), plus a thin trunk
   cylinder (at least 0.3 m), so the bare ground around a tree is not a hit. The ray stops at the buildings (their colliders, as tall as the
-  geometry above them, from `render/base.ts`) and at the terrain, within the tool's reach (6 m for "self" tools). The
+  geometry above them, from `render/base.ts`), at the Z2 chapel and the Z1 well (`sceneryOccluders` in
+  `world/scenery.ts`; the low field and terrace walls do not block the aim) and at the terrain, within the tool's reach (6 m for "self" tools). The
   cone and radius queries exist since Phase 4; the tools that use them arrive in Phase 5–6. `sim/harvest.ts` exports `harvestBlock()`,
   so the HUD prompts ("Zone locked", "Basket full", "This tree is bare") use the same rules as the harvest.
 - Representative olives (`render/olives.ts`): up to 60 per tree on a pool of the 200 trees nearest the player
