@@ -3,6 +3,7 @@ import { BASE_CLEARING_RADIUS_M } from '../config/constants.ts';
 import { PLAYER_RADIUS_M } from '../config/player.ts';
 import { overlapsAny } from '../core/collision.ts';
 import {
+  BASE_BEACON,
   BASE_BUILDINGS,
   facing,
   GRANDPAS_TREE,
@@ -10,6 +11,7 @@ import {
   INTERACTION_SPOTS,
   SHOP_COUNTER,
   SPAWN,
+  UPGRADE_BUILDINGS,
 } from './base-layout.ts';
 import { createBase } from './base.ts';
 import { LAYOUT_DEFAULTS } from '../world/layout.ts';
@@ -26,6 +28,29 @@ describe('facing', () => {
 describe('base layout', () => {
   const material = new MeshStandardMaterial();
   const base = createBase({ seed: 1, material, heightAt: () => 0, signTexture: null });
+  const staticColliders = base.colliders.length;
+  // Every check below holds with all the upgrade buildings standing.
+  base.setUpgrades({ washer: true, weighbridge: true, mill: true });
+
+  it('adds and removes the upgrade buildings’ colliders in place', () => {
+    const other = createBase({ seed: 2, material, heightAt: () => 0, signTexture: null });
+    const colliders = other.colliders;
+    const before = colliders.length;
+    other.setUpgrades({ washer: false, weighbridge: false, mill: true });
+    expect(colliders.length).toBeGreaterThan(before);
+    expect(other.blockers.length).toBeGreaterThan(0);
+    other.setUpgrades({ washer: false, weighbridge: false, mill: false });
+    expect(colliders.length).toBe(before);
+    expect(base.colliders.length).toBeGreaterThan(staticColliders);
+    other.dispose();
+  });
+
+  it('puts the beacon pad on free ground, away from the other spots', () => {
+    expect(overlapsAny({ x: BASE_BEACON.x, z: BASE_BEACON.z }, 1.4, base.colliders)).toBe(false);
+    for (const spot of INTERACTION_SPOTS) {
+      expect(Math.hypot(spot.x - BASE_BEACON.x, spot.z - BASE_BEACON.z)).toBeGreaterThan(spot.radius + 1.6);
+    }
+  });
 
   it('keeps the spawn point free and reachable', () => {
     expect(overlapsAny({ x: SPAWN.x, z: SPAWN.z }, PLAYER_RADIUS_M, base.colliders)).toBe(false);
@@ -44,7 +69,7 @@ describe('base layout', () => {
   });
 
   it('keeps every building inside the clearing', () => {
-    for (const b of Object.values(BASE_BUILDINGS)) {
+    for (const b of [...Object.values(BASE_BUILDINGS), ...Object.values(UPGRADE_BUILDINGS)]) {
       expect(Math.hypot(b.x, b.z)).toBeLessThan(BASE_CLEARING_RADIUS_M - 8);
     }
   });
@@ -84,8 +109,8 @@ describe('base layout', () => {
     expect(HOPPER_MOUTH.y).toBeGreaterThan(2);
   });
 
-  it('builds a small scene graph (few draw calls)', () => {
-    expect(base.group.children.length).toBeLessThanOrEqual(3);
+  it('builds a small scene graph (few draw calls): three meshes plus one per upgrade building', () => {
+    expect(base.group.children.length).toBeLessThanOrEqual(3 + Object.keys(UPGRADE_BUILDINGS).length);
     base.dispose();
   });
 });

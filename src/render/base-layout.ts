@@ -33,6 +33,17 @@ export const BASE_BUILDINGS = {
   silo: { x: 13, z: -8.5, angle: facing(13, -8.5, 0, 0) },
 } as const satisfies Record<string, Placement>;
 
+/**
+ * Buildings that appear with upgrades (docs/UPGRADES.md § 6): the washing machine (V2) behind the hopper, the
+ * weighbridge (W1) on the open ground east of the spawn, and the own oil mill (V4) next to the cortijo's west end,
+ * its door facing the courtyard.
+ */
+export const UPGRADE_BUILDINGS = {
+  washer: { x: 5, z: -5.6, angle: 0 },
+  weighbridge: { x: 12.5, z: 9.5, angle: 0 },
+  mill: { x: -17, z: -12, angle: 0 },
+} as const satisfies Record<string, Placement>;
+
 /** Where deposited olives fall into the hopper: the centre of its open top, in world space. */
 export const HOPPER_MOUTH = { x: BASE_BUILDINGS.hopper.x, y: HOPPER_TOP_Y, z: BASE_BUILDINGS.hopper.z } as const;
 
@@ -77,6 +88,9 @@ export const BASE_PROPS: readonly PropPlacement[] = [
   { kind: 'well', x: -9, z: 6, angle: 0.4 },
   { kind: 'pot', x: -10.4, z: 7.3, angle: 0 },
 ];
+
+/** The blink beacon pad in the base (M7), on the open ground south-west of Grandpa's Tree, by the well. */
+export const BASE_BEACON = { x: -5.5, z: 9.5 } as const;
 
 /** Where the player starts: south of the courtyard, looking north at Grandpa's Tree and the cortijo. */
 export const SPAWN = { x: 0, z: 14, yaw: 0 } as const;

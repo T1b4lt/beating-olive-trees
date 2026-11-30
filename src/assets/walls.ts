@@ -85,3 +85,23 @@ export function buildOutpost(seed: number): BufferGeometry {
   const flag = part(new BoxGeometry(1.1, 0.7, 0.03), PALETTE.net, { position: [2.15, 3.75, -0.8] });
   return mergeParts([hopper, pole, flag]);
 }
+
+/**
+ * A blink beacon pad (M7): a round stone plinth with four short posts and a glowing lamp on top (the glow column is
+ * drawn by `render/beacons.ts`). Centred on the origin, ground at y = 0.
+ */
+export function buildBeaconPad(seed: number): BufferGeometry {
+  const stone = shade(SUPPORT_COLORS.stone, 0.9 + (seed % 7) * 0.02);
+  const parts: BufferGeometry[] = [
+    part(new CylinderGeometry(1.3, 1.4, 0.18, 10), stone, { position: [0, 0.09, 0] }),
+    part(new CylinderGeometry(0.9, 0.9, 0.04, 10), SUPPORT_COLORS.slate, { position: [0, 0.2, 0] }),
+  ];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const x = Math.cos(a) * 1.15;
+    const z = Math.sin(a) * 1.15;
+    parts.push(part(new CylinderGeometry(0.07, 0.09, 0.9, 5), SUPPORT_COLORS.steelDark, { position: [x, 0.45, z] }));
+    parts.push(part(new BoxGeometry(0.14, 0.14, 0.14), SUPPORT_COLORS.beaconGlow, { position: [x, 0.95, z] }));
+  }
+  return mergeParts(parts);
+}

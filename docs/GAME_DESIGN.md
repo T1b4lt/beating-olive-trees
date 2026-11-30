@@ -74,6 +74,10 @@ running while the tab is open. There are **no offline gains**, because the game 
 | `M`               | Toggle the grove map (from Zone 3 onward)                              |
 | `Esc`             | Pause menu (resume, settings, save, quit to title)                     |
 
+On a blink beacon pad (M7), `E` opens the fast-travel list (Phase 5): `1`–`9` travel straight to a listed pad,
+`W`/`S`, the arrow keys or the wheel move the selection, and `E` travels to it (choosing the pad underfoot, `Q` or
+`Backspace` closes the list). The game keeps running behind the list, as with the map.
+
 ## 5. The world
 
 ### 5.1 Layout
@@ -114,6 +118,14 @@ measured radii are in ARCHITECTURE.md § 5.1).
   impossibly loaded, and the locals call it a blessing. The first fantasy tools appear.
 - **Z6 The Elder Grove**: mythical millennial trees, three times taller, with faintly glowing olives and silver
   leaves. Sci-fi tools and orbital machinery. The final zone.
+- Details decided in Phase 5 (the scenery stands from the start, so a zone shows what it holds over its wall):
+  - Z1: a whitewashed well in its own clearing (south-west) and eight short dry-stone field walls running in from
+    the Z2 wall between the trees, so the orchard reads as small plots without closing the way round.
+  - Z2: a white chapel (an _ermita_ with a bell gable) in a 9 m clearing to the north-west, its door facing the
+    base. The village silhouette on the horizon is left for Phase 8 (the fog hides anything that far).
+  - Z3: its long regular rows and the outposts, nothing added.
+  - Z4: low dry-stone terrace walls in broken arcs every 28 m, in the gaps between the trees. They are decorative
+    and do not collide, so driving the pickup at 35 m/s never snags on them.
 
 ### 5.3 Gates and outposts
 
@@ -155,6 +167,10 @@ The base is a whitewashed **cortijo** courtyard with:
   automation keep running.
 - **Storage silo**: a visual silo whose fill level reflects storage.
 - **The cortijo house**: decorative, with a bench, a dog sleeping in the sun, and an old _vara_ leaning on the wall.
+- Added in Phase 5, each appearing when bought: the **washing machine** (V2) behind the hopper, the **weighbridge**
+  (W1) with its booth on the open ground east of the spawn, the **own oil mill** (V4) with a brick chimney and steel
+  tanks next to the cortijo's west end, and the **blink beacon pad** (M7) by the well, with one beside every owned
+  outpost.
 
 ### 6.1 Shop UI
 
@@ -201,6 +217,13 @@ The base is a whitewashed **cortijo** courtyard with:
   unowned zones show a padlock hint.
 - **Nets** multiply the rate of every tool from the _vara_ onward. Later tools have catching built in, and the
   multiplier still applies so the math stays simple.
+- Details decided in Phase 5:
+  - Each tool uses its own `reachM` (2.5 m for the hands up to 10 m for the straddle harvester).
+  - `cone` (the straddle harvester) works on the 3 nearest trees with olives in owned zones within a 120° wedge in
+    front of the player, up to the reach. On the 7 m grid that is usually 2–3 trees.
+  - The nets are drawn under the tree being worked (and stay there until another tree is worked): jute sheets (N1),
+    green nylon (N2), and with N3 two small roller machines at the edge. They are not drawn with the umbrella shaker
+    and the straddle harvester, which catch the olives themselves (the multiplier still applies).
 
 ### 7.1 Visual feedback
 
@@ -209,7 +232,10 @@ The base is a whitewashed **cortijo** courtyard with:
   the nets.
 - Trees change colour as they empty: dark purple-green clusters become plain silver-green foliage.
 - Each tool has a looping viewmodel animation: picking, raking, swinging the pole, buzzing comb, tractor cab
-  shaking, and so on.
+  shaking, and so on. The tree being worked shakes (a little with the poles, the whole tree with the trunk
+  shakers), and with the beating tools olives rain down onto the ground or the nets.
+- With a ride (bicycle, moped, quad, pickup), the viewmodel shows the handlebars or the cab while the player moves,
+  and the tool again as soon as it is used.
 - Floating "+N" numbers appear for small amounts. For large amounts a particle stream flows toward the player
   or the hopper.
 

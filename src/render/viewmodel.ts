@@ -1,26 +1,47 @@
 /**
- * First-person viewmodel (docs/ART_DIRECTION.md § 4 "Tools (viewmodels)"): the player's hands, drawn in an overlay
- * pass with their own scene, camera and lights after the world, with the depth buffer cleared in between, so they
- * never clip into walls or trees.
+ * First-person viewmodel (docs/ART_DIRECTION.md § 4 "Tools (viewmodels)"): the player's hands, tools, cabs and
+ * rides, drawn in an overlay pass with their own scene, camera and lights after the world, with the depth buffer
+ * cleared in between, so they never clip into walls or trees.
  *
- * The idle breathing, walk bob, look sway and the tool-use loop are pure functions ({@link viewmodelPose},
- * {@link swayStep}, {@link actionPose}) so they can be unit tested; the {@link Viewmodel} object just applies them.
+ * What is shown (a "rig"):
  *
- * Phase 3 tools: bare hands pick (the right hand reaches into the canopy, the left drops the olive in the apron),
- * the hand rake strokes down a branch, and every later tool shows a generic wooden pole with an overhead swing until
- * its own model arrives in Phase 5.
+ * - the equipped **tool**: the hands, with a handheld tool in the right hand (and the pneumatic rig's second comb
+ *   in the left), or a **cab** for the vehicle tools (T8–T10), with the hands hidden;
+ * - the **ride** of the movement upgrade while the player moves and does not use the tool: bicycle, moped and quad
+ *   handlebars held by both hands, or the pickup's cab. Vehicle tools keep their cab while driving.
+ *
+ * Switching rigs (or tools) lowers the old one out of view and raises the new one ({@link swapStep}). The idle
+ * breathing, walk bob, look sway, the tool-use loops and the cab shake are pure functions ({@link viewmodelPose},
+ * {@link swayStep}, {@link actionPose}, {@link cabPose}, {@link ridePose}) so they can be unit tested; the
+ * {@link Viewmodel} object just applies them.
  */
 import {
   DirectionalLight,
+  Group,
   HemisphereLight,
   Mesh,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
+  type BufferGeometry,
   type Material,
 } from 'three';
 import { buildHand } from '../assets/hands.ts';
-import { buildHandRake, buildToolPole, toolModelFor, type ToolModel } from '../assets/tools.ts';
+import {
+  buildCab,
+  buildHandTool,
+  buildLeftHandTool,
+  CAB_ARM_PIVOT,
+  CAB_UMBRELLA_CENTRE,
+  isCabModel,
+  STRADDLE_EYE_LIFT_M,
+  toolModelFor,
+  type CabModel,
+  type CabParts,
+  type HandheldModel,
+  type ToolModel,
+} from '../assets/tools.ts';
+import { buildHandlebars, buildPickupCab, HANDLEBAR_GRIPS, rideModelFor, type RideModel } from '../assets/vehicles.ts';
 import type { TimeOfDaySample } from './time-of-day.ts';
 
 /** Inputs of the procedural pose. */
@@ -93,7 +114,18 @@ export interface ActionPose {
 }
 
 /** Tool-use loops per second, per model. */
-export const ACTION_RATE_HZ: Readonly<Record<ToolModel, number>> = { hands: 1.6, rake: 2.2, pole: 1.1 };
+export const ACTION_RATE_HZ: Readonly<Record<ToolModel, number>> = {
+  hands: 1.6,
+  rake: 2.2,
+  vara: 1.1,
+  telescopic: 0.9,
+  'electric-rake': 0.8,
+  'pneumatic-comb': 0.9,
+  'branch-shaker': 0.5,
+  'trunk-shaker': 0.25, // one clamp and four seconds of shaking
+  'umbrella-shaker': 0.25,
+  straddle: 0.6,
+};
 
 const ZERO_POSE: Pose = { x: 0, y: 0, z: 0, rx: 0, rz: 0 };
 
@@ -104,12 +136,12 @@ function scalePose(pose: Pose, k: number): Pose {
 
 /**
  * The hands' offsets while the tool is in use, at loop `phase` (radians) and blend `amount` (0 at rest … 1 fully
- * in use, eased by the caller so starting and stopping do not snap). Bounded: |x|, |y|, |z| under 0.15 m and the
- * angles under 1.2 rad.
+ * in use, eased by the caller so starting and stopping do not snap). Cab tools hide the hands and return no offset.
+ * Bounded: |x|, |y|, |z| under 0.15 m and the angles under 1.2 rad.
  */
 export function actionPose(model: ToolModel, phase: number, amount: number): ActionPose {
   const k = Math.min(Math.max(amount, 0), 1);
-  if (k === 0) return { right: ZERO_POSE, left: ZERO_POSE };
+  if (k === 0 || isCabModel(model)) return { right: ZERO_POSE, left: ZERO_POSE };
   const s = Math.sin(phase);
   const reach = 0.5 - 0.5 * Math.cos(phase); // 0 … 1 … 0 over one loop
   switch (model) {
@@ -127,13 +159,117 @@ export function actionPose(model: ToolModel, phase: number, amount: number): Act
         right: scalePose({ x: 0.01 * s, y: 0.07 * s, z: -0.05 * reach, rx: 0.45 * s, rz: 0.05 * s }, k),
         left: scalePose({ x: 0, y: -0.02 * reach, z: 0, rx: 0, rz: 0 }, k),
       };
-    case 'pole':
-      // An overhead beat: wind up, then strike down.
+    case 'vara':
+    case 'telescopic': {
+      // An overhead beat: wind up, then strike down. The longer pole swings a little wider and slower.
+      const wide = model === 'telescopic' ? 1.15 : 1;
       return {
-        right: scalePose({ x: -0.03 * reach, y: 0.12 * reach, z: 0.02 * s, rx: 1.1 * reach, rz: -0.1 * reach }, k),
+        right: scalePose(
+          { x: -0.03 * reach, y: 0.11 * reach * wide, z: 0.02 * s, rx: 0.9 * reach * wide, rz: -0.1 * reach },
+          k,
+        ),
         left: scalePose({ x: 0.02 * reach, y: 0.08 * reach, z: -0.04 * reach, rx: 0.4 * reach, rz: 0 }, k),
       };
+    }
+    case 'electric-rake': {
+      // A slow sweep up and down the branch with a fast buzz on top.
+      const buzz = Math.sin(phase * 20) * 0.004;
+      return {
+        right: scalePose({ x: buzz, y: 0.05 * s + buzz, z: -0.03 * reach, rx: 0.35 * s, rz: buzz * 4 }, k),
+        left: scalePose({ x: 0, y: -0.02 * reach, z: 0, rx: 0, rz: 0 }, k),
+      };
+    }
+    case 'pneumatic-comb': {
+      // Two combs working alternately, each with the rig's rattle.
+      const rattle = Math.sin(phase * 16) * 0.003;
+      const other = Math.sin(phase + Math.PI);
+      return {
+        right: scalePose({ x: rattle, y: 0.06 * s, z: -0.03 * reach, rx: 0.4 * s, rz: rattle * 5 }, k),
+        left: scalePose({ x: rattle, y: 0.06 * other, z: -0.03 * (1 - reach), rx: 0.4 * other, rz: rattle * 5 }, k),
+      };
+    }
+    case 'branch-shaker': {
+      // Raise the hook into the limb in the first half, then shake it hard.
+      const hooked = phase % (Math.PI * 2) > Math.PI ? 1 : reach * 2;
+      const shake = Math.sin(phase * 24) * 0.012 * (hooked >= 1 ? 1 : 0);
+      return {
+        right: scalePose(
+          { x: shake, y: 0.08 * Math.min(hooked, 1) + shake, z: -0.02, rx: 0.5 * Math.min(hooked, 1), rz: 0 },
+          k,
+        ),
+        left: scalePose({ x: 0.01, y: 0.05 * Math.min(hooked, 1), z: -0.03, rx: 0.3 * Math.min(hooked, 1), rz: 0 }, k),
+      };
+    }
   }
+  return { right: ZERO_POSE, left: ZERO_POSE };
+}
+
+/** The cab's motion for a vehicle tool. */
+export interface CabPose {
+  /** Shake of the whole cab, in metres (x, y) and radians (roll). */
+  readonly x: number;
+  readonly y: number;
+  readonly rz: number;
+  /** How far the clamp arm is out, 0 (stowed) … 1 (clamped on the trunk). */
+  readonly arm: number;
+  /** How far the umbrella is open, 0 … 1. */
+  readonly umbrella: number;
+}
+
+const CAB_REST: CabPose = { x: 0, y: 0, rz: 0, arm: 0, umbrella: 0 };
+
+/**
+ * The cab's motion at loop `phase` and blend `amount`. The trunk shakers reach out and clamp in the first fifth of a
+ * loop, then shake the cab hard for the rest (the "four seconds"); the umbrella opens with the clamp. The straddle
+ * harvester rumbles steadily. Bounded: shake under 3 cm and 0.03 rad; `arm` and `umbrella` in [0, 1].
+ */
+export function cabPose(model: ToolModel, phase: number, amount: number): CabPose {
+  const k = Math.min(Math.max(amount, 0), 1);
+  if (k === 0 || !isCabModel(model)) return CAB_REST;
+  const loop = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
+  if (model === 'straddle') {
+    const rumble = Math.sin(phase * 30) * 0.006 + Math.sin(phase * 11) * 0.004;
+    return { x: rumble * 0.5 * k, y: rumble * k, rz: rumble * 0.6 * k, arm: 0, umbrella: 0 };
+  }
+  const clamp = Math.min(loop / 0.2, 1);
+  const shaking = loop > 0.2 && loop < 0.95 ? 1 : 0;
+  const shake = Math.sin(phase * 60) * 0.02 * shaking;
+  const eased = clamp * clamp * (3 - 2 * clamp);
+  return {
+    x: shake * 0.6 * k,
+    y: shake * k,
+    rz: shake * 0.8 * k,
+    arm: eased * k,
+    umbrella: model === 'umbrella-shaker' ? eased * k : 0,
+  };
+}
+
+/** The ride's bounce: bumps that grow with speed, plus a steering lean from the look sway. */
+export function ridePose(timeS: number, speedFactor: number, swayX: number): Pose {
+  const v = Math.min(Math.max(speedFactor, 0), 1);
+  const bump = (Math.sin(timeS * 13) * 0.6 + Math.sin(timeS * 7.3) * 0.4) * 0.008 * v;
+  return { x: swayX * 0.5, y: bump, z: 0, rx: bump * 0.8, rz: -swayX * 3 };
+}
+
+/** The rig swap: what is shown, and how far it is lowered out of view (0 shown … 1 hidden). */
+export interface SwapState {
+  readonly shown: string;
+  readonly lower: number;
+}
+
+/** Seconds to lower a rig out of view (and the same to raise the next one). */
+export const SWAP_S = 0.16;
+
+/**
+ * Advances the rig swap towards `desired`: lower the shown rig, switch at the bottom, raise the new one. Pure.
+ */
+export function swapStep(state: SwapState, desired: string, dtS: number): SwapState {
+  const step = Math.max(dtS, 0) / SWAP_S;
+  if (state.shown !== desired) {
+    const lower = Math.min(1, state.lower + step);
+    return lower >= 1 ? { shown: desired, lower: 1 } : { shown: state.shown, lower };
+  }
+  return { shown: state.shown, lower: Math.max(0, state.lower - step) };
 }
 
 /** What the game feeds the viewmodel each frame. */
@@ -157,8 +293,14 @@ export interface Viewmodel {
   readonly update: (frame: ViewmodelFrame) => void;
   /** Shows the model for a tool index (see `toolModelFor`). */
   readonly setTool: (toolIndex: number) => void;
-  /** The model shown right now. */
+  /** Sets the ride for a movement index (see `rideModelFor`). */
+  readonly setRide: (movementIndex: number) => void;
+  /** The tool model equipped right now. */
   readonly tool: () => ToolModel;
+  /** The rig on screen right now (`tool:<model>` or `ride:<model>`). */
+  readonly shown: () => string;
+  /** How far the camera is lifted above the eyes (the straddle harvester's high cab), eased, in metres. */
+  readonly eyeLift: () => number;
   /** Matches the hands' lighting to the world's time of day. */
   readonly applyLighting: (sample: TimeOfDaySample) => void;
   readonly setAspect: (aspect: number) => void;
@@ -168,63 +310,207 @@ export interface Viewmodel {
 /** Rest position of the right hand in camera space (the left one mirrors X). */
 const REST = { x: 0.22, y: -0.21, z: -0.6 } as const;
 
-/** Creates the hands overlay with the shared world material. The caller owns the material. */
+/** Speed above which the ride shows, and how long it stays after the player stops (no flicker on short stops). */
+const RIDE_MIN_SPEED = 1;
+const RIDE_HOLD_S = 0.6;
+
+/** How far a lowered rig drops, in metres. */
+const SWAP_DROP_M = 0.6;
+
+/** Creates the viewmodel overlay with the shared world material. The caller owns the material. */
 export function createViewmodel(seed: number, material: Material): Viewmodel {
   const scene = new Scene();
   scene.name = 'viewmodel';
-  const camera = new PerspectiveCamera(60, 1, 0.01, 10);
+  const camera = new PerspectiveCamera(60, 1, 0.01, 12);
 
   const hemisphere = new HemisphereLight(0xffffff, 0x8a6142, 1);
   const key = new DirectionalLight(0xffffff, 2);
   key.position.set(0.6, 1, 0.4);
   scene.add(hemisphere, key);
 
-  const geometry = buildHand(seed);
-  const right = new Mesh(geometry, material);
-  const left = new Mesh(geometry, material);
-  left.scale.x = -1;
-  for (const hand of [right, left]) {
-    hand.frustumCulled = false;
-    scene.add(hand);
-  }
+  /** Everything that lowers together on a swap. */
+  const root = new Group();
+  scene.add(root);
+  const geometries: BufferGeometry[] = [];
+  const mesh = (geometry: BufferGeometry): Mesh => {
+    const m = new Mesh(geometry, material);
+    m.frustumCulled = false;
+    return m;
+  };
 
-  // Tools ride in the right hand's palm.
-  const toolGeometries = { rake: buildHandRake(seed + 1), pole: buildToolPole(seed + 2) } as const;
-  const toolMeshes = {
-    rake: new Mesh(toolGeometries.rake, material),
-    pole: new Mesh(toolGeometries.pole, material),
-  } as const;
-  for (const mesh of Object.values(toolMeshes)) {
-    mesh.frustumCulled = false;
-    mesh.position.set(-0.005, -0.012, -0.075);
+  const handGeometry = buildHand(seed);
+  geometries.push(handGeometry);
+  const right = mesh(handGeometry);
+  const left = mesh(handGeometry);
+  left.scale.x = -1;
+  root.add(right, left);
+
+  // Handheld tools ride in the palms; their geometries are built the first time they are needed.
+  const rightTool = mesh(handGeometry);
+  const leftTool = mesh(handGeometry);
+  for (const [tool, hand] of [
+    [rightTool, right],
+    [leftTool, left],
+  ] as const) {
+    tool.position.set(-0.005, -0.012, -0.075);
     // Tilted up and in, so the tool points into the canopy ahead rather than across the view.
-    mesh.rotation.set(0.15, -0.15, 0);
-    mesh.visible = false;
-    right.add(mesh);
+    tool.rotation.set(0.15, -0.15, 0);
+    tool.visible = false;
+    hand.add(tool);
   }
+  const handTools = new Map<HandheldModel, { right: BufferGeometry; left: BufferGeometry | null }>();
+  const handToolFor = (model: HandheldModel): { right: BufferGeometry; left: BufferGeometry | null } => {
+    let entry = handTools.get(model);
+    if (!entry) {
+      entry = { right: buildHandTool(model, seed + 2), left: buildLeftHandTool(model, seed + 3) };
+      geometries.push(entry.right);
+      if (entry.left) geometries.push(entry.left);
+      handTools.set(model, entry);
+    }
+    return entry;
+  };
+
+  // Cabs (tools) and rides, in camera space.
+  const cabGroup = new Group();
+  const cabBody = mesh(handGeometry);
+  const cabArm = mesh(handGeometry);
+  const cabUmbrella = mesh(handGeometry);
+  cabArm.position.set(...CAB_ARM_PIVOT);
+  cabUmbrella.position.set(...CAB_UMBRELLA_CENTRE);
+  cabGroup.add(cabBody, cabArm, cabUmbrella);
+  cabGroup.visible = false;
+  const rideMesh = mesh(handGeometry);
+  rideMesh.visible = false;
+  root.add(cabGroup, rideMesh);
+  const cabs = new Map<CabModel, CabParts>();
+  const cabFor = (model: CabModel): CabParts => {
+    let parts = cabs.get(model);
+    if (!parts) {
+      parts = buildCab(model, seed + 11);
+      geometries.push(parts.body);
+      if (parts.arm) geometries.push(parts.arm);
+      if (parts.umbrella) geometries.push(parts.umbrella);
+      cabs.set(model, parts);
+    }
+    return parts;
+  };
+  const rides = new Map<RideModel, BufferGeometry>();
+  const rideFor = (model: RideModel): BufferGeometry => {
+    let geometry = rides.get(model);
+    if (!geometry) {
+      geometry = model === 'pickup' ? buildPickupCab(seed + 21) : buildHandlebars(model, seed + 22);
+      geometries.push(geometry);
+      rides.set(model, geometry);
+    }
+    return geometry;
+  };
+
   let model: ToolModel = 'hands';
+  let ride: RideModel | null = null;
+  let swap: SwapState = { shown: 'tool:hands', lower: 0 };
   let actionPhase = 0;
   let actionAmount = 0;
-
   let timeS = 0;
   let walkPhase = 0;
   let sway = { x: 0, y: 0 };
   let bob = 0;
+  let rideHoldS = 0;
+  let lift = 0;
+  let cabHasUmbrella = false;
+
+  /** Makes the meshes match the rig key (`tool:<model>` or `ride:<model>`). */
+  const showRig = (rig: string): void => {
+    const [kind, name] = rig.split(':') as [string, string];
+    const rideModel = kind === 'ride' ? (name as RideModel) : null;
+    const toolModel = kind === 'tool' ? (name as ToolModel) : null;
+    const cab = toolModel !== null && isCabModel(toolModel) ? toolModel : null;
+    const handsVisible = cab === null && rideModel !== 'pickup';
+    right.visible = handsVisible;
+    left.visible = handsVisible;
+    rightTool.visible = false;
+    leftTool.visible = false;
+    if (toolModel && toolModel !== 'hands' && !cab) {
+      const tools = handToolFor(toolModel as HandheldModel);
+      rightTool.geometry = tools.right;
+      rightTool.visible = true;
+      if (tools.left) {
+        leftTool.geometry = tools.left;
+        leftTool.visible = true;
+      }
+    }
+    cabGroup.visible = cab !== null;
+    if (cab) {
+      const parts = cabFor(cab);
+      cabBody.geometry = parts.body;
+      cabArm.visible = parts.arm !== null;
+      if (parts.arm) cabArm.geometry = parts.arm;
+      cabHasUmbrella = parts.umbrella !== null;
+      cabUmbrella.visible = cabHasUmbrella;
+      if (parts.umbrella) cabUmbrella.geometry = parts.umbrella;
+    }
+    rideMesh.visible = rideModel !== null;
+    if (rideModel) rideMesh.geometry = rideFor(rideModel);
+  };
+  showRig(swap.shown);
 
   return {
     scene,
     camera,
     update: (frame) => {
-      timeS += frame.dtS;
-      walkPhase += frame.speed * frame.dtS * WALK_PHASE_PER_M;
+      const dt = Math.max(frame.dtS, 0);
+      timeS += dt;
+      walkPhase += frame.speed * dt * WALK_PHASE_PER_M;
       // Ease the bob amplitude in and out so stopping does not snap the hands.
-      const targetBob = frame.grounded ? Math.min(frame.speed / Math.max(frame.maxSpeed, 1e-6), 1) : 0;
-      bob += (targetBob - bob) * (1 - Math.exp(-8 * frame.dtS));
-      sway = swayStep(sway, frame.lookDx, frame.lookDy, frame.dtS);
+      const speedFactor = Math.min(frame.speed / Math.max(frame.maxSpeed, 1e-6), 1);
+      const targetBob = frame.grounded ? speedFactor : 0;
+      bob += (targetBob - bob) * (1 - Math.exp(-8 * dt));
+      sway = swayStep(sway, frame.lookDx, frame.lookDy, dt);
       // Ease the use loop in and out; keep the phase running so a short pause does not restart it.
-      actionAmount += ((frame.using ? 1 : 0) - actionAmount) * (1 - Math.exp(-10 * frame.dtS));
-      if (actionAmount > 0.01) actionPhase += frame.dtS * ACTION_RATE_HZ[model] * Math.PI * 2;
+      actionAmount += ((frame.using ? 1 : 0) - actionAmount) * (1 - Math.exp(-10 * dt));
+      if (actionAmount > 0.01) actionPhase += dt * ACTION_RATE_HZ[model] * Math.PI * 2;
       else actionPhase = 0;
+
+      // Which rig: the ride while moving (and not using the tool), unless the tool is itself a vehicle.
+      if (frame.using) rideHoldS = 0;
+      else rideHoldS = frame.speed > RIDE_MIN_SPEED ? RIDE_HOLD_S : Math.max(0, rideHoldS - dt);
+      const riding = ride !== null && !isCabModel(model) && rideHoldS > 0;
+      const desired = riding ? `ride:${ride ?? ''}` : `tool:${model}`;
+      const before = swap.shown;
+      swap = swapStep(swap, desired, dt);
+      if (swap.shown !== before) showRig(swap.shown);
+      const drop = SWAP_DROP_M * swap.lower * swap.lower;
+      root.position.set(0, -drop, 0);
+      lift += ((swap.shown === 'tool:straddle' ? STRADDLE_EYE_LIFT_M : 0) - lift) * (1 - Math.exp(-4 * dt));
+
+      const shownRide = swap.shown.startsWith('ride:') ? (swap.shown.slice(5) as RideModel) : null;
+      if (shownRide) {
+        const p = ridePose(timeS, speedFactor, sway.x);
+        rideMesh.position.set(p.x, p.y, 0);
+        rideMesh.rotation.set(p.rx, 0, p.rz);
+        if (shownRide !== 'pickup') {
+          // Both hands on the grips, following the bars.
+          const grip = HANDLEBAR_GRIPS[shownRide];
+          right.position.set(grip.x + p.x, grip.y + p.y + 0.02, grip.z + 0.06);
+          right.rotation.set(0.05 + p.rx, 0.35, -0.25 + p.rz);
+          left.position.set(-grip.x + p.x, grip.y + p.y + 0.02, grip.z + 0.06);
+          left.rotation.set(0.05 + p.rx, -0.35, 0.25 + p.rz);
+        }
+        return;
+      }
+
+      // Pose the rig on screen (during a swap it may still be the previous tool).
+      const shownTool = swap.shown.slice(5) as ToolModel;
+      if (isCabModel(shownTool)) {
+        const c = cabPose(shownTool, actionPhase, actionAmount);
+        const p = viewmodelPose({ timeS, walkPhase, moveFactor: bob * 0.4, swayX: sway.x * 0.3, swayY: 0 });
+        cabGroup.position.set(c.x + p.x * 0.3, c.y + p.y * 0.3, 0);
+        cabGroup.rotation.set(0, 0, c.rz);
+        cabArm.position.set(CAB_ARM_PIVOT[0], CAB_ARM_PIVOT[1], CAB_ARM_PIVOT[2] - c.arm * 1.4);
+        cabUmbrella.scale.setScalar(0.25 + 0.75 * c.umbrella);
+        cabUmbrella.visible = cabHasUmbrella && c.umbrella > 0.05;
+        return;
+      }
+
       const pose = viewmodelPose({
         timeS,
         walkPhase,
@@ -232,7 +518,7 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
         swayX: sway.x,
         swayY: sway.y,
       });
-      const action = actionPose(model, actionPhase, actionAmount);
+      const action = actionPose(shownTool, actionPhase, actionAmount);
       const r = action.right;
       const l = action.left;
       right.position.set(REST.x + pose.x + r.x, REST.y + pose.y + r.y, REST.z + pose.z + r.z);
@@ -243,10 +529,13 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
     },
     setTool: (toolIndex) => {
       model = toolModelFor(toolIndex);
-      toolMeshes.rake.visible = model === 'rake';
-      toolMeshes.pole.visible = model === 'pole';
+    },
+    setRide: (movementIndex) => {
+      ride = rideModelFor(movementIndex);
     },
     tool: () => model,
+    shown: () => swap.shown,
+    eyeLift: () => lift,
     applyLighting: (sample) => {
       key.color.setRGB(...sample.sunColor, SRGBColorSpace);
       key.intensity = sample.sunIntensity * 0.8;
@@ -259,9 +548,7 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
       camera.updateProjectionMatrix();
     },
     dispose: () => {
-      geometry.dispose();
-      toolGeometries.rake.dispose();
-      toolGeometries.pole.dispose();
+      for (const geometry of geometries) geometry.dispose();
       key.dispose();
       hemisphere.dispose();
       scene.clear();

@@ -447,6 +447,178 @@ export function buildSilo(seed: number): BuildingAsset {
   return { geometry: mergeParts(parts), colliders: [circleCollider(0, 0, r + 0.4), circleCollider(ladderX, 0, 0.25)] };
 }
 
+// --- Upgrade buildings (Phase 5) ---------------------------------------------------------------------------------
+
+/** Oil mill footprint (V4), without the tanks. */
+export const MILL_SIZE = { width: 7, depth: 6, height: 4.2 } as const;
+/** Weighbridge deck (W1): width (X) and length (Z). */
+export const WEIGHBRIDGE_SIZE = { width: 3.2, length: 8 } as const;
+
+/**
+ * The cleaning and washing machine (V2): a steel washer tub on legs with a blower box and an outlet chute, set
+ * behind the hopper.
+ */
+export function buildWasher(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const steel = tint(SUPPORT_COLORS.steel, rng, 0.04);
+  const parts: BufferGeometry[] = [
+    box([2.2, 0.15, 1.5], SUPPORT_COLORS.concrete, { position: [0, 0.075, 0] }),
+    box([1.6, 0.9, 1.0], steel, { position: [0, 1.25, 0] }),
+    box([1.7, 0.1, 1.1], SUPPORT_COLORS.steelDark, { position: [0, 1.75, 0] }),
+    // The blower: an orange motor box with a round fan housing.
+    box([0.6, 0.5, 0.5], SUPPORT_COLORS.motorOrange, { position: [-0.75, 2.05, -0.1] }),
+    cylinder(0.32, 0.32, 0.25, 10, SUPPORT_COLORS.steelDark, {
+      position: [-0.75, 2.05, 0.25],
+      rotation: [Math.PI / 2, 0, 0],
+    }),
+    // The outlet chute towards the hopper (+Z).
+    box([0.5, 0.08, 1.1], SUPPORT_COLORS.steelDark, { position: [0.4, 1.55, 0.85], rotation: [-0.35, 0, 0] }),
+  ];
+  for (const x of [-0.7, 0.7]) {
+    for (const z of [-0.4, 0.4])
+      parts.push(box([0.08, 0.8, 0.08], SUPPORT_COLORS.steelDark, { position: [x, 0.4, z] }));
+  }
+  return { geometry: mergeParts(parts), colliders: [boxCollider(0, 0, 2.2, 1.5)] };
+}
+
+/**
+ * The weighbridge (W1): a long steel deck on a concrete frame, flush with the ground so trucks (and the player) drive
+ * over it, and a small whitewashed booth with a window on its east side. Only the booth collides.
+ */
+export function buildWeighbridge(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const { width: w, length: l } = WEIGHBRIDGE_SIZE;
+  const parts: BufferGeometry[] = [
+    box([w + 0.5, 0.08, l + 0.5], SUPPORT_COLORS.concrete, { position: [0, 0.04, 0] }),
+    box([w, 0.1, l], tint(SUPPORT_COLORS.steelDark, rng, 0.05), { position: [0, 0.09, 0] }),
+  ];
+  // Chequer-plate ribs across the deck.
+  for (let i = 0; i < 8; i++) {
+    parts.push(
+      box([w - 0.2, 0.03, 0.08], SUPPORT_COLORS.steel, { position: [0, 0.15, -l / 2 + 0.5 + i * ((l - 1) / 7)] }),
+    );
+  }
+  // Booth.
+  const bx = w / 2 + 1.6;
+  parts.push(box([1.8, 2.4, 2.0], PALETTE.whitewash, { position: [bx, 1.2, 0] }));
+  parts.push(box([2.1, 0.12, 2.3], PALETTE.terracotta, { position: [bx, 2.46, 0] }));
+  parts.push(...windowOnWall(0, 1.5, 0, 1.0, 0.7).map((p) => p.rotateY(-Math.PI / 2).translate(bx - 0.9, 0, 0)));
+  parts.push(box([0.9, 1.9, 0.08], SUPPORT_COLORS.frameBlue, { position: [bx, 0.95, 1.04] }));
+  // The display post at the deck's end.
+  parts.push(box([0.1, 1.6, 0.1], SUPPORT_COLORS.steelDark, { position: [-w / 2 - 0.4, 0.8, l / 2] }));
+  parts.push(box([0.6, 0.35, 0.12], SUPPORT_COLORS.slate, { position: [-w / 2 - 0.4, 1.7, l / 2] }));
+  return { geometry: mergeParts(parts), colliders: [boxCollider(bx, 0, 1.9, 2.1)] };
+}
+
+/**
+ * The own oil mill (V4): a whitewashed mill house with a terracotta roof, a tall brick chimney, a wide blue door, and
+ * three stainless-steel oil tanks beside it on its west side (local -X).
+ */
+export function buildOilMill(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const { width: w, depth: d, height: h } = MILL_SIZE;
+  const parts: BufferGeometry[] = [
+    box([w + 0.06, 0.5, d + 0.06], SUPPORT_COLORS.stoneDark, { position: [0, 0.25, 0] }),
+    box([w, h, d], PALETTE.whitewash, { position: [0, h / 2, 0] }),
+  ];
+  const pitch = (22 * Math.PI) / 180;
+  const rise = Math.tan(pitch) * (d / 2);
+  parts.push(
+    prism(
+      [
+        [-d / 2, 0],
+        [d / 2, 0],
+        [0, rise],
+      ],
+      w,
+      PALETTE.whitewash,
+      { position: [-w / 2, h, 0], rotation: [0, Math.PI / 2, 0] },
+    ),
+  );
+  parts.push(...gableRoof(w + 0.5, d / 2 + 0.4, h - Math.tan(pitch) * 0.4, pitch, rng));
+  // Brick chimney at the back.
+  parts.push(cylinder(0.45, 0.6, 9, 8, tint('#9A5236', rng), { position: [w / 2 - 1.2, 4.5, -d / 2 + 1.0] }));
+  parts.push(cylinder(0.55, 0.55, 0.3, 8, shade('#9A5236', 0.7), { position: [w / 2 - 1.2, 9.1, -d / 2 + 1.0] }));
+  // Front: a wide door and two windows, and the painted sign band.
+  parts.push(box([2.4, 2.8, 0.08], SUPPORT_COLORS.frameBlue, { position: [0, 1.4, d / 2 + 0.04] }));
+  parts.push(box([2.1, 2.6, 0.1], shade(SUPPORT_COLORS.frameBlue, 0.7), { position: [0, 1.3, d / 2 + 0.06] }));
+  for (const x of [-2.4, 2.4]) parts.push(...windowOnWall(x, 2.2, d / 2, 0.9, 1.1));
+  parts.push(box([4.6, 0.5, 0.06], PALETTE.oliveGreen, { position: [0, 3.5, d / 2 + 0.04] }));
+  // Stainless tanks on a pad at the west side.
+  const tx = -(w / 2 + 1.6);
+  parts.push(box([2.6, 0.2, d], SUPPORT_COLORS.concrete, { position: [tx, 0.1, 0] }));
+  for (const z of [-1.8, 0, 1.8]) {
+    parts.push(cylinder(0.75, 0.75, 3.2, 10, tint(SUPPORT_COLORS.steel, rng, 0.03), { position: [tx, 1.8, z] }));
+    parts.push(cylinder(0.1, 0.78, 0.35, 10, SUPPORT_COLORS.steelDark, { position: [tx, 3.57, z] }));
+  }
+  return {
+    geometry: mergeParts(parts),
+    colliders: [boxCollider(0, 0, w + 0.1, d + 0.1), boxCollider(tx, 0, 2.6, d)],
+  };
+}
+
+/**
+ * The white chapel of Z2 (an ermita): a whitewashed nave on a stone plinth with a terracotta gable roof, a bell gable
+ * (espadaña) with a bell over the door on its front (+Z), a round window and a small iron cross. The footprint
+ * matches `CHAPEL_FOOTPRINT` in `world/scenery.ts` (5.2 × 8.6 m).
+ */
+export function buildChapel(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const w = 5;
+  const l = 8.4;
+  const h = 4.2;
+  const parts: BufferGeometry[] = [
+    box([w + 0.2, 0.4, l + 0.2], SUPPORT_COLORS.stoneDark, { position: [0, 0.2, 0] }),
+    box([w, h, l], PALETTE.whitewash, { position: [0, h / 2, 0] }),
+  ];
+  const pitch = (30 * Math.PI) / 180;
+  const rise = Math.tan(pitch) * (w / 2);
+  // Gable ends (the roof ridge runs along Z, so the prism is extruded along Z).
+  parts.push(
+    prism(
+      [
+        [-w / 2, 0],
+        [w / 2, 0],
+        [0, rise],
+      ],
+      l,
+      PALETTE.whitewash,
+      { position: [0, h, -l / 2] },
+    ),
+  );
+  const roof = gableRoof(l + 0.4, w / 2 + 0.35, h - Math.tan(pitch) * 0.35, pitch, rng);
+  for (const p of roof) parts.push(p.rotateY(Math.PI / 2));
+  // The bell gable on the front wall: a whitewashed slab rising above the roof with an arched bell opening.
+  const front = l / 2;
+  parts.push(box([2.4, 2.6, 0.5], PALETTE.whitewash, { position: [0, h + rise + 0.6, front - 0.1] }));
+  parts.push(box([0.9, 1.1, 0.52], shade(SUPPORT_COLORS.slate, 1.2), { position: [0, h + rise + 0.8, front - 0.1] }));
+  parts.push(cylinder(0.12, 0.3, 0.55, 8, '#8C6A2E', { position: [0, h + rise + 0.65, front - 0.1] }));
+  parts.push(box([2.6, 0.15, 0.6], PALETTE.terracotta, { position: [0, h + rise + 1.95, front - 0.1] }));
+  parts.push(box([0.08, 0.7, 0.08], SUPPORT_COLORS.slate, { position: [0, h + rise + 2.35, front - 0.1] }));
+  parts.push(box([0.4, 0.08, 0.08], SUPPORT_COLORS.slate, { position: [0, h + rise + 2.45, front - 0.1] }));
+  // Door with a stone step, and a round window above it.
+  parts.push(box([1.4, 2.5, 0.08], SUPPORT_COLORS.frameBlue, { position: [0, 1.25, front + 0.04] }));
+  parts.push(box([1.1, 2.3, 0.1], shade(SUPPORT_COLORS.wood, 0.7), { position: [0, 1.15, front + 0.06] }));
+  parts.push(box([2, 0.15, 0.8], SUPPORT_COLORS.stone, { position: [0, 0.075, front + 0.4] }));
+  parts.push(
+    cylinder(0.35, 0.35, 0.08, 10, SUPPORT_COLORS.glass, {
+      position: [0, 3.3, front + 0.04],
+      rotation: [Math.PI / 2, 0, 0],
+    }),
+  );
+  // Two small side windows on each long wall.
+  for (const side of [-1, 1]) {
+    for (const z of [-1.8, 1.4]) {
+      parts.push(
+        ...windowOnWall(0, 2.6, 0, 0.5, 0.9).map((p) =>
+          p.rotateY((side * Math.PI) / 2).translate(side * (w / 2), 0, z),
+        ),
+      );
+    }
+  }
+  return { geometry: mergeParts(parts), colliders: [boxCollider(0, 0, w + 0.2, l + 0.2)] };
+}
+
 // --- Props -------------------------------------------------------------------------------------------------------
 
 /** A wooden bench with a backrest (local front +Z). */

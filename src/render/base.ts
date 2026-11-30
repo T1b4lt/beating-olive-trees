@@ -18,10 +18,13 @@ import {
   buildCortijo,
   buildHopper,
   buildLeaningVara,
+  buildOilMill,
   buildPot,
   buildShop,
   buildSilo,
   buildSleepingDog,
+  buildWasher,
+  buildWeighbridge,
   buildWell,
   type BuildingAsset,
 } from '../assets/buildings.ts';
@@ -31,7 +34,20 @@ import { buildOliveTree } from '../assets/tree.ts';
 import { circleCollider, containsPoint, transformCollider, type Collider } from '../core/collision.ts';
 import type { Blocker } from '../world/spatial.ts';
 import { deriveSeed } from '../core/rng.ts';
-import { BASE_BUILDINGS, BASE_PROPS, GRANDPAS_TREE, type Placement, type PropPlacement } from './base-layout.ts';
+import {
+  BASE_BUILDINGS,
+  BASE_PROPS,
+  GRANDPAS_TREE,
+  UPGRADE_BUILDINGS,
+  type Placement,
+  type PropPlacement,
+} from './base-layout.ts';
+
+/** The buildings that appear with upgrades (see `UPGRADE_BUILDINGS`). */
+export type UpgradeBuilding = keyof typeof UPGRADE_BUILDINGS;
+
+/** Which upgrade buildings stand right now. */
+export type UpgradeBuildings = Readonly<Record<UpgradeBuilding, boolean>>;
 
 /** Options for {@link createBase}. */
 export interface BaseOptions {
@@ -69,10 +85,20 @@ export interface BaseTree {
 /** The built base. */
 export interface Base {
   readonly group: Group;
-  /** Every collider, in world space. */
+  /**
+   * Every collider, in world space. The array is kept up to date in place when upgrade buildings appear, so a
+   * reference to it stays valid.
+   */
   readonly colliders: readonly Collider[];
-  /** The colliders of the buildings with their height: they block the aim (props are low and do not). */
+  /**
+   * The colliders of the buildings with their height: they block the aim (props are low and do not). Updated in
+   * place, like `colliders`.
+   */
   readonly blockers: readonly Blocker[];
+  /** Shows or hides the upgrade buildings (the washer, the weighbridge, the oil mill) and their colliders. */
+  readonly setUpgrades: (shown: UpgradeBuildings) => void;
+  /** The upgrade buildings standing right now. */
+  readonly upgrades: () => UpgradeBuildings;
   /** Grandpa's Tree. */
   readonly grandpa: BaseTree;
   readonly dispose: () => void;
@@ -184,11 +210,53 @@ export function createBase(options: BaseOptions): Base {
     seed: grandpaSeed,
   };
 
+  // Upgrade buildings: one mesh each, hidden until bought; their colliders join the lists when shown.
+  const staticColliders = colliders.length;
+  const staticBlockers = blockers.length;
+  const upgradeBuilders: Readonly<Record<UpgradeBuilding, (seed: number) => BuildingAsset>> = {
+    washer: buildWasher,
+    weighbridge: buildWeighbridge,
+    mill: buildOilMill,
+  };
+  const upgradeParts = (Object.keys(upgradeBuilders) as UpgradeBuilding[]).map((name) => {
+    const ownColliders: Collider[] = [];
+    const ownBlockers: Blocker[] = [];
+    const geometry = place(
+      upgradeBuilders[name](deriveSeed(seed, `upgrade-${name}`)),
+      UPGRADE_BUILDINGS[name],
+      ownColliders,
+      ownBlockers,
+    );
+    geometries.push(geometry);
+    const mesh = new Mesh(geometry, material);
+    mesh.name = `base-${name}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.visible = false;
+    group.add(mesh);
+    return { name, mesh, colliders: ownColliders, blockers: ownBlockers };
+  });
+  let shownUpgrades: UpgradeBuildings = { washer: false, weighbridge: false, mill: false };
+  const setUpgrades = (shown: UpgradeBuildings): void => {
+    if (upgradeParts.every((p) => shown[p.name] === shownUpgrades[p.name])) return;
+    shownUpgrades = { ...shown };
+    colliders.length = staticColliders;
+    blockers.length = staticBlockers;
+    for (const p of upgradeParts) {
+      p.mesh.visible = shown[p.name];
+      if (!shown[p.name]) continue;
+      colliders.push(...p.colliders);
+      blockers.push(...p.blockers);
+    }
+  };
+
   return {
     group,
     colliders,
     blockers,
     grandpa: grandpaTree,
+    setUpgrades,
+    upgrades: () => shownUpgrades,
     dispose: () => {
       group.removeFromParent();
       for (const g of geometries) g.dispose();

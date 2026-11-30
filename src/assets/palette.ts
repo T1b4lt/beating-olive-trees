@@ -48,4 +48,23 @@ export const SUPPORT_COLORS = {
   sleeve: '#5B6E8C',
   /** Coloured plastic of the hand rake's comb. */
   rakePlastic: '#C2412D',
+  /** Fibreglass of the telescopic pole, and its black grip tape. */
+  fibreglass: '#E2B43C',
+  rubber: '#2A2A2A',
+  /** Painted machinery: tractors and shakers (red), the straddle harvester and quads (yellow), motors (orange). */
+  tractorRed: '#B23A2A',
+  harvesterYellow: '#D9A520',
+  motorOrange: '#D9692B',
+  /** Battery packs and the moped's paint. */
+  batteryBlue: '#2D5F8A',
+  /** Jute sheets (N1) and the mule's coat. */
+  jute: '#B79A68',
+  muleCoat: '#6E5A48',
+  /** Clothes of the day labourers and the crews. */
+  shirtWhite: '#E6E1D3',
+  shirtCheck: '#8C3B3B',
+  trousers: '#4A4E58',
+  strawHat: '#D8BE7A',
+  /** The blink beacon's glow (a pale cyan, kept soft so it sits in the warm palette). */
+  beaconGlow: '#9FE3E0',
 } as const;

@@ -64,6 +64,11 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
 - **T15 Chrono-vara**: "Beat the same tree in ten thousand moments at once." A glowing pole. Ghost copies of the
   player swing at every tree within 1.5 km.
 
+Viewmodels (Phase 5): T3–T7 are held in the right hand (the pneumatic rig puts a second comb in the left hand); T8–T10
+are cabs drawn in camera space with the hands hidden. The trunk shakers reach out a clamp arm and shake the cab and
+the tree for most of each loop; the umbrella opens with the clamp; the straddle harvester's high cab lifts the camera
+2.2 m and rumbles. The worked tree shakes harder the heavier the tool. Until Phase 6 the fantasy tools show the vara.
+
 ## 2. Nets (catching multiplier)
 
 Nets multiply the rate of every tool from **T3 onward**. Multipliers stack multiplicatively.
@@ -75,38 +80,43 @@ Nets multiply the rate of every tool from **T3 onward**. Multipliers stack multi
 | N3  | Mechanical net rollers            | ×3         | ×9    | 200 M | Z3     | Small machines pull the nets in and out for you                  |
 
 Visual: nets appear under the tree the player is working on. With N3, small roller machines pull them in and out.
+They are not drawn with the umbrella shaker and the straddle harvester, which catch the olives themselves.
 
 ## 3. Carrying (capacity)
 
 The capacity is the maximum carried load. Each tier is sized to roughly 30–90 seconds of the best harvesting rate
 available at that point.
 
-| #   | Item                       | Capacity   | Price | Unlock | Notes                                                    |
-| --- | -------------------------- | ---------- | ----- | ------ | -------------------------------------------------------- |
-| C1  | Apron pouch                | 100        | —     | Z0     | Starting gear                                            |
-| C2  | Wicker basket              | 600        | 25    | Z0     |                                                          |
-| C3  | Esparto pannier (espuerta) | 5 K        | 400   | Z1     |                                                          |
-| C4  | Burlap sacks               | 25 K       | 5 K   | Z1     |                                                          |
-| C5  | Wheelbarrow                | 300 K      | 60 K  | Z2     | Rendered pushed in front of the player when walking      |
-| C6  | Mule with panniers         | 2 M        | 800 K | Z2     | A mule follows the player                                |
-| C7  | Tractor trailer            | 25 M       | 10 M  | Z3     | Trailer follows the player                               |
-| C8  | Tipper truck               | 250 M      | 150 M | Z3     |                                                          |
-| C9  | Road train                 | 3 B        | 2 B   | Z4     |                                                          |
-| C10 | Pneumatic olive pipeline   | 3 B + auto | 30 B  | Z5     | Auto-deposits every 2 s while inside any owned zone ≥ Z3 |
-| C11 | Pocket-dimension sack      | ∞ + auto   | 1 T   | Z5     | Removes carrying entirely: auto-deposit, anywhere        |
+| #   | Item                       | Capacity   | Price | Unlock | Flavour and notes                                                   |
+| --- | -------------------------- | ---------- | ----- | ------ | ------------------------------------------------------------------- |
+| C1  | Apron pouch                | 100        | —     | Z0     | Starting gear                                                       |
+| C2  | Wicker basket              | 600        | 25    | Z0     | Woven willow on your hip. Six hundred olives, if you pack them well |
+| C3  | Esparto pannier (espuerta) | 5 K        | 400   | Z1     | Woven esparto grass, the way the cortijo has always carried olives  |
+| C4  | Burlap sacks               | 25 K       | 5 K   | Z1     | Fill one, tie it off, start the next                                |
+| C5  | Wheelbarrow                | 300 K      | 60 K  | Z2     | Rendered pushed in front of the player                              |
+| C6  | Mule with panniers         | 2 M        | 800 K | Z2     | A mule follows the player                                           |
+| C7  | Tractor trailer            | 25 M       | 10 M  | Z3     | A tractor and trailer follow the player                             |
+| C8  | Tipper truck               | 250 M      | 150 M | Z3     | A tipper truck follows the player                                   |
+| C9  | Road train                 | 3 B        | 2 B   | Z4     | A truck with two trailers follows the player                        |
+| C10 | Pneumatic olive pipeline   | 3 B + auto | 30 B  | Z5     | Auto-deposits every 2 s while inside any owned zone ≥ Z3            |
+| C11 | Pocket-dimension sack      | ∞ + auto   | 1 T   | Z5     | Removes carrying entirely: auto-deposit, anywhere                   |
+
+Visual (Phase 5): C1–C4 are worn and not drawn. From C5 the load is drawn in the world: the wheelbarrow rides about
+1.6 m in front of the player, and the mule, trailer, truck and road train follow the player's trail (each trailer
+follows the one before it). They are visual only (no collision), and a heap of olives in them grows with the load.
 
 ## 4. Movement
 
 Base walking speed is 4 m/s, and sprint is ×1.5. Speeds are the base (non-sprint) speed.
 
-| #   | Item                     | Speed           | Price | Unlock | Notes                                                                            |
+| #   | Item                     | Speed           | Price | Unlock | Flavour and notes                                                                |
 | --- | ------------------------ | --------------- | ----- | ------ | -------------------------------------------------------------------------------- |
 | M1  | Boots                    | 4 m/s           | —     | Z0     | Starting gear                                                                    |
-| M2  | Espadrilles (alpargatas) | 5 m/s           | 60    | Z0     |                                                                                  |
+| M2  | Espadrilles (alpargatas) | 5 m/s           | 60    | Z0     | Rope soles, light on the clods                                                   |
 | M3  | Bicycle                  | 10 m/s          | 1.5 K | Z1     | Handlebars in the viewmodel when moving                                          |
-| M4  | Moped                    | 16 m/s          | 40 K  | Z2     |                                                                                  |
-| M5  | Quad bike                | 25 m/s          | 1 M   | Z3     |                                                                                  |
-| M6  | Off-road pickup          | 35 m/s          | 20 M  | Z4     |                                                                                  |
+| M4  | Moped                    | 16 m/s          | 40 K  | Z2     | A two-stroke buzz between the rows. Handlebars when moving                       |
+| M5  | Quad bike                | 25 m/s          | 1 M   | Z3     | Four fat tyres. Handlebars when moving                                           |
+| M6  | Off-road pickup          | 35 m/s          | 20 M  | Z4     | A dusty four-by-four. A cab (dashboard, wheel, pillars) when moving              |
 | M7  | Blink beacons            | instant travel  | 3 B   | Z4     | `E` at an outpost or the base opens fast-travel targets; driving stays at 35 m/s |
 | M8  | Jetpack                  | 70 m/s + flight | 10 B  | Z5     | Free flight, max altitude 300 m                                                  |
 
@@ -154,14 +164,17 @@ Cumulative price multiplier: ×1.5 → ×3 → ×6 → ×15 → ×37.5 → **×1
 
 Buying a zone opens its gates, adds its outposts (Z3+), and reveals the zone's items in the shop.
 
-| Zone | Price |
-| ---- | ----- |
-| Z1   | 300   |
-| Z2   | 25 K  |
-| Z3   | 2 M   |
-| Z4   | 100 M |
-| Z5   | 5 B   |
-| Z6   | 300 B |
+| Zone | Price | Flavour                                                           |
+| ---- | ----- | ----------------------------------------------------------------- |
+| Z1   | 300   | A few rows behind the cortijo, with stone walls and a well        |
+| Z2   | 25 K  | Small plots, dirt tracks and a white chapel                       |
+| Z3   | 2 M   | Long, regular rows of big trees, with outposts to deposit at      |
+| Z4   | 100 M | Terraced hillsides of centenarian trees, for kilometres           |
+| Z5   | 5 B   | Endless rows to the horizon. The trees are impossibly loaded      |
+| Z6   | 300 B | Millennial trees, three times taller, with faintly glowing olives |
+
+Every item has a flavour line in its `description` (shown on its shop card); `config.test.ts` checks that none is
+empty.
 
 Zone 6 holds 3 M olives per tree (6 T olives in all) since Phase 1, so the chrono-vara has a final sprint to
 enjoy; see [ECONOMY.md § 5](ECONOMY.md#5-simulation-results).

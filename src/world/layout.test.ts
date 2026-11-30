@@ -122,6 +122,21 @@ describe('buildLayout on a small grove', () => {
     }
   });
 
+  it('keeps the landmarks (the Z1 well, the Z2 chapel) clear of trees, in their zones', () => {
+    expect(layout.landmarks.map((l) => `${l.kind}${l.zone}`)).toEqual(['well1', 'chapel2']);
+    for (const landmark of layout.landmarks) {
+      const ring = layout.rings[landmark.zone];
+      const r = Math.hypot(landmark.x, landmark.z);
+      expect(r).toBeGreaterThan((ring?.wall ?? Infinity) - 1);
+      expect(r).toBeLessThan((ring?.outer ?? -Infinity) + 1);
+      for (let id = 0; id < layout.treeCount; id++) {
+        const d = Math.hypot(treeX(layout, id) - landmark.x, treeZ(layout, id) - landmark.z);
+        expect(d).toBeGreaterThanOrEqual(landmark.clearanceM);
+      }
+    }
+    expect(buildLayout({ seed: 7, zones: SMALL.slice(0, 2) }).landmarks.map((l) => l.kind)).toEqual(['well']);
+  });
+
   it('tells which zone a point is in (null in the base and beyond the grove)', () => {
     expect(zoneAtPoint(layout, 0, 0)).toBeNull();
     expect(zoneAtPoint(layout, 0, 29)).toBeNull();
