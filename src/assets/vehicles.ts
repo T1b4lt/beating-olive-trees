@@ -50,9 +50,9 @@ export function rideModelFor(movementIndex: number): RideModel | null {
 
 /** Where the right hand grips the handlebars, in camera space (the left grip mirrors X). */
 export const HANDLEBAR_GRIPS: Readonly<Record<HandlebarModel, { x: number; y: number; z: number }>> = {
-  bicycle: { x: 0.3, y: -0.34, z: -0.55 },
-  moped: { x: 0.33, y: -0.32, z: -0.58 },
-  quad: { x: 0.4, y: -0.36, z: -0.55 },
+  bicycle: { x: 0.3, y: -0.26, z: -0.6 },
+  moped: { x: 0.33, y: -0.25, z: -0.62 },
+  quad: { x: 0.4, y: -0.27, z: -0.6 },
 };
 
 /** A wheel standing in the YZ plane (axle along X), `radius` with a tyre of `tube`. */
@@ -165,11 +165,11 @@ export function buildPickupCab(seed: number): BufferGeometry {
   parts.push(segment([-0.66, 0.36, -0.46], [0.66, 0.36, -0.46], 0.04, 0.04, 4, frame));
   parts.push(box([1.5, 0.05, 0.9], frame, [0, 0.4, 0.0]));
   // Dashboard, wheel on the left (Spanish cars drive on the right, with the wheel on the left).
-  parts.push(box([1.5, 0.22, 0.35], SUPPORT_COLORS.rubber, [0, -0.5, -0.75]));
-  parts.push(segment([-0.36, -0.55, -0.7], [-0.36, -0.37, -0.5], 0.022, 0.022, 5, SUPPORT_COLORS.steelDark));
+  parts.push(box([1.5, 0.2, 0.35], SUPPORT_COLORS.rubber, [0, -0.42, -0.8]));
+  parts.push(segment([-0.36, -0.45, -0.75], [-0.36, -0.3, -0.64], 0.022, 0.022, 5, SUPPORT_COLORS.steelDark));
   parts.push(
     part(new TorusGeometry(0.17, 0.018, 4, 12), SUPPORT_COLORS.rubber, {
-      position: [-0.36, -0.35, -0.48],
+      position: [-0.36, -0.28, -0.62],
       rotation: [-1.0, 0, 0],
     }),
   );

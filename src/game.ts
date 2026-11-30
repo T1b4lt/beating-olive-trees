@@ -196,6 +196,8 @@ export interface BotDebugHandle {
   readonly unlockAllZones: () => void;
   /** Draw calls, triangles, frame times and streaming counters. */
   readonly perf: () => PerfSample;
+  /** The first-person rig on screen (`tool:<model>` or `ride:<model>`) and the camera lift of the straddle cab. */
+  readonly rig: () => { readonly shown: string; readonly eyeLift: number };
   /** Canopy texels that disagree with the store (rebuilds a reference map, about 150 ms), and the queued work. */
   readonly canopyCheck: () => { readonly staleTexels: number; readonly pending: number };
 }
@@ -999,6 +1001,7 @@ export function createGame(options: GameOptions): Game {
       hover,
       unlockAllZones,
       perf,
+      rig: () => ({ shown: viewmodel.shown(), eyeLift: viewmodel.eyeLift() }),
       canopyCheck: () => {
         const reference = createCanopyMap({ layout, fraction });
         reference.rebuild();
