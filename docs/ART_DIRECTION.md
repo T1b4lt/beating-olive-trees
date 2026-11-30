@@ -106,11 +106,16 @@ Phase 5 builds T3–T10 (`assets/tools.ts`): the vara (three slightly bent, tape
 belt), the pneumatic comb (one in each hand, with air hoses), the branch shaker (orange gearbox, flexible drive, hook)
 and the cabs. Cabs live in camera space and must stay inside the viewmodel camera's 60° vertical field of view:
 the pillars frame the edges, the roof edge the top, the dashboard and the bonnet the bottom.
-| Resonance fork | Brass tuning fork with emissive rings |
-| Gravity harp | Floating triangular harp with glowing strings |
-| Swarm baton | Baton plus instanced quad-drones (box and 4 discs) |
-| Orbital uplink | Rugged tablet with a screen canvas showing a map |
-| Chrono-vara | Vara with emissive spiral bands. Ghost copies use a transparent material |
+
+Phase 6 builds T11–T15 (`assets/tools.ts`, `buildToolGlow` for the glowing parts):
+
+| Tool           | Construction highlights                                                  |
+| -------------- | ------------------------------------------------------------------------ |
+| Resonance fork | Brass tuning fork with emissive rings                                    |
+| Gravity harp   | Floating triangular harp with glowing strings                            |
+| Swarm baton    | Baton plus instanced quad-drones (box and 4 discs)                       |
+| Orbital uplink | Rugged tablet with a screen canvas showing a map                         |
+| Chrono-vara    | Vara with emissive spiral bands. Ghost copies use a transparent material |
 
 ### Vehicles, characters and effects
 
@@ -129,6 +134,15 @@ the pillars frame the edges, the roof edge the top, the dashboard and the bonnet
   semi-transparent and laid on the ground vertex by vertex; N3 adds two orange roller machines with a green drum.
 - **Effects**: falling olives (instanced particles with gravity, landing on nets), sound rings (expanding
   torus), the orbital beam (a cylinder with an additive gradient), float-up spirals, and pour streams at the hopper.
+  Phase 6 (`render/area-effects.ts`): the sound rings and the uplink's shockwave are terrain-following ribbons, the
+  beam a pair of open cylinders fading upwards (additive, cyan), the swarm 40 instanced quad-drones, the chrono-vara's
+  ghosts the player's silhouette with a raised pole in a translucent additive cyan. Warm glows (`glowWarm`) belong to
+  the fantasy tools, cyan (`glowCyan`) to the sci-fi ones.
+- **Fantasy workers** (Phase 6, `assets/characters.ts`): A5 a white six-legged robot with red comb arms, A6 a
+  hexagonal hive tower with a cyan landing ring and drones circling the crown, A7 a cloud of 600 silver points.
+- **Zone 5 and 6** (Phase 6): Zone 5's loaded leaves are tinted deeper and more purple (`OVERLOADED_TINT`), its
+  olives skew ripe and show 35 % bigger; Zone 6's olives are pale gold (`elderOlive`), 2.2× bigger, and glow with the
+  Elder glow colour.
 
 ## 5. Performance budget (Medium preset)
 
@@ -167,6 +181,17 @@ units of each worker type, the base upgrades and the beacons):
 | Z3 (after driving a while) | 87         | 1.31 M    | 79 / 696 / 9,493         | 4 ms   |
 | Z4 (terraces round)        | 77         | 1.30 M    | 76 / 689 / 9,401         | 2–3 ms |
 | Z4, harvesting with T10    | 77         | 1.31 M    | 76 / 705 / 9,367         | 2 ms   |
+
+Phase 6, the same setup with every upgrade bought (all seven worker types, the jetpack, the pocket sack), at fresh
+spots in Zones 5 and 6, each fantasy tool equipped (the effects measured while in use):
+
+| Point                       | Draw calls | Triangles | cpu (idle) | Area targets |
+| --------------------------- | ---------- | --------- | ---------- | ------------ |
+| Z5, resonance fork          | 93         | 1.07 M    | 10 ms      | 38           |
+| Z5, gravity harp (aimed)    | 94         | 1.01 M    | 8 ms       | up to 227    |
+| Z5, swarm baton (40 drones) | 96         | 1.02 M    | 7 ms       | ≈ 2,500      |
+| Z5, orbital uplink (beam)   | 92         | 1.05 M    | 7 ms       | 16,032       |
+| Z6, chrono-vara (16 ghosts) | 74         | 0.72 M    | 8 ms       | 70,693       |
 
 Olives are 12,000 instances at every point (about 0.23 M triangles). SwiftShader itself takes 320–480 ms per frame
 for these scenes, which says nothing about a real GPU.

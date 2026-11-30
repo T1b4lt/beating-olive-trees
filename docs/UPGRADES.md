@@ -67,7 +67,16 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
 Viewmodels (Phase 5): T3–T7 are held in the right hand (the pneumatic rig puts a second comb in the left hand); T8–T10
 are cabs drawn in camera space with the hands hidden. The trunk shakers reach out a clamp arm and shake the cab and
 the tree for most of each loop; the umbrella opens with the clamp; the straddle harvester's high cab lifts the camera
-2.2 m and rumbles. The worked tree shakes harder the heavier the tool. Until Phase 6 the fantasy tools show the vara.
+2.2 m and rumbles. The worked tree shakes harder the heavier the tool.
+
+Viewmodels and effects (Phase 6): the fantasy tools are held in the right hand, with glowing parts drawn unlit: the
+brass fork with three sound rings round its tines (struck against the left palm), the floating gilded harp with
+glowing strings (the left hand sweeps them), the white baton with a cyan tip (conducting), the rugged tablet with a
+map and a red target on its screen (the left hand taps it), and the pale chrono-vara with cyan spiral bands. In the
+world: the fork's sound rings expand through the canopy and olives float free; the harp's olives spiral up at the
+aim point and fly to the player; 40 drones orbit the player and dive into the trees while the baton works; the uplink
+puts a beam from the sky on the aim point with a shockwave rippling out to 500 m; and translucent cyan ghosts of the
+player beat up to 16 trees around them with the chrono-vara. A ring on the ground shows each tool's area.
 
 ## 2. Nets (catching multiplier)
 
@@ -105,6 +114,10 @@ Visual (Phase 5): C1–C4 are worn and not drawn. From C5 the load is drawn in t
 1.6 m in front of the player, and the mule, trailer, truck and road train follow the player's trail (each trailer
 follows the one before it). They are visual only (no collision), and a heap of olives in them grows with the load.
 
+Phase 6: the pipeline keeps the road train for the trips it still makes and adds an inlet beside every owned outpost
+from Z3 (a steel funnel on a pipe, opposite the beacon pad). The pocket-dimension sack draws no follower. Their
+auto-deposits whisk a few olives into the hip.
+
 ## 4. Movement
 
 Base walking speed is 4 m/s, and sprint is ×1.5. Speeds are the base (non-sprint) speed.
@@ -121,6 +134,10 @@ Base walking speed is 4 m/s, and sprint is ×1.5. Speeds are the base (non-sprin
 | M8  | Jetpack                  | 70 m/s + flight | 10 B  | Z5     | Free flight, max altitude 300 m                                                  |
 
 Vehicle tools (T8–T10) use the player's movement speed. The cab is a visual layer, a deliberate simplification.
+
+Jetpack (Phase 6): `Space` lifts off and climbs at 30 m/s, `C` descends (not `Ctrl`: `Ctrl+W` closes the tab), and
+with neither the player hovers without fuel. The ceiling is 300 m above the ground below; on the ground the player
+walks at 70 m/s holding the jetpack's two control arms in view.
 
 ## 5. Workers (automation)
 
@@ -144,6 +161,10 @@ refunded coins are counted in the lifetime statistics (`workersSold`, `refunded`
 | A6  | Drone hive               | 120 M         | 120 B      | Z5     | Hexagonal hive tower and a cloud of drones            |
 | A7  | Nanite bloom             | 500 M         | 10 T       | Z6     | A shimmering silver mist that flows across the canopy |
 
+Phase 6 draws A5–A7 like the real crews, at the frontier trees nearest the player: a white six-legged robot with comb
+arms in the canopy, a hexagonal hive tower with 12 drones circling the tree's crown, and a drifting, breathing cloud
+of silver points over the crown.
+
 ## 6. Value (price per olive)
 
 The base price is **1 coin per olive**. Value upgrades multiply it.
@@ -159,6 +180,9 @@ The base price is **1 coin per olive**. Value upgrades multiply it.
 | V6  | Interplanetary olive exchange     | ×3         | 10 T  | Z6     | Martian colonies pay a premium for Earth-grown oil |
 
 Cumulative price multiplier: ×1.5 → ×3 → ×6 → ×15 → ×37.5 → **×112.5**.
+
+Phase 6 builds V5 and V6 at the base: the PDO bottling stand south of the mill and the interplanetary olive exchange
+(a rocket on its pad and a dish) south-west of the spawn.
 
 ## 7. Land
 

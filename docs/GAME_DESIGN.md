@@ -66,13 +66,16 @@ running while the tab is open. There are **no offline gains**, because the game 
 | `W` `A` `S` `D`   | Move                                                                   |
 | `Shift`           | Sprint (×1.5 speed)                                                    |
 | `Space`           | Jump. With the jetpack: hold to fly up                                 |
-| `Ctrl`            | With the jetpack: fly down                                             |
+| `C`               | With the jetpack: fly down                                             |
 | Left mouse (hold) | Use the equipped tool                                                  |
 | `E`               | Interact (deposit at hopper, open shop, open gates, use beacons)       |
 | `1`–`9` / wheel   | Switch between owned tools (the best one is auto-equipped on purchase) |
 | `Tab`             | Toggle the statistics overlay                                          |
 | `M`               | Toggle the grove map (from Zone 3 onward)                              |
 | `Esc`             | Pause menu (resume, settings, save, quit to title)                     |
+
+The jetpack descends with `C`, not `Ctrl` as first planned (Phase 6): `Ctrl+W` closes the browser tab, and the
+pointer lock does not stop it, so flying down while pressing forward would end the game.
 
 On a blink beacon pad (M7), `E` opens the fast-travel list (Phase 5): `1`–`9` travel straight to a listed pad,
 `W`/`S`, the arrow keys or the wheel move the selection, and `E` travels to it (choosing the pad underfoot, `Q` or
@@ -126,6 +129,11 @@ measured radii are in ARCHITECTURE.md § 5.1).
   - Z3: its long regular rows and the outposts, nothing added.
   - Z4: low dry-stone terrace walls in broken arcs every 28 m, in the gaps between the trees. They are decorative
     and do not collide, so driving the pickup at 35 m/s never snags on them.
+- Details decided in Phase 6:
+  - Z5: the loaded trees are tinted a deeper purple than elsewhere (the tree shader tells them apart by the trunk's
+    distance from the base), and their representative olives skew ripe and dark and are drawn 35 % bigger.
+  - Z6: the Elder trees (2.5–3× scale, silver canopy since Phase 4) carry large pale-gold olives that glow from within
+    (the olive material lights bright olives). The trees' hollows are still left for Phase 8.
 
 ### 5.3 Gates and outposts
 
@@ -171,6 +179,9 @@ The base is a whitewashed **cortijo** courtyard with:
   (W1) with its booth on the open ground east of the spawn, the **own oil mill** (V4) with a brick chimney and steel
   tanks next to the cortijo's west end, and the **blink beacon pad** (M7) by the well, with one beside every owned
   outpost.
+- Added in Phase 6: the **PDO bottling stand** (V5: an open shed with a bottling table, crates of labelled green
+  bottles and a pallet of boxes) south of the mill, and the **interplanetary olive exchange** (V6: a white rocket with
+  a terracotta nose on a launch pad, and a satellite dish) on the open ground south-west of the spawn.
 
 ### 6.1 Shop UI
 
@@ -224,6 +235,25 @@ The base is a whitewashed **cortijo** courtyard with:
   - The nets are drawn under the tree being worked (and stay there until another tree is worked): jute sheets (N1),
     green nylon (N2), and with N3 two small roller machines at the edge. They are not drawn with the umbrella shaker
     and the straddle harvester, which catch the olives themselves (the multiplier still applies).
+
+- Details decided in Phase 6:
+  - `area` and `zone` take every tree with olives within the tool's radius. The "self" tools (the tuning fork,
+    the swarm baton, the chrono-vara) centre the circle on the player; the gravity harp and the orbital uplink on the
+    **aim point**: the trunk of the tree under the crosshair (within 150 m), else where the look ray meets the
+    ground within the reach, else the ground under the end of the ray, so a look at the sky still aims ahead.
+  - Trees in zones not owned are skipped by the harvest; when the circle holds only those, the prompt says "Zone
+    locked". When it holds no tree with olives, the tree under the crosshair drives the prompt ("This tree is bare").
+  - A soft ring on the ground shows the circle whenever an area tool is equipped (brighter while in use), drawn over
+    the canopy so it reads under the trees.
+  - The rate is split over every tree in the circle, so a whole area empties at once. With the chrono-vara in
+    Zone 6 that is about 70,000 trees, each giving up its 3 M olives in about 12 s.
+  - Jetpack (M8): `Space` lifts off and climbs at 30 m/s, `C` descends, and with neither the player hovers (no fuel,
+    no gravity). Touching the ground lands, and the player walks at 70 m/s. The ceiling is 300 m above the ground
+    below. Above 6 m the trunks, walls and scenery stop colliding, above 20 m the base and the outposts; the carry
+    followers wait on the ground.
+  - Pipeline (C10): an inlet (a steel funnel on a pipe) stands beside every owned outpost from Z3, opposite the
+    beacon pad. With a full load the prompt says the pipeline takes it from Zone 3 outward. Auto-deposits of the
+    pipeline and the pocket-dimension sack whisk a few olives into the hip.
 
 ### 7.1 Visual feedback
 
