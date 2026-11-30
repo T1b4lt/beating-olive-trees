@@ -78,6 +78,8 @@ src/
 │   ├── memory-tree-store.ts    # Uint32Array of remaining olives per tree + zone aggregates + dirty chunks
 │   ├── aggregate-tree-store.ts # One virtual tree per zone, for the balance simulator
 │   ├── walls.ts            # Ring walls, gates and their colliders (pure geometry)
+│   ├── beacons.ts          # Blink beacon pads (base + owned outposts) and the pad under the player (M7)
+│   ├── scenery.ts          # Zone scenery as data: Z1 field walls, Z4 terrace arcs (lazy index), landmark colliders
 │   └── spatial.ts          # Aim volumes, ray against trees, and the chunked grove index (ray, radius, cone)
 ├── render/                 # Everything three.js
 │   ├── renderer.ts         # WebGLRenderer, resize, quality presets
@@ -93,19 +95,25 @@ src/
 │   ├── base.ts             # Cortijo, hopper, shop, silo, props, Grandpa's Tree (merged)
 │   ├── base-layout.ts      # Pure placement data: buildings, props, spawn, Grandpa's Tree, interaction spots
 │   ├── walls.ts            # Ring walls, gates, outposts
-│   ├── viewmodel.ts        # First-person tool layer (separate pass)
-│   ├── workers.ts          # Representative worker/robot/drone actors
-│   └── effects.ts          # Particles, rings, beams, pour streams
+│   ├── viewmodel.ts        # First-person layer (separate pass): hands, handheld tools, tool cabs, ride rigs
+│   ├── tree-shake.ts       # Shake slots read by the tree shader: beaten and shaken trees sway on the GPU
+│   ├── nets.ts             # The net sheet under the worked tree, and the N3 roller machines
+│   ├── followers.ts        # Carry followers (wheelbarrow ahead; mule, trailer, truck, road train on the trail)
+│   ├── workers.ts          # Worker crews (A1–A4) at the worker frontier, nearest the player
+│   ├── beacons.ts          # Blink beacon pads and their light columns
+│   ├── scenery.ts          # Z1 well and field walls, Z2 chapel (static), Z4 terrace walls (instanced, streamed)
+│   └── effects.ts          # Particles: pops, picks, falling olives, pour streams
 ├── assets/                 # Procedural geometry builders (seeded, pure functions → geometry)
 │   ├── geometry.ts         # Shared helpers: non-indexed coloured parts, jitter, merge, smoke-test checks
 │   ├── palette.ts          # ART_DIRECTION palette + supporting tones
 │   ├── olive-slots.ts      # Seeded points on a tree's canopy for the representative olives
-│   ├── tree.ts  olive.ts  buildings.ts  walls.ts  hands.ts  tools.ts  vehicles.ts  characters.ts
+│   ├── tree.ts  olive.ts  buildings.ts  walls.ts  hands.ts  tools.ts  vehicles.ts  characters.ts  nets.ts
 ├── player/
 │   ├── input.ts            # Keyboard/mouse state, pointer lock
 │   ├── controller.ts       # Movement, sprint, jump, jetpack, simple collision
 │   ├── bindings.ts         # E, 1–9 and wheel → actions; tool cycling
-│   └── interaction.ts      # Look ray, nearest interaction spot, which prompt to show
+│   ├── interaction.ts      # Look ray, nearest interaction spot, which prompt to show
+│   └── targeting.ts        # The equipped tool's targets: single ray, forward cone (T10), reach
 ├── ui/
 │   ├── overlay.ts          # Click-to-play start screen and pause overlay (Phase 2, minimal)
 │   ├── debug-panel.ts      # lil-gui + Stats, loaded with a dynamic import() only with ?debug
@@ -113,6 +121,7 @@ src/
 │   ├── shop.ts  shop-view.ts   # Shop overlay DOM + its pure view model (cards, key stats, Sell tab)
 │   ├── toasts.ts  toast-messages.ts # Toast stack DOM + event → message mapping
 │   ├── grove-map.ts  grove-map-view.ts # The grove map (M): canvas overlay + its pure view model
+│   ├── fast-travel.ts  fast-travel-view.ts # The blink beacons' fast-travel list + its pure key handling
 │   ├── loading.ts          # Loading screen while the layout worker plants the grove
 │   ├── dom.ts              # Tiny DOM helpers
 │   ├── menus.ts  stats-overlay.ts  ending.ts
@@ -157,7 +166,7 @@ requestAnimationFrame(frame)
   but **stops in the pause menu**.
 - When the tab is hidden, the loop stops (rAF stops) and there is no offline catch-up, by design.
 - The screens live in `game-mode.ts`: `start` → `playing` ⇄ `paused`, `playing` ⇄ `map` (the grove map keeps the
-  pointer lock; losing it pauses), and `playing` → `shop` → `resuming` → `playing`. Opening the shop releases the pointer lock on purpose (it does not pause); closing it with `E` or the
+  pointer lock; losing it pauses), `playing` ⇄ `travel` (the blink beacons' list, Phase 5, same rules as the map), and `playing` → `shop` → `resuming` → `playing`. Opening the shop releases the pointer lock on purpose (it does not pause); closing it with `E` or the
   close button takes the lock back (a key press or click is a user gesture). `Esc` is not a gesture for pointer lock,
   so closing with `Esc` lands on the pause screen, which asks for a click. Losing the lock while `resuming` (for
   example the shop's own release landing late) also pauses, so the game never waits in `resuming` without input.
@@ -221,7 +230,9 @@ and fail the same way:
 
 1. Make grid candidates: a 7 m grid for Z1–Z5 and a 10 m grid for Z6, each with a seeded offset and a seeded
    ±1 m jitter per point. The base clearing (r < 30 m) is left out, and so is a 6 m clearing around every outpost
-   (its position comes from the analytic ring radii, `estimateRings`). Z0 is a single hand-placed tree in the
+   (its position comes from the analytic ring radii, `estimateRings`) and a clearing around each **landmark**
+   (Phase 5: the Z1 well, 3.5 m, south-west, and the Z2 chapel, 9 m, north-west, on their zones' middle radius;
+   `landmarkSites`, `layout.landmarks`). Z0 is a single hand-placed tree in the
    courtyard (Grandpa's Tree, id 0).
 2. Sort candidates by distance to the origin (a numeric sort of `round(r · 10⁴) · 2²² + index` keys in a
    `Float64Array`). Give **exact** tree counts per zone by taking the first `N₁` for Z1, the next `N₂` for Z2, and
@@ -235,9 +246,9 @@ and fail the same way:
 5. Per-tree looks (variant, rotation, scale; Elder trees at 2.5–3×) are hashed from the seed and the id
    (`treeTraits`), never stored. The ground height comes from `terrainHeight` when needed.
 
-Measured rings with the default seed (inner / outer / wall, metres): Z1 32.2 / 36.5 / 30, Z2 40.6 / 88.9 / 38.6,
-Z3 93.0 / 365.5 / 90.9, Z4 369.6 / 1,573.6 / 367.6, Z5 1,577.6 / 4,252.7 / 1,575.6, Z6 4,256.7 / 9,043.4 / 4,254.7,
-and the outer wall at 9,045.4 m.
+Measured rings with seed 1 (inner / outer / wall, metres; the landmark clearings of Phase 5 push Z1 and Z2 out by
+a few decimetres): Z1 32.4 / 36.9 / 30, Z2 40.9 / 89.3 / 38.9, Z3 93.3 / 365.5 / 91.3, Z4 369.5 / 1,573.7 / 367.5,
+Z5 1,577.7 / 4,252.8 / 1,575.7, Z6 4,256.8 / 9,043.3 / 4,254.8, and the outer wall at about 9,045 m.
 
 Memory: positions (`Float32Array`, 2 × 3.16 M) 25.3 MB, chunk index 12.9 MB, remaining olives (`Uint32Array`)
 12.6 MB plus 0.4 MB of per-chunk counters: **51.3 MB** of world data (`just bench`). The per-tree zone array of
@@ -332,11 +343,21 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 ## 6. Interaction and harvesting
 
 - `interaction.updateAim()` turns the equipped tool's targeting mode into a list of `treeIds`: a ray for
-  `single`, a cone for `cone`, a sphere around the player or the aim point for `area` and `zone`.
+  `single`, a cone for `cone`, a sphere around the player or the aim point for `area` and `zone`. Since Phase 5 this
+  is `resolveTargets` in `player/targeting.ts` (pure, with the grove queries injected): `single` is the aim ray
+  within the tool's `reachM`; `cone` (the straddle harvester, T10) takes the `trees` nearest trees **with olives in
+  owned zones** inside a 120° forward wedge on the ground plane (`CONE_HALF_ANGLE` = 60°) within the reach (10 m),
+  and falls back to the tree under the crosshair when the wedge holds none, so the prompts still say "Zone locked"
+  or "This tree is bare". `area` and `zone` still aim like `single` (with a 6 m reach for "self" tools) until Phase 6
+  adds their aim-point placement and effects; their targeting slots into the same switch.
 - `harvest.step()` only runs while LMB is held and targets exist. It applies the formulas in
   [ECONOMY.md](ECONOMY.md): it splits the rate across targets, clamps to capacity, takes from `TreeStore`, and adds
   to `carried`.
-- Feedback (particles, olive pops, tree shake) comes from `harvested` events carrying `{treeIds, amount}`.
+- Feedback (particles, olive pops, tree shake) comes from `harvested` events carrying `{treeIds, amount}`. Since
+  Phase 5: hands and the rake fly olives to the hand; beating tools (the vara onward) make them fall to the ground
+  (`effects.fall`); every harvested tree shakes on the GPU (`render/tree-shake.ts`: up to 6 shake slots in uniforms,
+  the tree shader sways the instances standing on a slot's trunk, more the higher the vertex), harder with the
+  heavier tools (`TOOL_SHAKE`).
 - **Phase 3–4**: every tool aims with the single ray (`world/spatial.ts`, on the grove index since Phase 4) against a canopy-shaped volume per tree: an
   ellipsoid as wide as the canopy, cut flat at the lowest leaves and at the top (a rounded barrel), plus a thin trunk
   cylinder (at least 0.3 m), so the bare ground around a tree is not a hit. The ray stops at the buildings (their colliders, as tall as the
@@ -381,6 +402,10 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 | `world/spatial`    | Grove index radius / cone / nearest / ray queries match brute force                                             |
 | `world/walls`      | Segments cover each ring but the gate openings; closed gates block, open gates let through                      |
 | `persistence/save` | Round-trip, migrations, corrupt-input handling                                                                  |
+| `player/targeting` | Single ray within reach, the cone's nearest trees with olives in owned zones, fallbacks                         |
+| `world/beacons`    | Pads beside the outposts, listing order, arrival facing, the pad under the player                               |
+| `world/scenery`    | Field walls and terraces clear of trunks and outposts, lazy terrace cache, landmark colliders                   |
+| `render/*` (pure)  | Viewmodel poses and rig swap, follower trail, net spread, worker sites, shake slots                             |
 | **Balance**        | Bot completes in 45–70 min, no gap > 5 min, every item bought, softlock table margins > 0                       |
 
 Rendering and three.js code is kept thin and covered by manual playtests and the debug overlay. Asset builders
@@ -398,7 +423,8 @@ get smoke tests: they return a geometry with a vertex count within budget and no
   pointer lock), `useTool(on)`, `press(code)`, `lookAt(x, y, z)` and `setTimeScale(n)`.
 - `ui/debug-panel.ts` is loaded with a dynamic `import()`, so lil-gui and Stats live in their own chunk.
 - Phase 4 adds `layout`, `teleportTargets`, `teleportTo(name)`, `hover(height)`, `unlockAllZones()`, `walk(f, r)`,
-  `wheel(steps)` and `perf()`; `trees` is now the grove index.
+  `wheel(steps)` and `perf()`; `trees` is now the grove index. Phase 5 adds `rig()` (the first-person rig on screen
+  and the straddle cab's camera lift).
 - Panel: time-of-day slider, quality preset, fog density, teleport targets, hover height, player position, renderer info, and
   (Phase 3) an Economy folder: time scale ×1…×100, +100 / +10 K / +1 M coins, unlock the next zone, and a coins /
   load / storage read-out. Economy cheats go through `sim/debug.ts`. Setting owned tiers directly is left for later.
@@ -418,3 +444,36 @@ get smoke tests: they return a geometry with a vertex count within budget and no
   broad valleys beyond 400 m; heights stay between 0 and about 45 m over the whole grove.
 - **Colliders** (Phase 4): the controller gets the colliders within 6 m of the player each frame: the base, the
   trunks from the grove index, the wall segments and closed gates (`world/walls.ts`) and the owned outposts.
+
+## 11. Upgrade visuals (Phase 5)
+
+Every real upgrade is drawn, and each layer stays cheap: shared vertex-coloured material, merged geometries, one
+mesh or one instanced mesh per layer, built once and toggled.
+
+| Layer                   | Module                 | What                                                                                              | Draw calls |
+| ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------- | ---------- |
+| Tool viewmodels         | `render/viewmodel.ts`  | Hands + a handheld tool (T2–T7), or a cab in camera space (T8–T10, hands hidden; T10 lifts 2.2 m) | 2–4        |
+| Ride rigs               | `render/viewmodel.ts`  | Bicycle / moped / quad handlebars held by both hands, the pickup's cab, while moving              | 1–3        |
+| Tree shake              | `render/tree-shake.ts` | Uniform shake slots read by the tree shader                                                       | 0          |
+| Nets (N1–N3)            | `render/nets.ts`       | A ground-following sheet under the worked tree, two roller machines with N3                       | 1–2        |
+| Carry followers (C5–C9) | `render/followers.ts`  | Wheelbarrow ahead; mule, tractor + trailer, tipper truck, road train (3 cars) on the trail        | 2–6        |
+| Worker crews (A1–A4)    | `render/workers.ts`    | One merged crew per hired type at the frontier trees nearest the player                           | ≤ 4        |
+| Blink beacons (M7)      | `render/beacons.ts`    | Instanced pads + additive light columns at the base and the owned outposts                        | 2          |
+| Base upgrades           | `render/base.ts`       | Washer (V2), weighbridge (W1), own oil mill (V4): hidden meshes shown on purchase, with colliders | ≤ 3        |
+| Zone scenery            | `render/scenery.ts`    | Z1 well and field walls + Z2 chapel (one merged mesh), Z4 terrace walls (instanced within 350 m)  | 2          |
+
+- **Viewmodel rigs**: the viewmodel shows a rig, `tool:<model>` or `ride:<model>`. The ride shows while the player
+  moves faster than 1 m/s and does not use the tool (held 0.6 s after stopping); vehicle tools keep their cab.
+  Switching lowers the old rig out of view and raises the new one (`swapStep`, 0.16 s each way). The handheld use
+  loops (`actionPose`), the cab motion (`cabPose`: the trunk shakers clamp in the first fifth of a loop and shake
+  for the rest, the umbrella opens with the clamp, the straddle harvester rumbles) and the ride bounce (`ridePose`)
+  are pure and tested.
+- **Followers** walk a breadcrumb trail of the player's path (`trailPush`, `trailSample`, `followerSegments`):
+  every car stands a fixed distance back along it, which steers smoothly round corners at no cost. They do not
+  collide. A teleport (or a beacon jump) starts a fresh trail behind the player.
+- **Worker crews** stand at the trees among the 4,096 ids after the worker frontier that are nearest the player
+  (ids are radial, so that is a thin ring), at least 12 m apart, re-picked every second or when a site empties.
+- **Terraces**: the arcs are worked out lazily per arc slot and cached (`createTerraceIndex`): the first fill round a
+  Z4 point takes 12–20 ms (once per area), later refills 1–4 ms. About 2,400 pieces (115 K triangles) are drawn.
+- **Blink beacons**: `E` on a pad opens the `travel` screen; `1`–`9`, W/S or the wheel and `E` pick a pad and the
+  player is teleported there (`world/beacons.ts`, `ui/fast-travel-view.ts`).

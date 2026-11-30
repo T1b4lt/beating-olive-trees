@@ -6,6 +6,11 @@
  * terrain tiles and walls stream around the camera within a frame budget; harvesting anywhere updates the store,
  * whose dirty chunks refresh the tree tints and the canopy progress map. Outposts from Z3 are deposit points, the
  * player's zone drives the pipeline auto-deposit, and `M` opens the grove map.
+ *
+ * Phase 5: every real upgrade is drawn. The tool's targeting (`player/targeting.ts`) picks the trees, the viewmodel
+ * shows the tool, its cab or the ride, the worked tree shakes and gets its nets, the load follows the player, the
+ * worker crews stand at the frontier, value upgrades build at the base, the zones get their scenery, and the blink
+ * beacons open the fast-travel list (`travel` mode). Each lives in its own `render/` module; this file wires them.
  */
 import { Color, MeshStandardMaterial, PerspectiveCamera, type Vector3 } from 'three';
 import { SHOP_SIGN_SIZE } from './assets/buildings.ts';

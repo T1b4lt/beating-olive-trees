@@ -12,7 +12,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 2     | 3D world base and first-person player | `feat/phase-2-world-base`       | ✅     |
 | 3     | First playable loop (Zone 0)          | `feat/phase-3-first-loop`       | ✅     |
 | 4     | The grove at scale                    | `feat/phase-4-grove-scale`      | ✅     |
-| 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ⬜     |
+| 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ✅     |
 | 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ⬜     |
 | 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ⬜     |
 | 8     | Progression feel and the ending       | `feat/phase-8-ending`           | ⬜     |
@@ -148,14 +148,19 @@ the counter, the tree visuals and the canopy map.
 
 Goal: all real tools and gear are in the game, each with visuals.
 
-- [ ] Tools T3–T10: viewmodels, use animations, `single` and `cone` targeting, reach
-- [ ] Nets N1–N3: visuals under the worked tree, multiplier
-- [ ] Carrying C3–C9: visual followers (wheelbarrow, mule, trailer, truck, road train)
-- [ ] Movement M3–M7: speeds, viewmodel handlebars or cab, blink beacons at outposts and base
-- [ ] Workers A1–A4: representatives at the worker frontier (people, crews, tractors, convoys)
-- [ ] Value V1–V4 and the weighbridge auto-sell; the own-mill building appears at the base
-- [ ] Land Z1–Z4 purchasable, with zone-specific scenery (stone walls, chapel, terraces)
-- [ ] Shop flavour text for every item
+- [x] Tools T3–T10: viewmodels, use animations, `single` and `cone` targeting, reach (`assets/tools.ts`,
+      `render/viewmodel.ts`, `player/targeting.ts`; cab tools in camera space, the worked tree shakes on the GPU
+      with `render/tree-shake.ts`, beaten olives fall to the ground)
+- [x] Nets N1–N3: visuals under the worked tree, multiplier (`render/nets.ts`, roller machines with N3)
+- [x] Carrying C3–C9: visual followers (wheelbarrow, mule, trailer, truck, road train) (`render/followers.ts`)
+- [x] Movement M3–M7: speeds, viewmodel handlebars or cab, blink beacons at outposts and base (`world/beacons.ts`,
+      `render/beacons.ts`, `ui/fast-travel.ts`, a `travel` game mode)
+- [x] Workers A1–A4: representatives at the worker frontier (people, crews, tractors, convoys) (`render/workers.ts`)
+- [x] Value V1–V4 and the weighbridge auto-sell; the own-mill building appears at the base (plus the washer with V2
+      and the weighbridge with W1)
+- [x] Land Z1–Z4 purchasable, with zone-specific scenery (stone walls, chapel, terraces) (`world/scenery.ts`,
+      `render/scenery.ts`, landmark clearings in the layout)
+- [x] Shop flavour text for every item (`config.test.ts` checks none is empty)
 
 **Done when** a playthrough from start to the end of Z4 is possible without debug tools.
 

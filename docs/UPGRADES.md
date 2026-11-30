@@ -64,6 +64,11 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
 - **T15 Chrono-vara**: "Beat the same tree in ten thousand moments at once." A glowing pole. Ghost copies of the
   player swing at every tree within 1.5 km.
 
+Viewmodels (Phase 5): T3–T7 are held in the right hand (the pneumatic rig puts a second comb in the left hand); T8–T10
+are cabs drawn in camera space with the hands hidden. The trunk shakers reach out a clamp arm and shake the cab and
+the tree for most of each loop; the umbrella opens with the clamp; the straddle harvester's high cab lifts the camera
+2.2 m and rumbles. The worked tree shakes harder the heavier the tool. Until Phase 6 the fantasy tools show the vara.
+
 ## 2. Nets (catching multiplier)
 
 Nets multiply the rate of every tool from **T3 onward**. Multipliers stack multiplicatively.
@@ -75,6 +80,7 @@ Nets multiply the rate of every tool from **T3 onward**. Multipliers stack multi
 | N3  | Mechanical net rollers            | ×3         | ×9    | 200 M | Z3     | Small machines pull the nets in and out for you                  |
 
 Visual: nets appear under the tree the player is working on. With N3, small roller machines pull them in and out.
+They are not drawn with the umbrella shaker and the straddle harvester, which catch the olives themselves.
 
 ## 3. Carrying (capacity)
 

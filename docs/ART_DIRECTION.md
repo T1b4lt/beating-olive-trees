@@ -72,14 +72,17 @@ are the supporting tones in `src/assets/palette.ts`.
 
 ### Base
 
-| Asset          | Construction                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Cortijo house  | White boxes, terracotta gable roofs (prism with a corrugated profile), dark-blue door and window frames, a chimney       |
-| Hopper (tolva) | Inverted truncated square pyramid on four legs, galvanised grey, with a ramp                                             |
-| Shop           | A small box building with a striped awning, a counter, crates of olives and a chalkboard sign (canvas texture with text) |
-| Silo           | Cylinder plus a cone roof. The fill level is shown through a window strip                                                |
-| Props          | Bench, well, sleeping dog (a few boxes), pots with geraniums, a leaning vara                                             |
-| Outpost        | Mini hopper, a flag pole, and a beacon pad (later)                                                                       |
+| Asset          | Construction                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Cortijo house  | White boxes, terracotta gable roofs (prism with a corrugated profile), dark-blue door and window frames, a chimney        |
+| Hopper (tolva) | Inverted truncated square pyramid on four legs, galvanised grey, with a ramp                                              |
+| Shop           | A small box building with a striped awning, a counter, crates of olives and a chalkboard sign (canvas texture with text)  |
+| Silo           | Cylinder plus a cone roof. The fill level is shown through a window strip                                                 |
+| Props          | Bench, well, sleeping dog (a few boxes), pots with geraniums, a leaning vara                                              |
+| Outpost        | Mini hopper, a flag pole, and a beacon pad beside it (M7)                                                                 |
+| Upgrades       | Washer (V2: tub, blower, chute), weighbridge (W1: steel deck, booth), own oil mill (V4: mill house, chimney, steel tanks) |
+| Beacon pad     | Stone plinth, four lamp posts with glowing heads, and an additive light column (`render/beacons.ts`)                      |
+| Zone scenery   | Z1 well and dry-stone field walls, Z2 chapel (whitewashed nave, bell gable, cross), Z4 low terrace walls (wall segments)  |
 
 ### Tools (viewmodels)
 
@@ -97,18 +100,33 @@ animation driven by a `use` cycle.
 | Branch shaker         | Motor box, shaft and hook                                                                          |
 | Trunk/umbrella shaker | Cab frame (window pillars, steering wheel), boom arm and clamp. The umbrella is a cone of segments |
 | Straddle harvester    | Tall cab with a view down to the hedgerow                                                          |
-| Resonance fork        | Brass tuning fork with emissive rings                                                              |
-| Gravity harp          | Floating triangular harp with glowing strings                                                      |
-| Swarm baton           | Baton plus instanced quad-drones (box and 4 discs)                                                 |
-| Orbital uplink        | Rugged tablet with a screen canvas showing a map                                                   |
-| Chrono-vara           | Vara with emissive spiral bands. Ghost copies use a transparent material                           |
+
+Phase 5 builds T3–T10 (`assets/tools.ts`): the vara (three slightly bent, tapering segments), the telescopic pole
+(three yellow sections with black collars), the electric rake (blue motor head, two red combs in a V, cable to the
+belt), the pneumatic comb (one in each hand, with air hoses), the branch shaker (orange gearbox, flexible drive, hook)
+and the cabs. Cabs live in camera space and must stay inside the viewmodel camera's 60° vertical field of view:
+the pillars frame the edges, the roof edge the top, the dashboard and the bonnet the bottom.
+| Resonance fork | Brass tuning fork with emissive rings |
+| Gravity harp | Floating triangular harp with glowing strings |
+| Swarm baton | Baton plus instanced quad-drones (box and 4 discs) |
+| Orbital uplink | Rugged tablet with a screen canvas showing a map |
+| Chrono-vara | Vara with emissive spiral bands. Ghost copies use a transparent material |
 
 ### Vehicles, characters and effects
 
 - **Carry gear**: basket, sacks, wheelbarrow, mule, trailer, truck, road train. The bigger ones follow the
-  player at a fixed offset and with simple steering.
+  player at a fixed offset and with simple steering. Phase 5 (`assets/vehicles.ts`): the worn gear (C1–C4) is not
+  drawn; the wheelbarrow rides 1.5 m ahead of the player; the mule, the red tractor with its green trailer, the
+  white-cabbed tipper truck and the road train (the truck plus two trailers) follow the player's trail. Each carries a
+  heap of dark olives that grows with the load (cube root of the fill).
+- **Rides** (M3–M6): bicycle (blue frame, bell), moped (blue leg shield, mirrors, speedometer), quad (yellow tank,
+  fenders and rack) handlebars, and the pickup's cab (sage green bonnet, wheel on the left), in camera space.
 - **Workers**: blocky people (boxes plus a capsule head, straw hat), tractors, a six-legged robot, drones, nanite
-  mist (instanced points).
+  mist (instanced points). Phase 5 (`assets/characters.ts`): A1 a labourer up a ladder with a basket, A2 four people
+  with long poles round the tree on a green net, A3 a red tractor whose yellow clamp arm holds the trunk plus a loaded
+  trailer, A4 a yellow straddle harvester over the row with two shaker tractors and a trailer.
+- **Nets** (`assets/nets.ts`): a flat ring of 16 sectors × 3 rings, jute brown (N1) or net green (N2, N3), drawn
+  semi-transparent and laid on the ground vertex by vertex; N3 adds two orange roller machines with a green drum.
 - **Effects**: falling olives (instanced particles with gravity, landing on nets), sound rings (expanding
   torus), the orbital beam (a cylinder with an additive gradient), float-up spirals, and pour streams at the hopper.
 
