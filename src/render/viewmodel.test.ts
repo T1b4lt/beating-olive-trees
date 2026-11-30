@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MeshStandardMaterial } from 'three';
-import { HANDHELD_MODELS, CAB_MODELS } from '../assets/tools.ts';
+import { CAB_MODELS, FANTASY_MODELS, HANDHELD_MODELS } from '../assets/tools.ts';
 import {
   actionPose,
   cabPose,
+  glowLevel,
   createViewmodel,
   ridePose,
   swapStep,
@@ -57,7 +58,7 @@ describe('swayStep', () => {
 
 describe('actionPose', () => {
   it('is still at rest', () => {
-    for (const model of ['hands', ...HANDHELD_MODELS, ...CAB_MODELS] as const) {
+    for (const model of ['hands', ...HANDHELD_MODELS, ...FANTASY_MODELS, ...CAB_MODELS] as const) {
       const pose = actionPose(model, 1.3, 0);
       expect(pose.right).toEqual({ x: 0, y: 0, z: 0, rx: 0, rz: 0 });
       expect(pose.left).toEqual({ x: 0, y: 0, z: 0, rx: 0, rz: 0 });
@@ -65,7 +66,7 @@ describe('actionPose', () => {
   });
 
   it('moves the hands while in use and stays bounded', () => {
-    for (const model of ['hands', ...HANDHELD_MODELS] as const) {
+    for (const model of ['hands', ...HANDHELD_MODELS, ...FANTASY_MODELS] as const) {
       let moved = 0;
       for (let p = 0; p < Math.PI * 2; p += 0.05) {
         const { right, left } = actionPose(model, p, 3); // amount clamped to 1
@@ -73,7 +74,7 @@ describe('actionPose', () => {
           for (const v of [pose.x, pose.y, pose.z]) expect(Math.abs(v)).toBeLessThan(0.15);
           for (const v of [pose.rx, pose.rz]) expect(Math.abs(v)).toBeLessThan(1.2);
         }
-        moved = Math.max(moved, Math.abs(right.y) + Math.abs(right.z));
+        moved = Math.max(moved, Math.abs(right.y) + Math.abs(right.z), Math.abs(left.x) + Math.abs(left.y));
       }
       expect(moved, model).toBeGreaterThan(0.03);
     }
@@ -182,5 +183,23 @@ describe('createViewmodel', () => {
     expect(viewmodel.shown()).toBe('tool:straddle');
     expect(viewmodel.eyeLift()).toBeGreaterThan(2);
     viewmodel.dispose();
+  });
+});
+
+describe('glowLevel', () => {
+  it('breathes at rest and burns brighter while the tool works, within [0.55, 1]', () => {
+    let restMax = 0;
+    let usedMax = 0;
+    for (let t = 0; t < 10; t += 0.01) {
+      const rest = glowLevel(t, 0);
+      const used = glowLevel(t, 1);
+      for (const v of [rest, used]) {
+        expect(v).toBeGreaterThanOrEqual(0.55);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+      restMax = Math.max(restMax, rest);
+      usedMax = Math.max(usedMax, used);
+    }
+    expect(usedMax).toBeGreaterThan(restMax + 0.2);
   });
 });

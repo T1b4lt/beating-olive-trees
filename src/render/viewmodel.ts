@@ -20,6 +20,7 @@ import {
   Group,
   HemisphereLight,
   Mesh,
+  MeshBasicMaterial,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
@@ -31,6 +32,7 @@ import {
   buildCab,
   buildHandTool,
   buildLeftHandTool,
+  buildToolGlow,
   CAB_ARM_PIVOT,
   CAB_UMBRELLA_CENTRE,
   isCabModel,
@@ -125,6 +127,11 @@ export const ACTION_RATE_HZ: Readonly<Record<ToolModel, number>> = {
   'trunk-shaker': 0.25, // one clamp and four seconds of shaking
   'umbrella-shaker': 0.25,
   straddle: 0.6,
+  'tuning-fork': 0.7, // strike, then let it ring
+  'gravity-harp': 1.2,
+  'swarm-baton': 0.9,
+  'orbital-uplink': 0.5,
+  'chrono-vara': 2.2, // the same beat as the vara, ten thousand times over
 };
 
 const ZERO_POSE: Pose = { x: 0, y: 0, z: 0, rx: 0, rz: 0 };
@@ -200,6 +207,50 @@ export function actionPose(model: ToolModel, phase: number, amount: number): Act
         left: scalePose({ x: 0.01, y: 0.05 * Math.min(hooked, 1), z: -0.03, rx: 0.3 * Math.min(hooked, 1), rz: 0 }, k),
       };
     }
+    case 'tuning-fork': {
+      // Lift the fork and strike it against the left palm at the start of each loop, then hold it up ringing.
+      const strike = Math.max(0, Math.sin(phase * 2)) * (phase % (Math.PI * 2) < Math.PI ? 1 : 0);
+      const ring = Math.sin(phase * 40) * 0.003;
+      return {
+        right: scalePose({ x: -0.04 * strike + ring, y: 0.06 + ring, z: -0.04, rx: 0.2 - 0.3 * strike, rz: 0 }, k),
+        left: scalePose({ x: -0.05 * strike, y: 0.05 * strike, z: -0.04 * strike, rx: 0.2 * strike, rz: 0 }, k),
+      };
+    }
+    case 'gravity-harp': {
+      // The right hand holds the floating harp up; the left hand sweeps across the strings.
+      const sweep = Math.sin(phase);
+      return {
+        right: scalePose({ x: -0.02, y: 0.05 + 0.01 * Math.sin(phase * 0.5), z: -0.02, rx: 0.1, rz: 0 }, k),
+        left: scalePose({ x: -0.09 + 0.05 * sweep, y: 0.05 + 0.03 * sweep, z: -0.1, rx: 0.3, rz: 0.2 * sweep }, k),
+      };
+    }
+    case 'swarm-baton': {
+      // Conducting: a figure-of-eight with the baton, the left hand raised to the swarm.
+      return {
+        right: scalePose(
+          { x: 0.06 * s, y: 0.05 * Math.sin(phase * 2) + 0.04, z: -0.03, rx: 0.3 + 0.2 * s, rz: 0.15 * s },
+          k,
+        ),
+        left: scalePose({ x: 0.02, y: 0.06 + 0.02 * reach, z: -0.04, rx: 0.4, rz: -0.1 }, k),
+      };
+    }
+    case 'orbital-uplink': {
+      // Hold the tablet up to read it; the left hand taps the screen twice a loop.
+      const tap = Math.max(0, Math.sin(phase * 4)) ** 4;
+      return {
+        right: scalePose({ x: -0.03, y: 0.07, z: -0.03, rx: 0.2, rz: 0 }, k),
+        left: scalePose({ x: -0.11, y: 0.1 - 0.02 * tap, z: -0.1 + 0.02 * tap, rx: 0.6, rz: 0.1 }, k),
+      };
+    }
+    case 'chrono-vara':
+      // The vara's overhead beat, faster, with the pole trembling between moments.
+      return {
+        right: scalePose(
+          { x: -0.03 * reach, y: 0.1 * reach, z: 0.02 * s, rx: 0.85 * reach, rz: Math.sin(phase * 9) * 0.04 },
+          k,
+        ),
+        left: scalePose({ x: 0.02 * reach, y: 0.08 * reach, z: -0.04 * reach, rx: 0.4 * reach, rz: 0 }, k),
+      };
   }
   return { right: ZERO_POSE, left: ZERO_POSE };
 }
@@ -249,6 +300,16 @@ export function ridePose(timeS: number, speedFactor: number, swayX: number): Pos
   const v = Math.min(Math.max(speedFactor, 0), 1);
   const bump = (Math.sin(timeS * 13) * 0.6 + Math.sin(timeS * 7.3) * 0.4) * 0.008 * v;
   return { x: swayX * 0.5, y: bump, z: 0, rx: bump * 0.8, rz: -swayX * 3 };
+}
+
+/**
+ * Brightness of the fantasy tools' glowing parts: a slow breathing at rest, brighter and quicker while the tool
+ * works (`amount` 0 … 1). Always in [0.55, 1].
+ */
+export function glowLevel(timeS: number, amount: number): number {
+  const k = Math.min(Math.max(amount, 0), 1);
+  const pulse = 0.5 + 0.5 * Math.sin(timeS * (2 + 8 * k));
+  return 0.55 + 0.2 * k + (0.1 + 0.15 * k) * pulse;
 }
 
 /** The rig swap: what is shown, and how far it is lowered out of view (0 shown … 1 hidden). */
@@ -358,13 +419,27 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
     tool.visible = false;
     hand.add(tool);
   }
-  const handTools = new Map<HandheldModel, { right: BufferGeometry; left: BufferGeometry | null }>();
-  const handToolFor = (model: HandheldModel): { right: BufferGeometry; left: BufferGeometry | null } => {
+  // The glowing parts of the fantasy tools: unlit, so they read as light; pulsing while the tool works.
+  const glowMaterial = new MeshBasicMaterial({ vertexColors: true });
+  const rightGlow = new Mesh(handGeometry, glowMaterial);
+  rightGlow.frustumCulled = false;
+  rightGlow.visible = false;
+  rightTool.add(rightGlow);
+  interface HandToolGeometries {
+    readonly right: BufferGeometry;
+    readonly left: BufferGeometry | null;
+    readonly glow: BufferGeometry | null;
+  }
+  const handTools = new Map<HandheldModel, HandToolGeometries>();
+  const handToolFor = (model: HandheldModel): HandToolGeometries => {
     let entry = handTools.get(model);
     if (!entry) {
-      entry = { right: buildHandTool(model, seed + 2), left: buildLeftHandTool(model, seed + 3) };
-      geometries.push(entry.right);
-      if (entry.left) geometries.push(entry.left);
+      entry = {
+        right: buildHandTool(model, seed + 2),
+        left: buildLeftHandTool(model, seed + 3),
+        glow: buildToolGlow(model, seed + 4),
+      };
+      for (const g of [entry.right, entry.left, entry.glow]) if (g) geometries.push(g);
       handTools.set(model, entry);
     }
     return entry;
@@ -433,6 +508,8 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
       const tools = handToolFor(toolModel as HandheldModel);
       rightTool.geometry = tools.right;
       rightTool.visible = true;
+      rightGlow.visible = tools.glow !== null;
+      if (tools.glow) rightGlow.geometry = tools.glow;
       if (tools.left) {
         leftTool.geometry = tools.left;
         leftTool.visible = true;
@@ -469,6 +546,7 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
       actionAmount += ((frame.using ? 1 : 0) - actionAmount) * (1 - Math.exp(-10 * dt));
       if (actionAmount > 0.01) actionPhase += dt * ACTION_RATE_HZ[model] * Math.PI * 2;
       else actionPhase = 0;
+      glowMaterial.color.setScalar(glowLevel(timeS, actionAmount));
 
       // Which rig: the ride while moving (and not using the tool), unless the tool is itself a vehicle.
       if (frame.using) rideHoldS = 0;
@@ -549,6 +627,7 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
     },
     dispose: () => {
       for (const geometry of geometries) geometry.dispose();
+      glowMaterial.dispose();
       key.dispose();
       hemisphere.dispose();
       scene.clear();

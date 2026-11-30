@@ -11,13 +11,17 @@
  *   drives: the trunk shakers' clamp arm (its pivot at the origin of its geometry, extending along -Z) and the
  *   umbrella (opening around its centre).
  *
- * Fantasy and sci-fi tools (T11–T15) show the vara until their own models arrive in Phase 6. Units are metres.
+ * Fantasy and sci-fi tools (T11–T15, Phase 6) are handheld too: the brass tuning fork, the floating gravity harp,
+ * the swarm conductor's baton, the orbital uplink's tablet and the chrono-vara. Their glowing parts (the fork's sound
+ * rings, the harp's strings, the baton's tip, the tablet's screen, the chrono-vara's bands) are a separate geometry
+ * ({@link buildToolGlow}), drawn with an unlit material so they read as light. Units are metres.
  */
 import {
   BoxGeometry,
   CatmullRomCurve3,
   ConeGeometry,
   CylinderGeometry,
+  IcosahedronGeometry,
   TorusGeometry,
   TubeGeometry,
   Vector3,
@@ -28,8 +32,14 @@ import { mulberry32, randomRange } from '../core/rng.ts';
 import { flipWinding, mergeParts, part, segment, shade } from './geometry.ts';
 import { PALETTE, SUPPORT_COLORS } from './palette.ts';
 
+/** Real tools held in the hand (T2–T7). */
+export type RealHandheldModel = 'rake' | 'vara' | 'telescopic' | 'electric-rake' | 'pneumatic-comb' | 'branch-shaker';
+
+/** Fantasy and sci-fi tools (T11–T15): held in the hand, with glowing parts. */
+export type FantasyModel = 'tuning-fork' | 'gravity-harp' | 'swarm-baton' | 'orbital-uplink' | 'chrono-vara';
+
 /** Tools held in the hand. */
-export type HandheldModel = 'rake' | 'vara' | 'telescopic' | 'electric-rake' | 'pneumatic-comb' | 'branch-shaker';
+export type HandheldModel = RealHandheldModel | FantasyModel;
 
 /** Tools that are vehicles with a cab. */
 export type CabModel = 'trunk-shaker' | 'umbrella-shaker' | 'straddle';
@@ -37,7 +47,7 @@ export type CabModel = 'trunk-shaker' | 'umbrella-shaker' | 'straddle';
 /** Which model a tool shows in first person. */
 export type ToolModel = 'hands' | HandheldModel | CabModel;
 
-/** The model of each tool index (T1 … T10). Later tools fall back to the vara (see {@link toolModelFor}). */
+/** The model of each tool index (T1 … T15). */
 export const TOOL_MODELS: readonly ToolModel[] = [
   'hands',
   'rake',
@@ -49,10 +59,15 @@ export const TOOL_MODELS: readonly ToolModel[] = [
   'trunk-shaker',
   'umbrella-shaker',
   'straddle',
+  'tuning-fork',
+  'gravity-harp',
+  'swarm-baton',
+  'orbital-uplink',
+  'chrono-vara',
 ];
 
-/** Every handheld model, for builders and tests. */
-export const HANDHELD_MODELS: readonly HandheldModel[] = [
+/** Every real handheld model (pointing away from the camera like a pole), for builders and tests. */
+export const HANDHELD_MODELS: readonly RealHandheldModel[] = [
   'rake',
   'vara',
   'telescopic',
@@ -61,13 +76,27 @@ export const HANDHELD_MODELS: readonly HandheldModel[] = [
   'branch-shaker',
 ];
 
+/** Every fantasy and sci-fi model. */
+export const FANTASY_MODELS: readonly FantasyModel[] = [
+  'tuning-fork',
+  'gravity-harp',
+  'swarm-baton',
+  'orbital-uplink',
+  'chrono-vara',
+];
+
 /** Every cab model. */
 export const CAB_MODELS: readonly CabModel[] = ['trunk-shaker', 'umbrella-shaker', 'straddle'];
 
-/** The model for a tool index: its own model for T1–T10, the vara for the fantasy tools until Phase 6. */
+/** The model for a tool index (the hands below T2, the last model beyond T15). */
 export function toolModelFor(toolIndex: number): ToolModel {
   if (toolIndex <= 0) return 'hands';
-  return TOOL_MODELS[toolIndex] ?? 'vara';
+  return TOOL_MODELS[Math.min(toolIndex, TOOL_MODELS.length - 1)] ?? 'hands';
+}
+
+/** Whether a model is a fantasy or sci-fi tool (it has a glow geometry and works on an area). */
+export function isFantasyModel(model: ToolModel): model is FantasyModel {
+  return (FANTASY_MODELS as readonly string[]).includes(model);
 }
 
 /** Whether a model is a vehicle cab (the hands are hidden and the cab is drawn in camera space). */
@@ -253,9 +282,214 @@ export function buildBranchShaker(seed: number): BufferGeometry {
   return mergeParts(parts);
 }
 
+/** How big the tuning fork is drawn: held close to the camera, a full-size fork would fill the view. */
+const FORK_SCALE = 0.6;
+
+/** Tilts a fantasy tool part forward (into the view) around the grip: `rx` radians around X, then scales it. */
+function tilted(parts: BufferGeometry[], rx: number, scale = 1): BufferGeometry {
+  const merged = mergeParts(parts);
+  merged.rotateX(rx);
+  merged.scale(scale, scale, scale);
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/** The tuning fork's tines: two brass prongs rising from a U at the top of the stem. */
+const FORK_TINE_X = 0.05;
+const FORK_TINE_TOP = 0.55;
+
+/** The resonance tuning fork (T11): a brass stem with a U-bend and two long tines, held upright, leaning forward. */
+export function buildTuningFork(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const brass = shade(SUPPORT_COLORS.brass, randomRange(rng, 0.92, 1.05));
+  const parts: BufferGeometry[] = [
+    segment([0, -0.07, 0], [0, 0.1, 0], 0.016, 0.013, 6, shade(brass, 0.8)),
+    // The U-bend: the lower half of a ring joining the tines.
+    part(new TorusGeometry(FORK_TINE_X, 0.012, 4, 10, Math.PI), brass, {
+      position: [0, 0.12, 0],
+      rotation: [0, 0, Math.PI],
+    }),
+  ];
+  for (const side of [-1, 1]) {
+    parts.push(segment([side * FORK_TINE_X, 0.12, 0], [side * FORK_TINE_X, FORK_TINE_TOP, 0], 0.012, 0.01, 5, brass));
+  }
+  return tilted(parts, -0.45, FORK_SCALE);
+}
+
+/** The gravity harp's frame corners in its plane: the foot, the top of the pillar, and the tip of the neck. */
+const HARP = { foot: [-0.12, 0.04], top: [-0.12, 0.5], tip: [0.18, 0.36] } as const;
+
+/** Height of the harp's soundbox (bottom) and neck (top) at `x` across the frame. */
+function harpSpan(x: number): { bottom: number; top: number } {
+  const f = (x - HARP.foot[0]) / (HARP.tip[0] - HARP.foot[0]);
+  return {
+    bottom: HARP.foot[1] + f * (HARP.tip[1] - HARP.foot[1]),
+    top: HARP.top[1] + f * (HARP.tip[1] - HARP.top[1]),
+  };
+}
+
+/** How big the harp is drawn, for the same reason as {@link FORK_SCALE}. */
+const HARP_SCALE = 0.6;
+
+/** The x of each harp string. */
+const HARP_STRINGS = [-0.08, -0.045, -0.01, 0.025, 0.06, 0.095, 0.13];
+
+/** The gravity harp (T12): a small gilded triangular frame floating just above the hand, strings in its plane. */
+export function buildGravityHarp(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const gold = shade(SUPPORT_COLORS.harpGold, randomRange(rng, 0.92, 1.05));
+  const z = -0.22;
+  const at = (p: readonly [number, number]): [number, number, number] => [p[0], p[1], z];
+  return tilted(
+    [
+      segment(at(HARP.foot), at(HARP.top), 0.016, 0.013, 6, gold),
+      segment(at(HARP.top), at(HARP.tip), 0.013, 0.011, 6, shade(gold, 0.92)),
+      segment(at(HARP.foot), at(HARP.tip), 0.03, 0.018, 6, shade(SUPPORT_COLORS.wood, 0.9)),
+      part(new IcosahedronGeometry(0.022, 0), gold, { position: at(HARP.top) }),
+    ],
+    0,
+    HARP_SCALE,
+  );
+}
+
+/** The swarm conductor's baton (T13): a slim white baton with a cork grip, pointing ahead. */
+export function buildSwarmBaton(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const white = shade(SUPPORT_COLORS.batonWhite, randomRange(rng, 0.95, 1.02));
+  return mergeParts([
+    segment([0, 0, 0.06], [0, 0.03, -0.42], 0.008, 0.004, 5, white),
+    part(new IcosahedronGeometry(0.02, 0), SUPPORT_COLORS.woodLight, { position: [0, 0, 0.02], scale: [1, 1, 1.8] }),
+    // A small wrist uplink box under the grip.
+    part(new BoxGeometry(0.04, 0.02, 0.05), SUPPORT_COLORS.tabletShell, { position: [0, -0.035, 0.07] }),
+  ]);
+}
+
+/** Where the uplink tablet sits in the hand, and how far it leans back. */
+const TABLET = { x: -0.1, y: 0.07, z: -0.1, lean: -0.55, width: 0.28, height: 0.18 } as const;
+
+/** Places a tablet part: in the tablet's plane (facing the camera), leaned back, beside the grip. */
+function onTablet(geometry: BufferGeometry): BufferGeometry {
+  geometry.rotateX(TABLET.lean);
+  geometry.translate(TABLET.x, TABLET.y, TABLET.z);
+  return geometry;
+}
+
+/** The orbital shaker uplink (T14): a rugged tablet with orange corner bumpers, held up to look at. */
+export function buildOrbitalUplink(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const shell = shade(SUPPORT_COLORS.tabletShell, randomRange(rng, 0.95, 1.08));
+  const parts: BufferGeometry[] = [part(new BoxGeometry(TABLET.width, TABLET.height, 0.018), shell)];
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      parts.push(
+        part(new BoxGeometry(0.035, 0.035, 0.026), SUPPORT_COLORS.tabletBumper, {
+          position: [(sx * TABLET.width) / 2, (sy * TABLET.height) / 2, 0],
+        }),
+      );
+    }
+  }
+  // A stubby antenna on the top edge.
+  parts.push(segment([0.1, TABLET.height / 2, 0], [0.1, TABLET.height / 2 + 0.06, 0], 0.006, 0.004, 4, '#222'));
+  return mergeParts(parts.map(onTablet));
+}
+
+/** The chrono-vara (T15): a pale, slightly bent pole like the vara, longer, with silver collars between its bands. */
+export function buildChronoVara(seed: number): BufferGeometry {
+  const rng = mulberry32(seed);
+  const wood = shade(SUPPORT_COLORS.batonWhite, randomRange(rng, 0.8, 0.9));
+  const parts: BufferGeometry[] = [
+    segment([0, 0, 0.15], [0, 0.03, -1.2], 0.022, 0.018, 6, wood),
+    segment([0, 0.03, -1.2], [0, 0.05, -2.5], 0.018, 0.012, 6, shade(wood, 0.95)),
+    rod(0.025, 0.05, -0.06, 6, SUPPORT_COLORS.steelDark),
+  ];
+  return mergeParts(parts);
+}
+
+/** The positions of the chrono-vara's glowing bands along the pole (z), with their height on the bend. */
+const CHRONO_BANDS = [-0.4, -0.75, -1.1, -1.45, -1.8, -2.15];
+
+/**
+ * The glowing parts of a fantasy tool, in the same space as its body ({@link buildHandTool}): the fork's three sound
+ * rings, the harp's strings, the baton's tip, the tablet's screen (a map with a target), the chrono-vara's spiral
+ * bands and tip. `null` for the real tools.
+ */
+export function buildToolGlow(model: ToolModel, seed: number): BufferGeometry | null {
+  const rng = mulberry32(seed);
+  switch (model) {
+    case 'tuning-fork': {
+      const parts = [0.25, 0.36, 0.47].map((y, i) =>
+        part(new TorusGeometry(0.085 + i * 0.022, 0.004, 3, 16), SUPPORT_COLORS.glowWarm, {
+          position: [0, y, 0],
+          rotation: [Math.PI / 2, 0, 0],
+        }),
+      );
+      return tilted(parts, -0.45, FORK_SCALE);
+    }
+    case 'gravity-harp':
+      return tilted(
+        HARP_STRINGS.map((x) => {
+          const { bottom, top } = harpSpan(x);
+          return part(new BoxGeometry(0.004, top - bottom, 0.004), SUPPORT_COLORS.glowWarm, {
+            position: [x, (top + bottom) / 2, -0.22],
+          });
+        }),
+        0,
+        HARP_SCALE,
+      );
+    case 'swarm-baton':
+      return mergeParts([
+        part(new IcosahedronGeometry(0.014, 0), SUPPORT_COLORS.glowCyan, { position: [0, 0.03, -0.43] }),
+        part(new BoxGeometry(0.02, 0.004, 0.02), SUPPORT_COLORS.glowCyan, { position: [0, -0.024, 0.07] }),
+      ]);
+    case 'orbital-uplink': {
+      const parts: BufferGeometry[] = [
+        part(new BoxGeometry(TABLET.width - 0.03, TABLET.height - 0.03, 0.002), '#173447', {
+          position: [0, 0, 0.0105],
+        }),
+      ];
+      // A map of the grove: rings of green patches, and the red target in the middle.
+      for (let i = 0; i < 18; i++) {
+        const a = rng() * Math.PI * 2;
+        const r = randomRange(rng, 0.02, 0.07);
+        parts.push(
+          part(new BoxGeometry(0.018, 0.012, 0.002), i % 3 === 0 ? '#9AAA7E' : '#4F8F4A', {
+            position: [Math.cos(a) * r * 1.5, Math.sin(a) * r, 0.012],
+          }),
+        );
+      }
+      parts.push(part(new TorusGeometry(0.018, 0.003, 3, 12), '#FF5A4A', { position: [0, 0, 0.0135] }));
+      return mergeParts(parts.map(onTablet));
+    }
+    case 'chrono-vara': {
+      const parts = CHRONO_BANDS.map((z, i) =>
+        part(new TorusGeometry(0.03, 0.006, 3, 10), SUPPORT_COLORS.glowCyan, {
+          position: [0, 0.03 + (z < -1.2 ? 0.02 * ((-1.2 - z) / 1.3) : 0), z],
+          // Tilted bands, alternating, read as a spiral along the pole.
+          rotation: [0.5 * (i % 2 === 0 ? 1 : -1), 0.3, 0],
+        }),
+      );
+      parts.push(part(new IcosahedronGeometry(0.03, 0), SUPPORT_COLORS.glowCyan, { position: [0, 0.05, -2.52] }));
+      return mergeParts(parts);
+    }
+    default:
+      return null;
+  }
+}
+
 /** The geometry a handheld model puts in the right hand. */
 export function buildHandTool(model: HandheldModel, seed: number): BufferGeometry {
   switch (model) {
+    case 'tuning-fork':
+      return buildTuningFork(seed);
+    case 'gravity-harp':
+      return buildGravityHarp(seed);
+    case 'swarm-baton':
+      return buildSwarmBaton(seed);
+    case 'orbital-uplink':
+      return buildOrbitalUplink(seed);
+    case 'chrono-vara':
+      return buildChronoVara(seed);
     case 'rake':
       return buildHandRake(seed);
     case 'vara':

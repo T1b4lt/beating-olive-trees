@@ -18,7 +18,7 @@ import {
 } from './vehicles.ts';
 
 describe('ride rigs', () => {
-  it('gives the bicycle, moped, quad and pickup to M3–M7 and nothing to walking or the jetpack', () => {
+  it('gives the bicycle, moped, quad and pickup to M3–M7, the control arms to the jetpack, nothing to walking', () => {
     expect(RIDE_MODELS).toHaveLength(MOVEMENT.length);
     expect([0, 1, 2, 3, 4, 5, 6, 7].map(rideModelFor)).toEqual([
       null,
@@ -28,16 +28,19 @@ describe('ride rigs', () => {
       'quad',
       'pickup',
       'pickup',
-      null,
+      'jetpack',
     ]);
   });
 
-  it.each(['bicycle', 'moped', 'quad'] as const)('%s handlebars are valid and in front of the camera', (model) => {
-    const geometry = buildHandlebars(model, 2);
-    expect(hasInvalidPositions(geometry)).toBe(false);
-    expect(triangleCount(geometry)).toBeLessThan(800);
-    expect(geometry.boundingBox?.max.z).toBeLessThan(0.3);
-  });
+  it.each(['bicycle', 'moped', 'quad', 'jetpack'] as const)(
+    '%s handlebars are valid and in front of the camera',
+    (model) => {
+      const geometry = buildHandlebars(model, 2);
+      expect(hasInvalidPositions(geometry)).toBe(false);
+      expect(triangleCount(geometry)).toBeLessThan(800);
+      expect(geometry.boundingBox?.max.z).toBeLessThan(0.3);
+    },
+  );
 
   it('builds the pickup cab', () => {
     const geometry = buildPickupCab(1);
