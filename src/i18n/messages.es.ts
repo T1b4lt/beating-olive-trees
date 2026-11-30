@@ -1,12 +1,12 @@
 /**
  * Spanish texts (Spain). Same keys as the English catalogue (`messages.en.ts`); the type check enforces it.
- * Names are fully Spanish: no English terms in brackets.
+ * Names are fully Spanish: no English terms in brackets. The game's title is a brand and stays in English.
  */
 import type { Messages } from './messages.en.ts';
 
 export const ES: Messages = {
   game: {
-    title: 'Vareando Olivos',
+    title: 'Beating Olive Trees', // the brand: not translated
     tagline: 'Una mañana de cosecha de invierno en Andalucía.',
   },
   loading: {

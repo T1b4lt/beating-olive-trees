@@ -72,6 +72,10 @@ describe('catalogues', () => {
     }
   });
 
+  it('keeps the game title in English in every language (it is the brand)', () => {
+    for (const language of LANGUAGES) expect(CATALOGUES[language].game.title).toBe('Beating Olive Trees');
+  });
+
   it('keeps names in one language: no translations in brackets', () => {
     const englishNames = Object.values(CATALOGUES.en.items).map((item) => item.name);
     for (const name of englishNames) expect(name).not.toMatch(/\((?!24 h)[^)]*\)/);

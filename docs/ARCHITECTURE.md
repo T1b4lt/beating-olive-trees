@@ -558,6 +558,7 @@ The game is fully playable in **English** and **Spanish** (`Language = 'en' | 'e
 - **One language per name**: names are never mixed. English names are fully English (`Day labourer`, `Wooden
 beating pole`, `The Farmhouse Estate`) and Spanish names fully Spanish (`Jornalero`, `Vara de madera`, `La Finca
 del Cortijo`); no translation in brackets.
+- **The title stays English**: _Beating Olive Trees_ is the brand, so `game.title` is the same in every language.
 - **Lookup**: `t('menu.continue')`, `t('units.coins', { n })`. `MessageKey` is the union of the dotted paths of the
   catalogue's string leaves, so a typo in a key is a type error.
 - **Active language**: one per page. `setLanguage()` also switches the **number style** of `core/format.ts`
