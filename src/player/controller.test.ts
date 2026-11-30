@@ -7,7 +7,10 @@ import {
   clampToRadius,
   createPlayerState,
   DEFAULT_TUNING,
+  flyVertical,
   horizontalSpeed,
+  jetpackFlight,
+  JETPACK_CLIMB_MPS,
   IDLE_INTENT,
   removeVelocityIntoPush,
   stepPlayer,
@@ -19,7 +22,7 @@ import {
 } from './controller.ts';
 
 const flat: PlayerEnvironment = { heightAt: () => 0, colliders: [], boundsRadius: 1000 };
-const forward: MoveIntent = { forward: 1, right: 0, sprint: false, jump: false };
+const forward: MoveIntent = { forward: 1, right: 0, sprint: false, jump: false, descend: false };
 
 /** Runs `seconds` of 60 fps frames. */
 function simulate(state: PlayerState, intent: MoveIntent, seconds: number, env = flat): PlayerState {
@@ -44,7 +47,7 @@ describe('wishVelocity', () => {
   });
 
   it('does not let diagonals go faster and applies sprint', () => {
-    const diag = wishVelocity({ forward: 1, right: 1, sprint: true, jump: false }, 0.3, DEFAULT_TUNING);
+    const diag = wishVelocity({ forward: 1, right: 1, sprint: true, jump: false, descend: false }, 0.3, DEFAULT_TUNING);
     expect(Math.hypot(diag.x, diag.z)).toBeCloseTo(BASE_WALK_SPEED_MPS * SPRINT_MULTIPLIER);
   });
 });
@@ -98,7 +101,7 @@ describe('stepPlayer', () => {
     expect(Math.hypot(blocked.x, blocked.z + 3)).toBeGreaterThanOrEqual(0.4 + DEFAULT_TUNING.radius - 1e-6);
 
     const wall: PlayerEnvironment = { ...flat, colliders: [boxCollider(0, -3, 20, 1)] };
-    const diagonal: MoveIntent = { forward: 1, right: 1, sprint: false, jump: false };
+    const diagonal: MoveIntent = { forward: 1, right: 1, sprint: false, jump: false, descend: false };
     const slid = simulate(start, diagonal, 3, wall);
     expect(slid.z).toBeGreaterThanOrEqual(-2.5 + DEFAULT_TUNING.radius - 1e-6);
     expect(slid.x).toBeGreaterThan(3);
@@ -130,7 +133,7 @@ describe('stepPlayer', () => {
 
   it('keeps sliding along a wall at the tangential part of the walk speed', () => {
     const wall: PlayerEnvironment = { ...flat, colliders: [boxCollider(0, -3, 40, 1)] };
-    const diagonal: MoveIntent = { forward: 1, right: 1, sprint: false, jump: false };
+    const diagonal: MoveIntent = { forward: 1, right: 1, sprint: false, jump: false, descend: false };
     const s = simulate(start, diagonal, 3, wall);
     expect(Math.abs(s.vz)).toBeLessThan(1e-6);
     expect(s.vx).toBeCloseTo(BASE_WALK_SPEED_MPS / Math.SQRT2, 2);
@@ -182,5 +185,83 @@ describe('helpers', () => {
   it('clampToRadius projects onto the circle', () => {
     expect(clampToRadius(6, 8, 5)).toEqual({ x: 3, z: 4 });
     expect(clampToRadius(1, 1, 5)).toEqual({ x: 1, z: 1 });
+  });
+});
+
+describe('jetpack flight', () => {
+  const tuning = { ...DEFAULT_TUNING, walkSpeed: 70, flight: jetpackFlight(300) };
+  const fly = (state: PlayerState, intent: MoveIntent, seconds: number, env = flat): PlayerState => {
+    let s = state;
+    for (let t = 0; t < seconds; t += 1 / 60) s = stepPlayer(s, intent, 1 / 60, env, tuning);
+    return s;
+  };
+  const up: MoveIntent = { ...IDLE_INTENT, jump: true };
+  const down: MoveIntent = { ...IDLE_INTENT, descend: true };
+
+  it('lifts off with Space and climbs at the jetpack speed', () => {
+    const s = fly(
+      createPlayerState(0, 0, 0, () => 0),
+      up,
+      3,
+    );
+    expect(s.grounded).toBe(false);
+    expect(s.vy).toBeCloseTo(JETPACK_CLIMB_MPS, 0);
+    expect(s.y).toBeGreaterThan(50);
+  });
+
+  it('hovers without gravity when no key is held', () => {
+    const airborne = fly(
+      createPlayerState(0, 0, 0, () => 0),
+      up,
+      2,
+    );
+    const hovering = fly(airborne, IDLE_INTENT, 3);
+    const later = fly(hovering, IDLE_INTENT, 5);
+    expect(Math.abs(later.vy)).toBeLessThan(0.01);
+    expect(later.y).toBeCloseTo(hovering.y, 0);
+    expect(later.grounded).toBe(false);
+  });
+
+  it('never climbs above the ceiling over the ground below', () => {
+    const hill = { ...flat, heightAt: (x: number) => x * 0.1 };
+    const s = fly(createPlayerState(0, 0, 0, hill.heightAt), up, 20, hill);
+    expect(s.y).toBeLessThanOrEqual(hill.heightAt(s.x) + 300 + 1e-9);
+    expect(s.y).toBeCloseTo(300, 3);
+  });
+
+  it('descends with C and lands on the ground', () => {
+    const airborne = fly(
+      createPlayerState(0, 0, 0, () => 0),
+      up,
+      2,
+    );
+    const landed = fly(airborne, down, 10);
+    expect(landed.grounded).toBe(true);
+    expect(landed.y).toBe(0);
+  });
+
+  it('walks on the ground and does not jump with gravity', () => {
+    const s = fly(
+      createPlayerState(0, 0, 0, () => 0),
+      forward,
+      2,
+    );
+    expect(s.grounded).toBe(true);
+    expect(s.y).toBe(0);
+    expect(horizontalSpeed(s)).toBeCloseTo(70, 0);
+  });
+
+  it('flyVertical stays on the ground without lift and lands below it', () => {
+    const flight = jetpackFlight(300);
+    expect(flyVertical({ y: 2, vy: 0, grounded: true }, { jump: false, descend: true }, 0.1, 2, flight)).toEqual({
+      y: 2,
+      vy: 0,
+      grounded: true,
+    });
+    expect(flyVertical({ y: 2.1, vy: -30, grounded: false }, { jump: false, descend: true }, 0.1, 2, flight)).toEqual({
+      y: 2,
+      vy: 0,
+      grounded: true,
+    });
   });
 });
