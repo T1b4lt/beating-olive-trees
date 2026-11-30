@@ -403,10 +403,16 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     const file = fileInput.files?.[0];
     if (!file) return;
     setText(hintLine, 'Importing save…');
-    void handlers.onImport(file).then((result) => {
-      setText(hintLine, result.message);
-      renderView();
-    });
+    void handlers
+      .onImport(file)
+      .catch((error: unknown) => ({
+        ok: false,
+        message: `Could not import save: ${error instanceof Error ? error.message : String(error)}`,
+      }))
+      .then((result) => {
+        setText(hintLine, result.message);
+        renderView();
+      });
   });
 
   btnSettings.addEventListener('click', () => {

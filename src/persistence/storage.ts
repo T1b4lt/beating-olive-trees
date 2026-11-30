@@ -24,10 +24,22 @@ export const SAVE_KEY_PREFIX = 'bot.save.v';
 /** Standalone settings key in `localStorage` (persists across New Game and on the title screen). */
 export const SETTINGS_KEY = 'bot.settings.v1';
 
-/** IndexedDB database, store and key for the compressed tree blob. */
+/** IndexedDB database and store for the compressed tree blobs. */
 export const IDB_NAME = 'beating-olive-trees';
 export const IDB_STORE = 'blobs';
+
+/**
+ * Legacy single tree-blob key. Saves now write each tree blob under a fresh generation key (`trees.<id>`) that the
+ * JSON record references, so a half-finished write can never pair new trees with an old record. Records without a
+ * reference fall back to this key.
+ */
 export const TREE_BLOB_KEY = 'trees';
+
+/** Prefix shared by every tree-blob key (legacy and generation keys). */
+const TREE_BLOB_PREFIX = 'trees';
+
+/** Field added to the stored JSON record that names its tree blob in IndexedDB. */
+export const TREE_BLOB_REF_FIELD = 'treesKey';
 
 /** Periodic autosave interval, in seconds (docs/GAME_DESIGN.md § 11). */
 export const AUTOSAVE_INTERVAL_S = 15;
@@ -53,6 +65,8 @@ export interface BlobStore {
   readonly get: (key: string) => Promise<Uint8Array | null>;
   readonly set: (key: string, value: Uint8Array) => Promise<void>;
   readonly delete: (key: string) => Promise<void>;
+  /** Lists every stored key (used to clean up orphaned tree blobs). */
+  readonly keys?: () => Promise<readonly string[]>;
 }
 
 /** Synchronous inspection of the stored JSON record (for the title screen before loading the tree blob). */
@@ -136,13 +150,18 @@ export function browserBlobStore(dbName = IDB_NAME, storeName = IDB_STORE): Blob
     return dbPromise;
   };
 
+  /**
+   * Runs one request in its own transaction. It resolves only when the transaction completes (is committed), not when
+   * the request succeeds, so callers can rely on the data being durable before writing anything that depends on it.
+   */
   const run = async <T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
     const db = await openDb();
     return new Promise<T>((resolve, reject) => {
       const tx = db.transaction(storeName, mode);
       const req = fn(tx.objectStore(storeName));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed.'));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = () => reject(tx.error ?? req.error ?? new Error('IndexedDB transaction failed.'));
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction was aborted.'));
     });
   };
 
@@ -159,7 +178,39 @@ export function browserBlobStore(dbName = IDB_NAME, storeName = IDB_STORE): Blob
     delete: async (key) => {
       await run('readwrite', (store) => store.delete(key));
     },
+    keys: async () => {
+      const result = await run('readonly', (store) => store.getAllKeys());
+      return result.filter((k): k is string => typeof k === 'string');
+    },
   };
+}
+
+/** Reads the tree-blob reference from a raw stored record, falling back to the legacy key. */
+function treeBlobKeyOf(raw: string): string {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'object' && parsed !== null) {
+      const ref = (parsed as Record<string, unknown>)[TREE_BLOB_REF_FIELD];
+      if (typeof ref === 'string' && ref.startsWith(`${TREE_BLOB_PREFIX}.`)) return ref;
+    }
+  } catch {
+    // The caller already reports unparsable JSON as corrupt.
+  }
+  return TREE_BLOB_KEY;
+}
+
+let generationCounter = 0;
+
+/** A fresh, unique tree-blob key for one save write. */
+function newTreeBlobKey(): string {
+  generationCounter = (generationCounter + 1) % 1_000_000;
+  const random = Math.floor(Math.random() * 0x100000000).toString(36);
+  return `${TREE_BLOB_PREFIX}.${Date.now().toString(36)}.${generationCounter.toString(36)}.${random}`;
+}
+
+/** True for any key that holds a tree blob (legacy or generation key). */
+function isTreeBlobKey(key: string): boolean {
+  return key === TREE_BLOB_KEY || key.startsWith(`${TREE_BLOB_PREFIX}.`);
 }
 
 /** Finds the latest `bot.save.v<n>` key in `kv`, preferring the current version. */
@@ -214,7 +265,7 @@ export function createSaveStorage(options: SaveStorageOptions = {}): SaveStorage
 
     let compressed: Uint8Array | null;
     try {
-      compressed = await blobs.get(TREE_BLOB_KEY);
+      compressed = await blobs.get(treeBlobKeyOf(found.raw));
     } catch (error) {
       return {
         status: 'corrupt',
@@ -235,21 +286,57 @@ export function createSaveStorage(options: SaveStorageOptions = {}): SaveStorage
     return { status: 'ok', record: parsed.value, trees: decompressed.value };
   };
 
+  /** The tree-blob key the currently stored record references, if any record is stored. */
+  const currentTreeBlobKey = (): string | null => {
+    const found = findRawSave(kv, SAVE_VERSION);
+    return found ? treeBlobKeyOf(found.raw) : null;
+  };
+
+  /**
+   * Deletes every tree blob except `keep` (best effort: leftovers are harmless and retried on the next save). Stores
+   * that cannot list their keys only clean up the `known` keys and the legacy key.
+   */
+  const deleteTreeBlobs = async (keep: string | null, known: readonly (string | null)[]): Promise<void> => {
+    try {
+      const listed = blobs.keys ? await blobs.keys() : [];
+      const keys = new Set<string>([...listed, TREE_BLOB_KEY]);
+      for (const key of known) if (key !== null) keys.add(key);
+      for (const key of keys) {
+        if (key !== keep && isTreeBlobKey(key)) await blobs.delete(key);
+      }
+    } catch {
+      // Ignore IndexedDB cleanup errors (for example when the database was never created).
+    }
+  };
+
+  /**
+   * Writes a save as a two-phase commit. The tree blob goes to a fresh IndexedDB key first, then the JSON record that
+   * references it is committed to `localStorage`, and only then are older blobs removed. If the page dies or a write
+   * fails part-way, the previous record still points at its own, untouched blob, so the last good save stays loadable.
+   */
   const writeSave = async (record: SaveRecord, trees: Uint32Array): Promise<void> => {
     const compressed = await compressTrees(trees);
-    // Write the binary blob first so localStorage never points to a state newer than IndexedDB.
-    await blobs.set(TREE_BLOB_KEY, compressed);
-    kv.setItem(saveKey(record.version), JSON.stringify(record));
+    const previousKey = currentTreeBlobKey();
+    const blobKey = newTreeBlobKey();
+    await blobs.set(blobKey, compressed);
+    try {
+      kv.setItem(saveKey(record.version), JSON.stringify({ ...record, [TREE_BLOB_REF_FIELD]: blobKey }));
+    } catch (error) {
+      try {
+        await blobs.delete(blobKey);
+      } catch {
+        // The orphaned blob is removed by the next successful save.
+      }
+      throw error;
+    }
+    await deleteTreeBlobs(blobKey, [previousKey]);
   };
 
   const deleteSave = async (): Promise<void> => {
+    const previousKey = currentTreeBlobKey();
     const keys = kv.keys ? kv.keys().filter((k) => k.startsWith(SAVE_KEY_PREFIX)) : [saveKey(SAVE_VERSION)];
     for (const key of keys) kv.removeItem(key);
-    try {
-      await blobs.delete(TREE_BLOB_KEY);
-    } catch {
-      // Ignore IndexedDB cleanup errors if the database was never created.
-    }
+    await deleteTreeBlobs(null, [previousKey]);
   };
 
   const loadSettings = (): Settings | null => {
@@ -298,6 +385,13 @@ export interface Autosaver {
   readonly tick: (dtS: number, active: boolean) => void;
   /** Resets the periodic timer (for example after loading or starting a new game). */
   readonly resetTimer: () => void;
+  /**
+   * Stops new saves (flushes resolve to `false`, schedules and ticks are ignored) and resolves once any in-flight
+   * write has finished. Use it before writing storage directly (import) or reloading the page.
+   */
+  readonly suspend: () => Promise<void>;
+  /** Re-enables saves after {@link Autosaver.suspend}. */
+  readonly resume: () => void;
   /** Cancels any pending debounced save. */
   readonly dispose: () => void;
 }
@@ -311,6 +405,8 @@ export function createAutosaver(options: AutosaverOptions): Autosaver {
   let inFlight: Promise<boolean> | null = null;
   let dirty = false;
   let disposed = false;
+  let suspended = false;
+  const blocked = (): boolean => disposed || suspended;
 
   const clearDebounce = (): void => {
     if (debounceTimer !== null) {
@@ -330,7 +426,7 @@ export function createAutosaver(options: AutosaverOptions): Autosaver {
       let ok = true;
       do {
         dirty = false;
-        if (disposed) return ok;
+        if (blocked()) return ok;
         options.onStatus?.('saving');
         try {
           await options.save();
@@ -340,7 +436,7 @@ export function createAutosaver(options: AutosaverOptions): Autosaver {
           ok = false;
           if (!disposed) options.onStatus?.('error');
         }
-      } while (dirty && !disposed);
+      } while (dirty && !blocked());
       return ok;
     };
     const promise = execute().finally(() => {
@@ -351,19 +447,19 @@ export function createAutosaver(options: AutosaverOptions): Autosaver {
   };
 
   const schedule = (): void => {
-    if (disposed) return;
+    if (blocked()) return;
     clearDebounce();
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      if (!disposed) void runSave();
+      if (!blocked()) void runSave();
     }, debounceMs);
   };
 
   return {
     schedule,
-    flush: () => (disposed ? Promise.resolve(false) : runSave()),
+    flush: () => (blocked() ? Promise.resolve(false) : runSave()),
     tick: (dtS, active) => {
-      if (disposed || !active) return;
+      if (blocked() || !active) return;
       elapsedS += dtS;
       if (elapsedS >= intervalS) {
         elapsedS = 0;
@@ -373,6 +469,16 @@ export function createAutosaver(options: AutosaverOptions): Autosaver {
     resetTimer: () => {
       elapsedS = 0;
       clearDebounce();
+    },
+    suspend: async () => {
+      suspended = true;
+      dirty = false;
+      clearDebounce();
+      if (inFlight) await inFlight;
+    },
+    resume: () => {
+      suspended = false;
+      elapsedS = 0;
     },
     dispose: () => {
       disposed = true;

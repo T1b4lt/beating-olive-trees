@@ -394,17 +394,26 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 
 - **State JSON** in `localStorage` under `bot.save.v{n}` (`SaveRecord`: `version`, `savedAt`, `state`, `player` pose
   so reloading in any zone restores the exact spot, and `zoneRemaining` totals). Standalone settings are mirrored under
-  `bot.settings.v1` so changes made on the title screen persist across New Game and reloads.
-- **Tree data** in IndexedDB (`beating-olive-trees` / `blobs` / `trees`): `remaining` (`Uint32Array`, little-endian)
-  compressed with `CompressionStream('gzip')`. Written before `localStorage` so the JSON record never points ahead of
-  the tree blob. Mostly-full and mostly-empty arrays compress to well under 1 MB.
+  `bot.settings.v1` so changes made on the title screen persist across New Game and reloads; on load they take
+  precedence over the settings stored in the record (they are always the newest copy).
+- **Tree data** in IndexedDB (`beating-olive-trees` / `blobs` / `trees.<generation>`): `remaining` (`Uint32Array`,
+  little-endian) compressed with `CompressionStream('gzip')`. Mostly-full and mostly-empty arrays compress to well
+  under 1 MB. Every save is a two-phase commit: the blob is written under a fresh generation key and its IndexedDB
+  transaction must complete, then the JSON record (which names that key in `treesKey`) is written to `localStorage`,
+  and only then are older blobs deleted. A tab closed or a quota error part-way leaves the previous record pointing at
+  its own intact blob, so the last good save always loads. Records without `treesKey` (early Phase 7 saves) read the
+  legacy `trees` key.
 - Autosave every 15 s while the simulation runs, on `visibilitychange` (hidden), and after purchases / worker
   sell-backs (`createAutosaver`: 500 ms debounce and serialised in-flight writes), with a top-right save indicator
   (`ui/save-indicator.ts`).
 - **Versioned schema** with a migration chain (`MIGRATIONS[v] = (old) => new`). Unknown or corrupt saves fall back
   to a new game, with a toast that offers a "Download broken save" button.
-- **Export/import**: a single `.bot-save` file (`format: 'bot-save'`, JSON + base64 gzipped tree blob). Importing a
-  save with a different world seed writes it to storage and reloads so the layout worker builds the matching grove.
+- **Export/import**: a single `.bot-save` file (`format: 'bot-save'`, JSON + base64 gzipped tree blob). Importing
+  suspends the autosaver (waiting for any in-flight write) so the running game cannot overwrite the import. A save
+  with a different world seed is written to storage and the page reloads without `?seed=`, so startup picks the
+  save's seed and the layout worker builds the matching grove.
+- **Seed mismatch**: when `?seed=` in the URL differs from the stored save, the save is left untouched and the title
+  screen still offers Continue, which reloads into the save's grove instead of playing the fresh one.
 - On load, the per-zone aggregates are recomputed once from the array (`validateTreeData`) and checked against the
   saved `zoneRemaining` totals.
 

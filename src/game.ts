@@ -106,7 +106,7 @@ import { createShop } from './ui/shop.ts';
 import { outOfOlivesHint } from './ui/shop-view.ts';
 import { toastFor, type ToastEvent } from './ui/toast-messages.ts';
 import { createToasts } from './ui/toasts.ts';
-import { createSaveRecord, exportSave, importSave, type SaveRecord } from './persistence/save.ts';
+import { createSaveRecord, errorMessage, exportSave, importSave, type SaveRecord } from './persistence/save.ts';
 import { createAutosaver, createSaveStorage, type LoadSaveResult, type SaveStorage } from './persistence/storage.ts';
 import { chunkOfTree, zoneAtPoint, zoneOfTree, type GroveLayout } from './world/layout.ts';
 import { BEACON_SPOT_M, beaconIndexAt, beaconSites, type BeaconSite } from './world/beacons.ts';
@@ -620,11 +620,21 @@ export function createGame(options: GameOptions): Game {
   };
 
   let savedSummary: string | null = null;
+  /**
+   * Seed of a stored save that belongs to a different grove than the one on screen (for example when `?seed=` in the
+   * URL differs from the save). Continue then reloads into that grove instead of playing the fresh one.
+   */
+  let pendingSaveSeed: number | null = null;
 
-  /** Replaces the live state, tree store and player pose from a validated save record and tree array. */
-  const applyLoadedSave = (record: SaveRecord, treeData: Uint32Array): void => {
+  /**
+   * Replaces the live state, tree store and player pose from a validated save record and tree array.
+   * `newerSettings` (the standalone `bot.settings.v1` copy) wins over the record's settings: it is written on every
+   * settings change, including on the title screen where no autosave runs.
+   */
+  const applyLoadedSave = (record: SaveRecord, treeData: Uint32Array, newerSettings?: Settings | null): void => {
     const mergedSettings = sanitizeSettings({
       ...record.state.settings,
+      ...newerSettings,
       ...(launch.explicitQuality ? { quality: launch.quality } : {}),
     });
     Object.assign(state, structuredClone(record.state), { settings: mergedSettings });
@@ -675,17 +685,35 @@ export function createGame(options: GameOptions): Game {
     });
   };
 
+  /**
+   * Reloads the page without `?seed=` so startup picks the stored save's seed and builds its grove. Callers suspend
+   * the autosaver first, so the unload (`visibilitychange`) cannot write the current grove over the stored save.
+   */
+  const reloadIntoSavedGrove = (): void => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('seed');
+    window.location.replace(url.toString());
+  };
+
   const menus = createMenus(uiRoot, {
     getSettings: () => state.settings,
     updateSettings,
     getSaveSummary: () => savedSummary,
-    onContinue: () => requestPlayLock(),
+    onContinue: () => {
+      if (pendingSaveSeed === null) {
+        requestPlayLock();
+        return;
+      }
+      menus.hint('Loading your saved grove…');
+      void autosaver.suspend().then(reloadIntoSavedGrove);
+    },
     onNewGame: async () => {
       const preserved = { ...state.settings };
       Object.assign(state, createInitialState({ seed, settings: preserved }));
       store.reset();
       player = createPlayerState(SPAWN.x, SPAWN.z, SPAWN.yaw, heightAt);
       savedSummary = null;
+      pendingSaveSeed = null;
       autosaver.resetTimer();
       await storage.deleteSave();
       syncAfterStateSwap();
@@ -711,17 +739,31 @@ export function createGame(options: GameOptions): Game {
       }
     },
     onImport: async (file) => {
-      const text = await file.text();
-      const result = await importSave(text);
-      if (!result.ok) return { ok: false, message: result.error };
-      const { record, trees: importedTrees } = result.value;
-      await storage.writeSave(record, importedTrees);
+      let parsed: Awaited<ReturnType<typeof importSave>>;
+      try {
+        parsed = await importSave(await file.text());
+      } catch (error) {
+        return { ok: false, message: `Could not read the file: ${errorMessage(error)}` };
+      }
+      if (!parsed.ok) return { ok: false, message: parsed.error };
+      const { record, trees: importedTrees } = parsed.value;
+      // Stop autosaves (and wait for one in flight) so nothing writes the current game over the imported save.
+      await autosaver.suspend();
+      try {
+        await storage.writeSave(record, importedTrees);
+      } catch (error) {
+        autosaver.resume();
+        return { ok: false, message: `Could not store the imported save: ${errorMessage(error)}` };
+      }
       storage.saveSettings(record.state.settings);
       if (record.state.seed !== layout.seed) {
-        window.location.reload();
+        // The autosaver stays suspended: the page is about to reload into the imported grove.
+        reloadIntoSavedGrove();
         return { ok: true, message: 'Reloading grove for imported seed…' };
       }
       applyLoadedSave(record, importedTrees);
+      pendingSaveSeed = null;
+      autosaver.resume();
       autosaver.resetTimer();
       return { ok: true, message: 'Save imported.' };
     },
@@ -981,12 +1023,13 @@ export function createGame(options: GameOptions): Game {
   const loadedSave = options.loadedSave;
   if (loadedSave?.status === 'ok') {
     if (loadedSave.record.state.seed === layout.seed) {
-      applyLoadedSave(loadedSave.record, loadedSave.trees);
-      menus.refresh();
+      applyLoadedSave(loadedSave.record, loadedSave.trees, options.initialSettings);
     } else {
+      // The URL asked for another grove: keep the save untouched and let Continue reload into its grove.
+      pendingSaveSeed = loadedSave.record.state.seed;
       savedSummary = formatSaveSummary(loadedSave.record);
-      menus.refresh();
     }
+    menus.refresh();
   } else if (loadedSave?.status === 'corrupt') {
     const brokenRaw = loadedSave.raw;
     toasts.show({

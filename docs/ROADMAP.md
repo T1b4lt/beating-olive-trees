@@ -189,6 +189,7 @@ Goal: the absurd second half of the game.
 - [x] Title screen: Continue, New Game (with confirmation), Settings, Credits
 - [x] Pause menu (`Esc`): resume, settings, save, export, import, quit to title
 - [x] Settings: sensitivity, invert Y, FOV, volumes, graphics preset, short-number mode, applied live and persisted
+      (volumes are stored and shown in the menu; there is no audio yet, so they take effect with Phase 9)
 - [x] Round-trip and corrupt-save tests
 
 **Done when** reloading the page in any zone restores the exact state, and import/export works across browsers.

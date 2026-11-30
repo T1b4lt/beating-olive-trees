@@ -31,6 +31,9 @@ describe('parseLaunchOptions', () => {
     const options = parseLaunchOptions('?seed=abc&quality=ultra&tod=7');
     expect(options.seed).toBe(DEFAULT_SEED);
     expect(options.quality).toBe('medium');
+    expect(options.explicitQuality).toBe(false);
     expect(options.timeOfDay).toBe(1);
+    expect(parseLaunchOptions('?quality=HIGH').explicitQuality).toBe(true);
+    expect(parseLaunchOptions('?quality=').explicitQuality).toBe(false);
   });
 });

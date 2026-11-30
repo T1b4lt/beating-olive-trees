@@ -7,7 +7,7 @@
  * - `?tod=0.5` sets the initial time of day (0 dawn … 1 golden hour).
  */
 import { DEFAULT_SEED } from './config/constants.ts';
-import { parseQuality, type QualityName } from './render/renderer.ts';
+import { parseQuality, QUALITY_NAMES, type QualityName } from './render/renderer.ts';
 
 /** Parsed launch options. */
 export interface LaunchOptions {
@@ -16,7 +16,7 @@ export interface LaunchOptions {
   /** True when `?seed=...` was explicitly provided in the URL (overrides a saved seed). */
   readonly explicitSeed: boolean;
   readonly quality: QualityName;
-  /** True when `?quality=...` was explicitly provided in the URL (overrides saved settings). */
+  /** True when a valid `?quality=...` was provided in the URL (overrides saved settings). Invalid values are ignored. */
   readonly explicitQuality: boolean;
   readonly timeOfDay: number;
 }
@@ -35,7 +35,7 @@ export function parseLaunchOptions(search: string): LaunchOptions {
     seed: explicitSeed ? seedValue >>> 0 : DEFAULT_SEED,
     explicitSeed,
     quality: parseQuality(qualityRaw),
-    explicitQuality: qualityRaw !== null && qualityRaw.trim() !== '',
+    explicitQuality: QUALITY_NAMES.some((name) => name === qualityRaw?.toLowerCase()),
     timeOfDay: Number.isFinite(todValue) ? Math.min(Math.max(todValue, 0), 1) : 0.25,
   };
 }

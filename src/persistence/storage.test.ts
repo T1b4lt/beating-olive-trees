@@ -11,6 +11,7 @@ import {
   createSaveStorage,
   saveKey,
   TREE_BLOB_KEY,
+  TREE_BLOB_REF_FIELD,
   type BlobStore,
   type KeyValueStore,
   type SaveStatus,
@@ -36,6 +37,7 @@ function memoryStores(): {
     keys: () => [...kvMap.keys()],
   };
   const blobs: BlobStore = {
+    keys: () => Promise.resolve([...blobMap.keys()]),
     get: (key) => Promise.resolve(blobMap.get(key) ?? null),
     set: (key, value) => {
       blobMap.set(key, value);
@@ -94,10 +96,104 @@ describe('persistence/storage', () => {
     const store = createMemoryTreeStore(SMALL_ZONES);
     const record = createSaveRecord(createInitialState(), store, null, 1_700_000_000_000);
     await storage.writeSave(record, store.exportRemaining());
-    blobMap.delete(TREE_BLOB_KEY);
+    blobMap.clear();
     const missingBlob = await storage.loadSave({ zones: SMALL_ZONES });
     expect(missingBlob.status).toBe('corrupt');
-    if (missingBlob.status === 'corrupt') expect(missingBlob.raw).toBe(JSON.stringify(record));
+    if (missingBlob.status === 'corrupt') expect(JSON.parse(missingBlob.raw)).toMatchObject(record);
+  });
+
+  it('keeps exactly one tree blob, referenced by the stored record', async () => {
+    const { kv, blobs, kvMap, blobMap } = memoryStores();
+    const storage = createSaveStorage({ kv, blobs });
+    const store = createMemoryTreeStore(SMALL_ZONES);
+    for (let i = 0; i < 3; i++) {
+      store.take(1, 1);
+      await storage.writeSave(
+        createSaveRecord(createInitialState(), store, null, 1_700_000_000_000 + i),
+        store.exportRemaining(),
+      );
+    }
+    expect(blobMap.size).toBe(1);
+    const stored = JSON.parse(kvMap.get(saveKey(1))!) as Record<string, unknown>;
+    expect(blobMap.has(stored[TREE_BLOB_REF_FIELD] as string)).toBe(true);
+  });
+
+  it('keeps the previous save loadable when the record write fails after the blob write', async () => {
+    const { kv, blobs, blobMap } = memoryStores();
+    let failWrites = false;
+    const flakyKv: KeyValueStore = {
+      ...kv,
+      setItem: (key, value) => {
+        if (failWrites) throw new Error('QuotaExceededError');
+        kv.setItem(key, value);
+      },
+    };
+    const storage = createSaveStorage({ kv: flakyKv, blobs });
+    const store = createMemoryTreeStore(SMALL_ZONES);
+    const first = createSaveRecord(createInitialState(), store, null, 1_700_000_000_000);
+    await storage.writeSave(first, store.exportRemaining());
+    const firstTrees = Array.from(store.exportRemaining());
+
+    store.take(2, 3);
+    failWrites = true;
+    await expect(
+      storage.writeSave(
+        createSaveRecord(createInitialState(), store, null, 1_700_000_000_001),
+        store.exportRemaining(),
+      ),
+    ).rejects.toThrow('QuotaExceededError');
+
+    const loaded = await storage.loadSave({ zones: SMALL_ZONES });
+    expect(loaded.status).toBe('ok');
+    if (loaded.status === 'ok') {
+      expect(loaded.record).toEqual(first);
+      expect(Array.from(loaded.trees)).toEqual(firstTrees);
+    }
+    expect(blobMap.size).toBe(1);
+  });
+
+  it('ignores a blob orphaned by an interrupted write and cleans it up on the next save', async () => {
+    const { kv, blobs, blobMap } = memoryStores();
+    const storage = createSaveStorage({ kv, blobs });
+    const store = createMemoryTreeStore(SMALL_ZONES);
+    const record = createSaveRecord(createInitialState(), store, null, 1_700_000_000_000);
+    await storage.writeSave(record, store.exportRemaining());
+
+    // The tab closed after the new blob was committed but before the JSON record was written.
+    blobMap.set('trees.orphan', new Uint8Array([1, 2, 3]));
+    const loaded = await storage.loadSave({ zones: SMALL_ZONES });
+    expect(loaded.status).toBe('ok');
+
+    await storage.writeSave(record, store.exportRemaining());
+    expect(blobMap.has('trees.orphan')).toBe(false);
+    expect(blobMap.size).toBe(1);
+  });
+
+  it('loads records written before blob references (legacy key) and migrates them on the next save', async () => {
+    const { kv, blobs, kvMap, blobMap } = memoryStores();
+    const storage = createSaveStorage({ kv, blobs });
+    const store = createMemoryTreeStore(SMALL_ZONES);
+    const record = createSaveRecord(createInitialState(), store, null, 1_700_000_000_000);
+    await storage.writeSave(record, store.exportRemaining());
+    const [blob] = [...blobMap.values()];
+    blobMap.clear();
+    blobMap.set(TREE_BLOB_KEY, blob!);
+    kvMap.set(saveKey(1), JSON.stringify(record));
+
+    expect((await storage.loadSave({ zones: SMALL_ZONES })).status).toBe('ok');
+    await storage.writeSave(record, store.exportRemaining());
+    expect(blobMap.has(TREE_BLOB_KEY)).toBe(false);
+    expect((await storage.loadSave({ zones: SMALL_ZONES })).status).toBe('ok');
+  });
+
+  it('deletes every tree blob with the save', async () => {
+    const { kv, blobs, blobMap } = memoryStores();
+    const storage = createSaveStorage({ kv, blobs });
+    const store = createMemoryTreeStore(SMALL_ZONES);
+    await storage.writeSave(createSaveRecord(createInitialState(), store, null, 1), store.exportRemaining());
+    blobMap.set('trees.orphan', new Uint8Array([1]));
+    await storage.deleteSave();
+    expect(blobMap.size).toBe(0);
   });
 
   it('discovers and migrates an older versioned key', async () => {
@@ -188,6 +284,42 @@ describe('createAutosaver', () => {
     expect(save).toHaveBeenCalledTimes(2);
     expect(ok[0]).toBe(false);
     expect(statuses).toEqual(['saving', 'saved', 'saving', 'error']);
+    autosaver.dispose();
+  });
+
+  it('suspends saves until resumed and waits for the in-flight write', async () => {
+    let release: (() => void) | null = null;
+    const save = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const autosaver = createAutosaver({ save });
+
+    void autosaver.flush();
+    autosaver.schedule();
+    let suspended = false;
+    const suspending = autosaver.suspend().then(() => {
+      suspended = true;
+    });
+    await Promise.resolve();
+    expect(suspended).toBe(false);
+    release!();
+    await suspending;
+    expect(suspended).toBe(true);
+
+    expect(await autosaver.flush()).toBe(false);
+    autosaver.schedule();
+    autosaver.tick(AUTOSAVE_INTERVAL_S * 2, true);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS * 2);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    autosaver.resume();
+    const flushing = autosaver.flush();
+    release!();
+    expect(await flushing).toBe(true);
+    expect(save).toHaveBeenCalledTimes(2);
     autosaver.dispose();
   });
 });
