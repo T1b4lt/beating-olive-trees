@@ -44,6 +44,13 @@ describe('item tables', () => {
     }
   });
 
+  it('give every item a shop flavour line', () => {
+    for (const item of [...Object.values(sequences).flat(), AUTO_SELL]) {
+      expect(item.description.trim(), item.id).not.toBe('');
+      expect(item.description, item.id).toMatch(/[.!?]$/);
+    }
+  });
+
   it('give starting gear for free and charge for everything else', () => {
     expect(TOOLS[0]?.price).toBe(0);
     expect(CARRYING[0]?.price).toBe(0);
