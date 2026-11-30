@@ -401,7 +401,10 @@ export function createGame(options: GameOptions): Game {
   };
   syncOwnedZones();
 
-  /** Everything the player can bump into near (`x`, `z`): the base, trunks, walls, closed gates and outposts. */
+  /**
+   * Everything the player can bump into near (`x`, `z`): the base, trunks, walls, closed gates, the scenery and the
+   * outposts. Hovering (the debug rig) clears the ground pieces: trunks, walls and scenery.
+   */
   const collidersNear = (x: number, z: number): Collider[] => {
     const list: Collider[] = [...base.colliders];
     if (hoverHeight <= 0) {
@@ -411,9 +414,9 @@ export function createGame(options: GameOptions): Game {
         list.push(circleCollider(layout.positions[id * 2] ?? 0, layout.positions[id * 2 + 1] ?? 0, r));
       }
       list.push(...wallCollidersNear(walls.rings, x, z, COLLIDER_REACH_M, gateOpen));
+      for (const c of sceneryBlockers) if (Math.hypot(c.x - x, c.z - z) < COLLIDER_REACH_M + 6) list.push(c);
     }
     for (const c of outpostColliders) if (Math.hypot(c.x - x, c.z - z) < COLLIDER_REACH_M + 2) list.push(c);
-    for (const c of sceneryBlockers) if (Math.hypot(c.x - x, c.z - z) < COLLIDER_REACH_M + 6) list.push(c);
     return list;
   };
 
