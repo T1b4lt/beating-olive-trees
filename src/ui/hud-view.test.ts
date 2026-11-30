@@ -22,6 +22,7 @@ describe('carryLevel', () => {
 describe('promptText', () => {
   it('uses the wording of the design', () => {
     expect(promptText('full', 100)).toBe('Basket full: take it to the hopper');
+    expect(promptText('full-pipeline', 100)).toContain('pipeline');
     expect(promptText('locked', 0)).toBe('Zone locked: buy in shop (Land)');
     expect(promptText('gate', 0)).toBe('Gate locked: buy the next zone in shop (Land)');
     expect(promptText('shop', 0)).toBe('E: Shop');

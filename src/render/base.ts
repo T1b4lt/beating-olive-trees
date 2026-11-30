@@ -18,7 +18,9 @@ import {
   buildCortijo,
   buildHopper,
   buildLeaningVara,
+  buildBottlingStand,
   buildOilMill,
+  buildOliveExchange,
   buildPot,
   buildShop,
   buildSilo,
@@ -95,7 +97,7 @@ export interface Base {
    * place, like `colliders`.
    */
   readonly blockers: readonly Blocker[];
-  /** Shows or hides the upgrade buildings (the washer, the weighbridge, the oil mill) and their colliders. */
+  /** Shows or hides the upgrade buildings (washer, weighbridge, oil mill, bottling stand, exchange) and their colliders. */
   readonly setUpgrades: (shown: UpgradeBuildings) => void;
   /** The upgrade buildings standing right now. */
   readonly upgrades: () => UpgradeBuildings;
@@ -217,6 +219,8 @@ export function createBase(options: BaseOptions): Base {
     washer: buildWasher,
     weighbridge: buildWeighbridge,
     mill: buildOilMill,
+    bottling: buildBottlingStand,
+    exchange: buildOliveExchange,
   };
   const upgradeParts = (Object.keys(upgradeBuilders) as UpgradeBuilding[]).map((name) => {
     const ownColliders: Collider[] = [];
@@ -236,7 +240,13 @@ export function createBase(options: BaseOptions): Base {
     group.add(mesh);
     return { name, mesh, colliders: ownColliders, blockers: ownBlockers };
   });
-  let shownUpgrades: UpgradeBuildings = { washer: false, weighbridge: false, mill: false };
+  let shownUpgrades: UpgradeBuildings = {
+    washer: false,
+    weighbridge: false,
+    mill: false,
+    bottling: false,
+    exchange: false,
+  };
   const setUpgrades = (shown: UpgradeBuildings): void => {
     if (upgradeParts.every((p) => shown[p.name] === shownUpgrades[p.name])) return;
     shownUpgrades = { ...shown };

@@ -5,7 +5,10 @@ import {
   buildCortijo,
   buildHopper,
   buildLeaningVara,
+  buildBottlingStand,
   buildOilMill,
+  buildOliveExchange,
+  buildPipelineInlet,
   buildPot,
   buildShop,
   buildSilo,
@@ -31,6 +34,9 @@ const BUILDERS: readonly [string, (seed: number) => BuildingAsset, number][] = [
   ['washer', buildWasher, 300],
   ['weighbridge', buildWeighbridge, 400],
   ['oil mill', buildOilMill, 2500],
+  ['bottling stand', buildBottlingStand, 2500],
+  ['olive exchange', buildOliveExchange, 2500],
+  ['pipeline inlet', buildPipelineInlet, 400],
   ['chapel', buildChapel, 2500],
 ];
 

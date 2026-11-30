@@ -76,6 +76,8 @@ export function promptText(kind: PromptKind, carried: number): string {
       return 'E: Fast travel (blink beacon)';
     case 'full':
       return 'Basket full: take it to the hopper';
+    case 'full-pipeline':
+      return 'Load full: the pipeline takes it from Zone 3 outward (or use a hopper)';
     case 'gate':
       return 'Gate locked: buy the next zone in shop (Land)';
     case 'locked':

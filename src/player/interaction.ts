@@ -43,7 +43,7 @@ export function nearestInteractable(
 
 /** Which contextual prompt to show above the crosshair (the HUD turns it into text). */
 export type PromptKind =
-  'deposit' | 'hopper-empty' | 'shop' | 'beacon' | 'full' | 'gate' | 'locked' | 'bare' | 'harvest';
+  'deposit' | 'hopper-empty' | 'shop' | 'beacon' | 'full' | 'full-pipeline' | 'gate' | 'locked' | 'bare' | 'harvest';
 
 /** What {@link promptFor} decides from. */
 export interface PromptInput {
@@ -80,4 +80,13 @@ export function promptFor(input: PromptInput): PromptKind | null {
     default:
       return 'harvest';
   }
+}
+
+/**
+ * With the pneumatic pipeline (C10) a full load does not need a walk to a hopper: the pipeline takes it in the
+ * owned zones from Z3 outward, so the "full" prompt says so. `pipelineZone` is the pipeline's lowest zone, or `null`
+ * without a zone-bound auto-deposit (no pipeline, or the pocket-dimension sack, which is never full). Pure.
+ */
+export function withPipeline(kind: PromptKind | null, pipelineZone: number | null): PromptKind | null {
+  return kind === 'full' && pipelineZone !== null ? 'full-pipeline' : kind;
 }
