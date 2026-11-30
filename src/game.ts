@@ -95,9 +95,9 @@ import { createToasts } from './ui/toasts.ts';
 import { chunkOfTree, zoneAtPoint, zoneOfTree, type GroveLayout } from './world/layout.ts';
 import { BEACON_SPOT_M, beaconIndexAt, beaconSites, type BeaconSite } from './world/beacons.ts';
 import { createMemoryTreeStore } from './world/memory-tree-store.ts';
-import { createGroveIndex, type GroveIndex, type TreeBounds, type Vec3 } from './world/spatial.ts';
+import { createGroveIndex, type Blocker, type GroveIndex, type TreeBounds, type Vec3 } from './world/spatial.ts';
 import type { ChunkedTreeStore } from './world/tree-store.ts';
-import { fieldWalls, sceneryColliders } from './world/scenery.ts';
+import { fieldWalls, sceneryColliders, sceneryOccluders } from './world/scenery.ts';
 import { closedGateNear, wallCollidersNear } from './world/walls.ts';
 
 /** How often the HUD (and the open shop) refresh, in seconds: about 10 Hz. */
@@ -300,6 +300,19 @@ export function createGame(options: GameOptions): Game {
   const orchardWalls = fieldWalls(layout);
   const scenery = createScenery({ layout, seed, material, heightAt, fieldWalls: orchardWalls });
   const sceneryBlockers = sceneryColliders(layout, orchardWalls);
+  // The aim stops at the base buildings and at the chapel and the well (not at the low walls). The base's list
+  // changes when an upgrade building appears, so the combined list is rebuilt then (`syncAimBlockers`).
+  const landmarkBlockers = sceneryOccluders(layout, heightAt);
+  const aimBlockers: Blocker[] = [];
+  let aimBlockersFor: unknown = null;
+  const syncAimBlockers = (): void => {
+    const shown = base.upgrades();
+    if (shown === aimBlockersFor) return;
+    aimBlockersFor = shown;
+    aimBlockers.length = 0;
+    aimBlockers.push(...base.blockers, ...landmarkBlockers);
+  };
+  syncAimBlockers();
   scene.add(scenery.group);
   const grandpa = base.grandpa;
   const grandpaBounds: TreeBounds = {
@@ -316,7 +329,7 @@ export function createGame(options: GameOptions): Game {
     layout,
     boundsOf: (id) => (id === 0 ? grandpaBounds : catalog.boundsOf(id)),
     maxCanopyRadius: catalog.maxCanopyRadius,
-    occlusion: { blockers: base.blockers, heightAt },
+    occlusion: { blockers: aimBlockers, heightAt },
     olives: { chunkLiveTrees: store.chunkLiveTrees, hasOlives: (id) => store.remaining(id) > 0 },
   });
   const targetQueries: TargetQueries = {
@@ -708,6 +721,7 @@ export function createGame(options: GameOptions): Game {
       weighbridge: state.owned.autoSell,
       mill: state.owned.value >= 4,
     });
+    syncAimBlockers();
     const takesInput = (): boolean => worldInput(mode) && (input.isLocked() || botDriven);
     const lookActive = takesInput();
 

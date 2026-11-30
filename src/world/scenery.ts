@@ -13,6 +13,7 @@
  */
 import { boxCollider, circleCollider, type Collider } from '../core/collision.ts';
 import type { GroveLayout, Landmark } from './layout.ts';
+import type { Blocker } from './spatial.ts';
 
 /** A straight piece of wall on the ground, from (x1, z1) to (x2, z2). */
 export interface WallPiece {
@@ -191,6 +192,38 @@ export function createTerraceIndex(layout: GroveLayout): TerraceIndex {
 /** Footprint of the Z2 chapel (width across its door, length), metres. */
 export const CHAPEL_FOOTPRINT = { width: 5.2, length: 8.6 } as const;
 
+/** The well's stone ring (radius, metres): its movement collider and its aim blocker. */
+const WELL_RADIUS_M = 0.95;
+
+/**
+ * How tall the landmarks stand above the ground for the aim (metres): the chapel to its roof ridge (the narrow bell
+ * gable above is left out), the well to the top of its little roof.
+ */
+const CHAPEL_AIM_TOP_M = 5.6;
+const WELL_AIM_TOP_M = 2.6;
+
+/** How far below the ground at a landmark's centre its aim blocker starts, for landmarks on a slope (metres). */
+const AIM_SINK_M = 0.5;
+
+/** The collider of a landmark's footprint. */
+function landmarkCollider(landmark: Landmark): Collider {
+  return landmark.kind === 'well'
+    ? circleCollider(landmark.x, landmark.z, WELL_RADIUS_M)
+    : boxCollider(landmark.x, landmark.z, CHAPEL_FOOTPRINT.width, CHAPEL_FOOTPRINT.length, landmarkYaw(landmark));
+}
+
+/**
+ * The aim blockers of the scenery (`world/spatial.ts`): the chapel and the well stop the aim ray, so no tree is
+ * harvested through them. The low field and terrace walls do not block the aim.
+ */
+export function sceneryOccluders(layout: GroveLayout, heightAt: (x: number, z: number) => number): Blocker[] {
+  return layout.landmarks.map((landmark) => {
+    const ground = heightAt(landmark.x, landmark.z);
+    const top = landmark.kind === 'well' ? WELL_AIM_TOP_M : CHAPEL_AIM_TOP_M;
+    return { collider: landmarkCollider(landmark), bottom: ground - AIM_SINK_M, top: ground + top };
+  });
+}
+
 /** Rotation that turns a landmark's front (local +Z) towards the base. */
 export function landmarkYaw(landmark: Landmark): number {
   return Math.atan2(-landmark.x, -landmark.z);
@@ -199,14 +232,7 @@ export function landmarkYaw(landmark: Landmark): number {
 /** The colliders of the scenery: the well, the chapel and the Z1 field walls. */
 export function sceneryColliders(layout: GroveLayout, walls: readonly WallPiece[]): Collider[] {
   const colliders: Collider[] = [];
-  for (const landmark of layout.landmarks) {
-    if (landmark.kind === 'well') colliders.push(circleCollider(landmark.x, landmark.z, 0.95));
-    else {
-      colliders.push(
-        boxCollider(landmark.x, landmark.z, CHAPEL_FOOTPRINT.width, CHAPEL_FOOTPRINT.length, landmarkYaw(landmark)),
-      );
-    }
-  }
+  for (const landmark of layout.landmarks) colliders.push(landmarkCollider(landmark));
   for (const wall of walls) {
     const length = Math.hypot(wall.x2 - wall.x1, wall.z2 - wall.z1);
     const angle = Math.atan2(wall.x2 - wall.x1, wall.z2 - wall.z1);

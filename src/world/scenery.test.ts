@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { containsPoint } from '../core/collision.ts';
 import { buildLayout, treeX, treeZ, type LayoutZone } from './layout.ts';
+import { clearDistance } from './spatial.ts';
 import {
   createTerraceIndex,
   fieldWalls,
@@ -8,6 +9,7 @@ import {
   nearestTrunk,
   pointSegmentDistance,
   sceneryColliders,
+  sceneryOccluders,
   terraceRadii,
   TERRACE_STEP_M,
   type TerracePiece,
@@ -105,6 +107,32 @@ describe('sceneryColliders', () => {
     if (wall) {
       const mid = { x: (wall.x1 + wall.x2) / 2, z: (wall.z1 + wall.z2) / 2 };
       expect(colliders.some((c) => containsPoint(c, mid))).toBe(true);
+    }
+  });
+});
+
+describe('sceneryOccluders', () => {
+  it('stops the aim at the chapel and the well, and not at the low field walls', () => {
+    const ground = 2;
+    const blockers = sceneryOccluders(layout, () => ground);
+    expect(blockers).toHaveLength(layout.landmarks.length);
+    expect(layout.landmarks.map((l) => l.kind).sort()).toEqual(['chapel', 'well']);
+    for (const landmark of layout.landmarks) {
+      // A ray at eye height from 10 m outside the landmark, aimed through its centre, stops at its wall.
+      const out = Math.hypot(landmark.x, landmark.z);
+      const ux = landmark.x / out;
+      const uz = landmark.z / out;
+      const origin = { x: landmark.x + ux * 10, y: ground + 1.6, z: landmark.z + uz * 10 };
+      const dir = { x: -ux, y: 0, z: -uz };
+      expect(clearDistance(origin, dir, 30, { blockers })).toBeLessThan(10);
+      // Over the top it is clear.
+      expect(clearDistance({ ...origin, y: ground + 9 }, dir, 30, { blockers })).toBe(30);
+    }
+    // The field walls are colliders but not aim blockers.
+    const wall = fieldWalls(layout)[0];
+    if (wall) {
+      const mid = { x: (wall.x1 + wall.x2) / 2, z: (wall.z1 + wall.z2) / 2 };
+      expect(blockers.some((b) => containsPoint(b.collider, mid))).toBe(false);
     }
   });
 });
