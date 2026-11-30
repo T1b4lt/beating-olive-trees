@@ -1,6 +1,7 @@
 import { MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
-import { createWorkerCrews, hiredCrews, workerSites } from './workers.ts';
+import { SHAKE_PRIORITY } from './tree-shake.ts';
+import { createWorkerCrews, CREW_SHAKE_RADIUS_M, hiredCrews, workerSites } from './workers.ts';
 
 /** Ten trees in a row along +X, 5 m apart (id 0 at x = 0). */
 const positions = Float32Array.from({ length: 20 }, (_, k) => (k % 2 === 0 ? (k / 2) * 5 : 0));
@@ -51,6 +52,27 @@ describe('createWorkerCrews', () => {
     expect(shaken.length).toBeGreaterThan(0);
     crews.update({ ...frame, workers: [0, 0, 0, 0] });
     expect(crews.group.children).toHaveLength(0);
+    crews.dispose();
+  });
+
+  it('shakes only the trees near the player, with the crew priority', () => {
+    const shaken: { id: number; priority: number }[] = [];
+    const crews = createWorkerCrews({
+      seed: 1,
+      material: new MeshStandardMaterial(),
+      positions,
+      hasOlives: () => true,
+      heightAt: () => 0,
+      shake: (id, _x, _z, _a, _d, priority) => shaken.push({ id, priority }),
+    });
+    const frame = { dtS: 0.1, workers: [1, 0, 0, 0], frontier: 4, end: 10, playerX: 0, playerZ: 0 };
+    crews.update(frame);
+    expect(shaken.length).toBeGreaterThan(0);
+    expect(shaken.every((s) => s.priority === SHAKE_PRIORITY.crew)).toBe(true);
+    shaken.length = 0;
+    crews.update({ ...frame, playerZ: CREW_SHAKE_RADIUS_M + 50 });
+    expect(crews.group.children).toHaveLength(1);
+    expect(shaken).toHaveLength(0);
     crews.dispose();
   });
 });

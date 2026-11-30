@@ -7,17 +7,24 @@
  *
  * One merged mesh per hired worker type (A1 a labourer on a ladder, A2 a crew of four with poles and a net, A3 a
  * tractor with a trunk shaker and a trailer, A4 a convoy with a straddle harvester): at most four draw calls. The
- * worked trees shake. Site selection is pure ({@link workerSites}, {@link hiredCrews}).
+ * worked trees near the player shake, below the player's own targets. Site selection is pure ({@link workerSites}, {@link hiredCrews}).
  */
 import { Group, Mesh, type BufferGeometry, type Material } from 'three';
 import { buildCrew, CREW_KINDS, type CrewKind } from '../assets/characters.ts';
 import { hash2, hashToUnit } from '../core/rng.ts';
+import { SHAKE_PRIORITY } from './tree-shake.ts';
 
 /** How many ids past the frontier are searched for sites. */
 export const SITE_WINDOW = 4096;
 
 /** How often the sites are picked again, in seconds (sooner when a site's tree is emptied). */
 const SITE_REFRESH_S = 1;
+
+/**
+ * Crews further than this from the player do not shake their tree: the sway is not visible from there, and the shake
+ * slots are few. Crew shakes also have a lower priority than the player's own (`SHAKE_PRIORITY`).
+ */
+export const CREW_SHAKE_RADIUS_M = 60;
 
 /** How hard each crew shakes its tree. */
 const CREW_SHAKE: Readonly<Record<CrewKind, number>> = {
@@ -105,8 +112,8 @@ export interface WorkersOptions {
   readonly positions: ArrayLike<number>;
   readonly hasOlives: (id: number) => boolean;
   readonly heightAt: (x: number, z: number) => number;
-  /** Shakes a tree (render/tree-shake.ts). */
-  readonly shake: (id: number, x: number, z: number, amplitude: number, durationS: number) => void;
+  /** Shakes a tree (render/tree-shake.ts) with the given priority. */
+  readonly shake: (id: number, x: number, z: number, amplitude: number, durationS: number, priority: number) => void;
 }
 
 /** The workers layer. */
@@ -179,7 +186,9 @@ export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
         mesh.position.set(x, heightAt(x, z) + Math.abs(Math.sin(timeS * 3 + i)) * 0.03, z);
         mesh.rotation.set(0, yaw, 0);
         group.add(mesh);
-        shake(id, x, z, CREW_SHAKE[kind], 0.2);
+        if (Math.hypot(x - frame.playerX, z - frame.playerZ) <= CREW_SHAKE_RADIUS_M) {
+          shake(id, x, z, CREW_SHAKE[kind], 0.2, SHAKE_PRIORITY.crew);
+        }
       });
     },
     sites: () => sites,
