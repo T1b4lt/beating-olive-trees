@@ -34,6 +34,7 @@ import {
   type PlayerTuning,
 } from './player/controller.ts';
 import { createInput } from './player/input.ts';
+import { resolveTargets, type TargetQueries } from './player/targeting.ts';
 import {
   lookDirection,
   nearestInteractable,
@@ -85,9 +86,6 @@ import { closedGateNear, wallCollidersNear } from './world/walls.ts';
 
 /** How often the HUD (and the open shop) refresh, in seconds: about 10 Hz. */
 const HUD_INTERVAL_S = 0.1;
-
-/** Aim distance for tools whose reach is "self" (area tools), until their own targeting arrives (Phase 5). */
-const SELF_REACH_FALLBACK_M = 6;
 
 /** Most olives flying from a tree to the player per frame, so fast tools do not flood the particle pool. */
 const MAX_PICKS_PER_FRAME = 3;
@@ -293,6 +291,13 @@ export function createGame(options: GameOptions): Game {
     occlusion: { blockers: base.blockers, heightAt },
     olives: { chunkLiveTrees: store.chunkLiveTrees, hasOlives: (id) => store.remaining(id) > 0 },
   });
+  const targetQueries: TargetQueries = {
+    raycast: index.raycast,
+    treesInCone: (origin, dir, halfAngle, range) =>
+      index.treesInCone(origin, dir, halfAngle, range, { withOlives: true }),
+    positionOf: (id) => ({ x: layout.positions[id * 2] ?? 0, z: layout.positions[id * 2 + 1] ?? 0 }),
+    harvestable: (id) => store.zoneOf(id) <= state.owned.zones,
+  };
   const oliveTreeOf = (id: number): OliveTree | null => {
     if (id === 0) return { id, ...grandpa };
     if (id < 0 || id >= layout.treeCount) return null;
@@ -630,13 +635,20 @@ export function createGame(options: GameOptions): Game {
     const eye = syncCamera();
     sky.follow(eye);
 
-    // Aim: the tree under the crosshair within the tool's reach.
+    // Aim: the trees the equipped tool works on (its targeting mode, within its reach).
     const tool = itemAt(TOOLS, state.owned.equippedTool);
-    const hit = index.raycast(eye, lookDirection(player.yaw, player.pitch), tool.reachM ?? SELF_REACH_FALLBACK_M);
-    const targets = hit ? [hit.id] : [];
-    const aimBlock = hit ? harvestBlock(ctx, targets) : null;
+    const aim = resolveTargets(
+      tool.targeting,
+      tool.reachM,
+      eye,
+      lookDirection(player.yaw, player.pitch),
+      targetQueries,
+    );
+    const targets = aim.treeIds;
+    const aimingAtTree = targets.length > 0;
+    const aimBlock = aimingAtTree ? harvestBlock(ctx, targets) : null;
     const usingTool = active && (input.isButtonDown(0) || botUseTool);
-    const harvesting = usingTool && hit !== null && aimBlock === null;
+    const harvesting = usingTool && aimingAtTree && aimBlock === null;
 
     // Simulation: fixed 20 Hz steps; it runs in the shop and the map but not on the start and pause screens.
     if (simRuns(mode)) {
@@ -696,7 +708,7 @@ export function createGame(options: GameOptions): Game {
       if (mode === 'playing') {
         prompt = promptFor({
           interactable: spot,
-          aimingAtTree: hit !== null,
+          aimingAtTree,
           aimBlock,
           carried: state.carried,
           capacity: carryCapacity(state),
@@ -708,7 +720,7 @@ export function createGame(options: GameOptions): Game {
       const outOfOlives = outOfOlivesHint(landShortfall(state, store)) !== '';
       if (outOfOlives && !outOfOlivesShown) showToast({ type: 'outOfOlives' });
       outOfOlivesShown = outOfOlives;
-      hud.setCrosshairActive(mode === 'playing' && ((hit !== null && aimBlock === null) || spot !== null));
+      hud.setCrosshairActive(mode === 'playing' && ((aimingAtTree && aimBlock === null) || spot !== null));
       shop.update();
     }
 
