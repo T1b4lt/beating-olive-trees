@@ -3,7 +3,8 @@
  * it runs in Node tests, on the main thread and in `layout.worker.ts`.
  *
  * 1. Grid candidates: a square grid per spacing (7 m for Z1–Z5, 10 m for Z6) with a seeded offset and a seeded
- *    ±1 m jitter per point. The base clearing is left out, and so is a small clearing around every outpost.
+ *    ±1 m jitter per point. The base clearing is left out, and so is a small clearing around every outpost and
+ *    every landmark (the Z1 well and the Z2 chapel, docs/GAME_DESIGN.md § 5.2).
  * 2. Candidates are sorted by distance to the origin, and each zone takes the next `trees` of them. Between two
  *    zones a 4 m **lane** is left empty for the ring wall. A zone whose spacing differs from the previous one starts
  *    a new grid beyond it (Z6 on the 10 m grid, outside Z5).
@@ -48,6 +49,27 @@ export interface LayoutOptions {
   readonly outpostMinZone?: number;
   /** Radius kept free of trees around an outpost, in metres. */
   readonly outpostClearanceM?: number;
+  /** Landmarks with a clearing of their own (zone flavour scenery). Landmarks of missing zones are skipped. */
+  readonly landmarks?: readonly LandmarkSpec[];
+}
+
+/** Scenery that needs a clearing among the trees. */
+export type LandmarkKind = 'well' | 'chapel';
+
+/** Where a landmark goes: a zone, an angle round the base (on the zone's middle radius) and its clearing. */
+export interface LandmarkSpec {
+  readonly kind: LandmarkKind;
+  readonly zone: number;
+  /** Angle on the XZ plane (`x = r·cos a`, `z = r·sin a`). */
+  readonly angle: number;
+  /** Radius kept free of trees, in metres. */
+  readonly clearanceM: number;
+}
+
+/** A placed landmark. */
+export interface Landmark extends LandmarkSpec {
+  readonly x: number;
+  readonly z: number;
 }
 
 /** Defaults for {@link LayoutOptions} (docs/GAME_DESIGN.md § 5). */
@@ -59,6 +81,11 @@ export const LAYOUT_DEFAULTS = {
   chunkSizeM: 64,
   outpostMinZone: 3,
   outpostClearanceM: 6,
+  /** The Z1 well (south-west) and the Z2 chapel (north-west), between the gates. */
+  landmarks: [
+    { kind: 'well', zone: 1, angle: (3 * Math.PI) / 4, clearanceM: 3.5 },
+    { kind: 'chapel', zone: 2, angle: (-3 * Math.PI) / 4, clearanceM: 9 },
+  ] as readonly LandmarkSpec[],
 } as const;
 
 /** A compass point. The world's north is −Z and east is +X. */
@@ -103,6 +130,8 @@ export interface GroveLayout {
   /** Radius of the wall around the last zone (the edge of the grove). */
   readonly outerWall: number;
   readonly outposts: readonly Outpost[];
+  /** Landmarks standing in their own clearings (the Z1 well, the Z2 chapel). */
+  readonly landmarks: readonly Landmark[];
   /** Side of a chunk, in metres. */
   readonly chunkSize: number;
   /** Chunks per side of the square chunk grid. */
@@ -153,6 +182,26 @@ export function outpostSites(options: LayoutOptions): Outpost[] {
   return sites;
 }
 
+/** The landmarks on their zones' estimated middle radius. */
+export function landmarkSites(options: LayoutOptions): Landmark[] {
+  const rings = estimateRings(options);
+  const specs = options.landmarks ?? LAYOUT_DEFAULTS.landmarks;
+  return specs
+    .filter((spec) => (rings[spec.zone]?.outer ?? 0) > 0)
+    .map((spec) => {
+      const ring = rings[spec.zone] ?? { inner: 0, outer: 0 };
+      const mid = (ring.inner + ring.outer) / 2;
+      return { ...spec, x: round3(Math.cos(spec.angle) * mid), z: round3(Math.sin(spec.angle) * mid) };
+    });
+}
+
+/** A circle kept free of trees. */
+interface Clearing {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
+
 /** Rounds to millimetres (keeps outpost coordinates tidy, and exactly 0 on the axes). */
 function round3(value: number): number {
   const rounded = Math.round(value * 1000) / 1000;
@@ -169,8 +218,8 @@ interface Candidates {
 }
 
 /**
- * Grid candidates with spacing `spacing` between radii `minR` and `maxR`, sorted by distance. Points inside an
- * outpost clearing are skipped.
+ * Grid candidates with spacing `spacing` between radii `minR` and `maxR`, sorted by distance. Points inside a
+ * clearing (outposts, landmarks) are skipped.
  */
 function gridCandidates(
   seed: number,
@@ -178,8 +227,7 @@ function gridCandidates(
   jitter: number,
   minR: number,
   maxR: number,
-  clearings: readonly Outpost[],
-  clearance: number,
+  clearings: readonly Clearing[],
 ): Candidates {
   const gridSeed = deriveSeed(seed, `grid-${spacing}`);
   const offX = hashToUnit(hash2(1, 0, gridSeed)) * spacing;
@@ -195,7 +243,6 @@ function gridCandidates(
   const keys = new Float64Array(estimate);
   const minR2 = minR * minR;
   const maxR2 = maxR * maxR;
-  const clear2 = clearance * clearance;
   let count = 0;
   for (let j = lo; j <= hi; j++) {
     const gz = offZ + j * spacing;
@@ -210,7 +257,7 @@ function gridCandidates(
       for (const site of clearings) {
         const dx = x - site.x;
         const dz = z - site.z;
-        if (dx * dx + dz * dz < clear2) {
+        if (dx * dx + dz * dz < site.radius * site.radius) {
           blocked = true;
           break;
         }
@@ -254,6 +301,11 @@ export function buildLayout(options: LayoutOptions): GroveLayout {
   const clearance = options.outpostClearanceM ?? LAYOUT_DEFAULTS.outpostClearanceM;
   const zone0 = options.zone0 ?? LAYOUT_DEFAULTS.zone0;
   const outposts = outpostSites(options);
+  const landmarks = landmarkSites(options);
+  const clearings: Clearing[] = [
+    ...outposts.map((o) => ({ x: o.x, z: o.z, radius: clearance })),
+    ...landmarks.map((l) => ({ x: l.x, z: l.z, radius: l.clearanceM })),
+  ];
   const estimates = estimateRings(options);
 
   const treeCount = zones.reduce((sum, zone) => sum + zone.trees, 0);
@@ -276,7 +328,7 @@ export function buildLayout(options: LayoutOptions): GroveLayout {
     const groupStart = previousOuter + lane;
     let maxR = (estimates[last]?.outer ?? groupStart) + 2 * spacing + 10 + lane * (last - z);
     for (;;) {
-      const candidates = gridCandidates(seed, spacing, jitter, groupStart, maxR, outposts, clearance);
+      const candidates = gridCandidates(seed, spacing, jitter, groupStart, maxR, clearings);
       const placed = placeGroup(candidates, zones, z, last, previousOuter, lane, positions, next);
       if (placed) {
         for (let k = z; k <= last; k++) {
@@ -308,6 +360,7 @@ export function buildLayout(options: LayoutOptions): GroveLayout {
     rings,
     outerWall,
     outposts,
+    landmarks,
     chunkSize,
     chunkGrid,
     chunkOrigin: -half,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildBench,
+  buildChapel,
   buildCortijo,
   buildHopper,
   buildLeaningVara,
@@ -30,6 +31,7 @@ const BUILDERS: readonly [string, (seed: number) => BuildingAsset, number][] = [
   ['washer', buildWasher, 300],
   ['weighbridge', buildWeighbridge, 400],
   ['oil mill', buildOilMill, 2500],
+  ['chapel', buildChapel, 2500],
 ];
 
 describe.each(BUILDERS)('%s builder', (_name, build, budget) => {

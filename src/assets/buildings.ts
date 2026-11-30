@@ -557,6 +557,68 @@ export function buildOilMill(seed: number): BuildingAsset {
   };
 }
 
+/**
+ * The white chapel of Z2 (an ermita): a whitewashed nave on a stone plinth with a terracotta gable roof, a bell gable
+ * (espadaña) with a bell over the door on its front (+Z), a round window and a small iron cross. The footprint
+ * matches `CHAPEL_FOOTPRINT` in `world/scenery.ts` (5.2 × 8.6 m).
+ */
+export function buildChapel(seed: number): BuildingAsset {
+  const rng = mulberry32(seed);
+  const w = 5;
+  const l = 8.4;
+  const h = 4.2;
+  const parts: BufferGeometry[] = [
+    box([w + 0.2, 0.4, l + 0.2], SUPPORT_COLORS.stoneDark, { position: [0, 0.2, 0] }),
+    box([w, h, l], PALETTE.whitewash, { position: [0, h / 2, 0] }),
+  ];
+  const pitch = (30 * Math.PI) / 180;
+  const rise = Math.tan(pitch) * (w / 2);
+  // Gable ends (the roof ridge runs along Z, so the prism is extruded along Z).
+  parts.push(
+    prism(
+      [
+        [-w / 2, 0],
+        [w / 2, 0],
+        [0, rise],
+      ],
+      l,
+      PALETTE.whitewash,
+      { position: [0, h, -l / 2] },
+    ),
+  );
+  const roof = gableRoof(l + 0.4, w / 2 + 0.35, h - Math.tan(pitch) * 0.35, pitch, rng);
+  for (const p of roof) parts.push(p.rotateY(Math.PI / 2));
+  // The bell gable on the front wall: a whitewashed slab rising above the roof with an arched bell opening.
+  const front = l / 2;
+  parts.push(box([2.4, 2.6, 0.5], PALETTE.whitewash, { position: [0, h + rise + 0.6, front - 0.1] }));
+  parts.push(box([0.9, 1.1, 0.52], shade(SUPPORT_COLORS.slate, 1.2), { position: [0, h + rise + 0.8, front - 0.1] }));
+  parts.push(cylinder(0.12, 0.3, 0.55, 8, '#8C6A2E', { position: [0, h + rise + 0.65, front - 0.1] }));
+  parts.push(box([2.6, 0.15, 0.6], PALETTE.terracotta, { position: [0, h + rise + 1.95, front - 0.1] }));
+  parts.push(box([0.08, 0.7, 0.08], SUPPORT_COLORS.slate, { position: [0, h + rise + 2.35, front - 0.1] }));
+  parts.push(box([0.4, 0.08, 0.08], SUPPORT_COLORS.slate, { position: [0, h + rise + 2.45, front - 0.1] }));
+  // Door with a stone step, and a round window above it.
+  parts.push(box([1.4, 2.5, 0.08], SUPPORT_COLORS.frameBlue, { position: [0, 1.25, front + 0.04] }));
+  parts.push(box([1.1, 2.3, 0.1], shade(SUPPORT_COLORS.wood, 0.7), { position: [0, 1.15, front + 0.06] }));
+  parts.push(box([2, 0.15, 0.8], SUPPORT_COLORS.stone, { position: [0, 0.075, front + 0.4] }));
+  parts.push(
+    cylinder(0.35, 0.35, 0.08, 10, SUPPORT_COLORS.glass, {
+      position: [0, 3.3, front + 0.04],
+      rotation: [Math.PI / 2, 0, 0],
+    }),
+  );
+  // Two small side windows on each long wall.
+  for (const side of [-1, 1]) {
+    for (const z of [-1.8, 1.4]) {
+      parts.push(
+        ...windowOnWall(0, 2.6, 0, 0.5, 0.9).map((p) =>
+          p.rotateY((side * Math.PI) / 2).translate(side * (w / 2), 0, z),
+        ),
+      );
+    }
+  }
+  return { geometry: mergeParts(parts), colliders: [boxCollider(0, 0, w + 0.2, l + 0.2)] };
+}
+
 // --- Props -------------------------------------------------------------------------------------------------------
 
 /** A wooden bench with a backrest (local front +Z). */

@@ -55,6 +55,7 @@ import { createNets, netsShown, type NetTree } from './render/nets.ts';
 import { createOliveVisuals, OLIVE_TREES, type OliveTree } from './render/olives.ts';
 import { createRenderer, QUALITY_NAMES, QUALITY_PRESETS, type QualityName } from './render/renderer.ts';
 import { createWorldScene, fogDensityAt, viewRangeFor } from './render/scene.ts';
+import { createScenery } from './render/scenery.ts';
 import { createSky } from './render/sky.ts';
 import { createTerrain } from './render/terrain.ts';
 import { sampleTimeOfDay } from './render/time-of-day.ts';
@@ -91,6 +92,7 @@ import { BEACON_SPOT_M, beaconIndexAt, beaconSites, type BeaconSite } from './wo
 import { createMemoryTreeStore } from './world/memory-tree-store.ts';
 import { createGroveIndex, type GroveIndex, type TreeBounds, type Vec3 } from './world/spatial.ts';
 import type { ChunkedTreeStore } from './world/tree-store.ts';
+import { fieldWalls, sceneryColliders } from './world/scenery.ts';
 import { closedGateNear, wallCollidersNear } from './world/walls.ts';
 
 /** How often the HUD (and the open shop) refresh, in seconds: about 10 Hz. */
@@ -287,6 +289,11 @@ export function createGame(options: GameOptions): Game {
   scene.add(trees.group);
   const walls = createWalls({ layout, seed, material, heightAt });
   scene.add(walls.group);
+  // Zone scenery: the Z1 well and field walls, the Z2 chapel, the Z4 terraces.
+  const orchardWalls = fieldWalls(layout);
+  const scenery = createScenery({ layout, seed, material, heightAt, fieldWalls: orchardWalls });
+  const sceneryBlockers = sceneryColliders(layout, orchardWalls);
+  scene.add(scenery.group);
   const grandpa = base.grandpa;
   const grandpaBounds: TreeBounds = {
     id: 0,
@@ -399,6 +406,7 @@ export function createGame(options: GameOptions): Game {
       list.push(...wallCollidersNear(walls.rings, x, z, COLLIDER_REACH_M, gateOpen));
     }
     for (const c of outpostColliders) if (Math.hypot(c.x - x, c.z - z) < COLLIDER_REACH_M + 2) list.push(c);
+    for (const c of sceneryBlockers) if (Math.hypot(c.x - x, c.z - z) < COLLIDER_REACH_M + 6) list.push(c);
     return list;
   };
 
@@ -642,6 +650,7 @@ export function createGame(options: GameOptions): Game {
     terrain.prime(camera, viewRangeFor(fog.density));
     trees.prime(camera);
     walls.update(player.x, player.z);
+    scenery.update(player.x, player.z);
     sky.follow(camera.position);
     pickOliveTrees();
   };
@@ -755,6 +764,7 @@ export function createGame(options: GameOptions): Game {
     terrain.update(camera, viewRangeFor(fog.density), TERRAIN_BUDGET_MS);
     trees.update(camera, TREE_BUDGET_MS);
     walls.update(player.x, player.z);
+    scenery.update(player.x, player.z);
 
     // Changed trees: tints at once; the canopy map within its frame budget (all at once after a completion), uploaded
     // at most 4 times a second.
@@ -897,6 +907,7 @@ export function createGame(options: GameOptions): Game {
       catalog.dispose();
       treeMaterial.dispose();
       walls.dispose();
+      scenery.dispose();
       base.dispose();
       terrain.dispose();
       sky.dispose();
