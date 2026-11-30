@@ -47,6 +47,9 @@ import { HOPPER_MOUTH, INTERACTION_SPOTS, SPAWN } from './render/base-layout.ts'
 import { countMismatchedTexels, createCanopyMap } from './render/canopy-map.ts';
 import { createCanopyRefresher } from './render/canopy-refresh.ts';
 import { createEffects } from './render/effects.ts';
+import { createFollowers } from './render/followers.ts';
+import { createWorkerCrews } from './render/workers.ts';
+import { createNets, netsShown, type NetTree } from './render/nets.ts';
 import { createOliveVisuals, OLIVE_TREES, type OliveTree } from './render/olives.ts';
 import { createRenderer, QUALITY_NAMES, QUALITY_PRESETS, type QualityName } from './render/renderer.ts';
 import { createWorldScene, fogDensityAt, viewRangeFor } from './render/scene.ts';
@@ -318,11 +321,32 @@ export function createGame(options: GameOptions): Game {
     remaining: store.remaining,
   });
   const effects = createEffects(material, seed);
-  scene.add(olives.group, effects.mesh);
+  const nets = createNets(seed, heightAt);
+  const followers = createFollowers(seed, material, heightAt);
+  const crews = createWorkerCrews({
+    seed,
+    material,
+    positions: layout.positions,
+    hasOlives: (id) => store.remaining(id) > 0,
+    heightAt,
+    shake: treeShakes.shake,
+  });
+  scene.add(olives.group, effects.mesh, nets.group, followers.group, crews.group);
+  /** The tree the nets go under: the first target while harvesting. */
+  const netTreeOf = (id: number): NetTree | null => {
+    if (id <= 0) return null;
+    return {
+      id,
+      x: layout.positions[id * 2] ?? 0,
+      z: layout.positions[id * 2 + 1] ?? 0,
+      canopyRadius: catalog.boundsOf(id).canopyRadius,
+    };
+  };
   const fxRng = mulberry32(seed ^ 0x9e37);
 
   // Player.
   let player = createPlayerState(SPAWN.x, SPAWN.z, SPAWN.yaw, heightAt);
+  followers.reset(player.x, player.z, player.yaw);
   let hoverHeight = 0;
   const input = createInput(canvas);
   const tuningFor = (s: GameState): PlayerTuning => ({ ...DEFAULT_TUNING, walkSpeed: movementSpeed(s) });
@@ -584,6 +608,7 @@ export function createGame(options: GameOptions): Game {
     const free = resolveCollisions({ x, z }, tuning.radius, collidersNear(x, z), 6);
     player = createPlayerState(free.x, free.z, yaw, heightAt);
     if (hoverHeight > 0) player = { ...player, y: player.y + hoverHeight, grounded: false };
+    followers.reset(player.x, player.z, player.yaw);
     if (running) primeWorld();
   };
 
@@ -705,6 +730,29 @@ export function createGame(options: GameOptions): Game {
     for (const olive of popped.slice(0, MAX_POPS_PER_FRAME)) effects.pop(olive.position, olive.normal, olive.color);
     effects.update(dtS);
     treeShakes.update(dtS);
+    nets.update({
+      dtS,
+      tier: state.owned.net,
+      shown: netsShown(state.owned.net, viewmodel.tool(), tool.usesNets),
+      worked: harvesting && targets[0] !== undefined ? netTreeOf(targets[0]) : null,
+    });
+    crews.update({
+      dtS,
+      workers: state.owned.workers,
+      frontier: state.workerFrontier,
+      end: store.zoneRange(Math.min(state.owned.zones, store.zoneCount - 1)).end,
+      playerX: player.x,
+      playerZ: player.z,
+    });
+    const capacity = carryCapacity(state);
+    followers.update({
+      x: player.x,
+      z: player.z,
+      yaw: player.yaw,
+      carrying: state.owned.carrying,
+      fill: Number.isFinite(capacity) && capacity > 0 ? state.carried / capacity : 0,
+      visible: hoverHeight <= 0,
+    });
     viewmodel.update({
       dtS,
       speed: horizontalSpeed(player),
@@ -784,6 +832,9 @@ export function createGame(options: GameOptions): Game {
       if (window.__bot?.game === game) delete window.__bot;
       olives.dispose();
       effects.dispose();
+      nets.dispose();
+      followers.dispose();
+      crews.dispose();
       viewmodel.dispose();
       trees.dispose();
       catalog.dispose();

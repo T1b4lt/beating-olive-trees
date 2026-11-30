@@ -214,7 +214,7 @@ export function buildWheelbarrow(seed: number): CarrierAsset {
       scale: [1, 1, 1.3],
     }),
     box([0.42, 0.03, 0.5], shade(tub, 0.8), [0, 0.33, 0.05]),
-    wheel(0.18, 0.05, [0, 0.18, 0.62], SUPPORT_COLORS.rubber),
+    wheel(0.18, 0.05, [0, 0.23, 0.62], SUPPORT_COLORS.rubber),
   ];
   for (const side of [-1, 1]) {
     parts.push(segment([side * 0.22, 0.3, -0.85], [side * 0.15, 0.3, 0.6], 0.02, 0.02, 4, SUPPORT_COLORS.wood));
@@ -255,8 +255,8 @@ function tractorParts(paint: ColorRepresentation): BufferGeometry[] {
     segment([0.3, 1.3, 1.0], [0.3, 2.1, 1.0], 0.04, 0.035, 5, SUPPORT_COLORS.steelDark),
   ];
   for (const side of [-1, 1]) {
-    parts.push(wheel(0.6, 0.18, [side * 0.75, 0.62, -0.45], SUPPORT_COLORS.rubber));
-    parts.push(wheel(0.35, 0.12, [side * 0.6, 0.36, 1.05], SUPPORT_COLORS.rubber));
+    parts.push(wheel(0.6, 0.18, [side * 0.75, 0.78, -0.45], SUPPORT_COLORS.rubber));
+    parts.push(wheel(0.35, 0.12, [side * 0.6, 0.47, 1.05], SUPPORT_COLORS.rubber));
     parts.push(segment([side * 0.6, 0.8, -0.95], [side * 0.6, 2.3, -0.95], 0.03, 0.03, 4, SUPPORT_COLORS.rubber));
     parts.push(segment([side * 0.6, 1.0, 0.05], [side * 0.55, 2.3, 0.05], 0.03, 0.03, 4, SUPPORT_COLORS.rubber));
     parts.push(box([0.35, 0.06, 1.0], paint, [side * 0.75, 1.25, -0.45]));
@@ -270,7 +270,7 @@ function trailerParts(paint: ColorRepresentation, length: number, z: number): Bu
   const parts: BufferGeometry[] = [box([1.6, 0.12, length], SUPPORT_COLORS.steelDark, [0, 0.75, z])];
   for (const side of [-1, 1]) {
     parts.push(box([0.06, 0.55, length], paint, [side * 0.8, 1.05, z]));
-    parts.push(wheel(0.4, 0.13, [side * 0.85, 0.42, z], SUPPORT_COLORS.rubber));
+    parts.push(wheel(0.4, 0.13, [side * 0.85, 0.53, z], SUPPORT_COLORS.rubber));
   }
   for (const end of [-1, 1]) parts.push(box([1.6, 0.55, 0.06], paint, [0, 1.05, z + (end * length) / 2]));
   parts.push(
@@ -305,7 +305,7 @@ export function buildTipperTruck(seed: number): CarrierAsset {
   ];
   for (const side of [-1, 1]) {
     parts.push(box([0.08, 1.1, 4.2], bed, [side * 1.13, 1.8, -1.0]));
-    for (const z of [2.4, -0.4, -1.9]) parts.push(wheel(0.5, 0.18, [side * 1.0, 0.5, z], SUPPORT_COLORS.rubber));
+    for (const z of [2.4, -0.4, -1.9]) parts.push(wheel(0.5, 0.18, [side * 1.0, 0.68, z], SUPPORT_COLORS.rubber));
   }
   parts.push(box([2.3, 1.1, 0.08], bed, [0, 1.8, -3.1]));
   parts.push(box([2.3, 1.3, 0.08], bed, [0, 1.9, 1.1]));
@@ -320,7 +320,7 @@ export function buildRoadTrainTrailer(seed: number): CarrierAsset {
   parts.push(box([2.3, 0.1, 5.2], bed, [0, 1.15, 0]));
   for (const side of [-1, 1]) {
     parts.push(box([0.08, 1.1, 5.2], bed, [side * 1.13, 1.7, 0]));
-    for (const z of [1.8, -1.2, -2.2]) parts.push(wheel(0.5, 0.18, [side * 1.0, 0.5, z], SUPPORT_COLORS.rubber));
+    for (const z of [1.8, -1.2, -2.2]) parts.push(wheel(0.5, 0.18, [side * 1.0, 0.68, z], SUPPORT_COLORS.rubber));
   }
   for (const end of [-1, 1]) parts.push(box([2.3, 1.1, 0.08], bed, [0, 1.7, end * 2.6]));
   parts.push(segment([0, 0.8, 2.7], [0, 0.8, 3.6], 0.06, 0.06, 4, SUPPORT_COLORS.steelDark));
@@ -365,7 +365,7 @@ export function buildStraddleHarvester(seed: number): BufferGeometry {
   for (const side of [-1, 1]) {
     for (const z of [-1.6, 1.6]) {
       parts.push(segment([side * 1.5, 3.5, z], [side * 1.6, 0.6, z], 0.18, 0.14, 6, yellow));
-      parts.push(wheel(0.55, 0.2, [side * 1.6, 0.55, z], SUPPORT_COLORS.rubber));
+      parts.push(wheel(0.55, 0.2, [side * 1.6, 0.75, z], SUPPORT_COLORS.rubber));
     }
     // The olive bins on top at the sides.
     parts.push(box([0.6, 0.7, 2.2], shade(SUPPORT_COLORS.steel, 0.9), [side * 1.3, 4.7, -0.6]));
