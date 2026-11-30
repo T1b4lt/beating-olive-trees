@@ -64,7 +64,7 @@ are the supporting tones in `src/assets/palette.ts`.
 | Olive tree (near)  | Trunk: 2–3 twisted, tapered cylinders (6 sides) with noise. Canopy: 5–9 jittered icosahedrons (detail 0–1), squashed vertically, vertex-coloured. Merged into one geometry. | 8 seeded variants per zone family, ≈ 300–600 triangles |
 | Olive tree (mid)   | One tapered four-sided cylinder plus 2 icosahedrons (detail 0)                                                                                                              | 48 tris                                                |
 | Olive tree (far)   | Rendered through the canopy progress map on the ground (see Architecture)                                                                                                   | —                                                      |
-| Elder tree (Z6)    | Near-tree builder at ×2.5–3 scale, a 1.6× wider trunk, silver canopy (the "hollows" are left for Phase 8)                                                                   | 4 variants                                             |
+| Elder tree (Z6)    | Near-tree builder at ×2.5–3 scale, a 1.6× wider trunk, silver canopy (the "hollows" are left for Phase 9)                                                                   | 4 variants                                             |
 | Olive              | Icosahedron detail 1, scaled to an ellipsoid (1 : 1 : 1.25), radius ≈ 1.2 cm, shown at ×3 for readability; an octahedron (8 tris) on all but the nearest 30 trees           | InstancedMesh                                          |
 | Ground             | Quadtree of 32 × 32 tiles (128 m near the camera up to 4 km far away) with skirts, value-noise hills and vertex-colour soil/grass patches                                   | Chunked                                                |
 | Rocks, grass tufts | Jittered dodecahedrons, crossed low-poly blades                                                                                                                             | Instanced scatter                                      |
@@ -115,7 +115,7 @@ Phase 6 builds T11–T15 (`assets/tools.ts`, `buildToolGlow` for the glowing par
 | Gravity harp   | Floating triangular harp with glowing strings                            |
 | Swarm baton    | Baton plus instanced quad-drones (box and 4 discs)                       |
 | Orbital uplink | Rugged tablet with a screen canvas showing a map                         |
-| Chrono-vara    | Vara with emissive spiral bands. Ghost copies use a transparent material |
+| Chrono-pole    | Vara with emissive spiral bands. Ghost copies use a transparent material |
 
 ### Vehicles, characters and effects
 

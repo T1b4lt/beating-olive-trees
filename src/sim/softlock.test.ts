@@ -9,8 +9,6 @@ import { createTestContext } from './test-utils.ts';
 const land = (zone: number, price: number): LandConfig => ({
   id: `Z${zone}`,
   zone,
-  name: `Zone ${zone}`,
-  description: '',
   price,
   unlockZone: zone - 1,
 });

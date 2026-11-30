@@ -13,17 +13,15 @@ export const OUTPOST_BEACON_OFFSET_M = 3.4;
 
 /** A beacon pad: where it is and where it leads. */
 export interface BeaconSite {
-  /** Shown in the fast-travel list. */
-  readonly name: string;
   readonly x: number;
   readonly z: number;
   /** The outpost's zone, or `null` for the base. */
   readonly zone: number | null;
+  /** The outpost's side of the ring, or `null` for the base (the list names the pad from these two). */
+  readonly dir: Compass | null;
   /** Which way an arriving player faces (three.js yaw: forward is (−sin, −cos)). */
   readonly yaw: number;
 }
-
-const COMPASS_NAMES: Readonly<Record<Compass, string>> = { N: 'north', E: 'east', S: 'south', W: 'west' };
 
 /**
  * The pad of an outpost: beside it, a quarter turn clockwise round the base from the hopper, so it never blocks the
@@ -48,17 +46,17 @@ export function beaconSites(
   ownedZones: number,
   base: { readonly x: number; readonly z: number },
 ): BeaconSite[] {
-  const sites: BeaconSite[] = [{ name: 'Base (the cortijo)', x: base.x, z: base.z, zone: null, yaw: 0 }];
+  const sites: BeaconSite[] = [{ x: base.x, z: base.z, zone: null, dir: null, yaw: 0 }];
   const owned = outposts
     .filter((o) => o.zone <= ownedZones)
     .sort((a, b) => a.zone - b.zone || 'NESW'.indexOf(a.dir) - 'NESW'.indexOf(b.dir));
   for (const o of owned) {
     const pad = outpostBeacon(o);
     sites.push({
-      name: `Z${o.zone} ${COMPASS_NAMES[o.dir]} outpost`,
       x: pad.x,
       z: pad.z,
       zone: o.zone,
+      dir: o.dir,
       // Facing outward: forward (−sin yaw, −cos yaw) along (x, z) / r.
       yaw: Math.atan2(-pad.x, -pad.z),
     });

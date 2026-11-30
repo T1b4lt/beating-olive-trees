@@ -4,25 +4,32 @@
  * - **Title screen** (`start` mode): Continue (when a save exists), New Game (with confirmation when overwriting),
  *   Settings, Credits.
  * - **Pause menu** (`paused` mode): Resume, Settings, Save, Export save, Import save, Quit to title.
- * - **Settings panel**: sensitivity, invert Y, FOV, master/SFX/music volumes, graphics preset, short-number mode,
- *   applied live and persisted immediately.
+ * - **Settings panel**: language, sensitivity, invert Y, FOV, master/SFX/music volumes, graphics preset, short-number
+ *   mode, applied live and persisted immediately.
+ *
+ * Every label follows the game language: static ones are marked with `translated()` and rewritten when it changes.
  * - **Credits panel**: credits and inspirations.
  */
 import {
   DEFAULT_SETTINGS,
+  LANGUAGES,
   QUALITY_NAMES,
   SETTINGS_RANGES,
+  type Language,
   type QualityName,
   type Settings,
 } from '../config/settings.ts';
+import { LANGUAGE_NAMES, onLanguageChange, t, type MessageKey } from '../i18n/i18n.ts';
 import { el, setText } from './dom.ts';
+import { applyTranslations, translated } from './i18n-dom.ts';
 import {
   CREDITS_LINES,
   formatFov,
   formatSensitivity,
   formatVolume,
   MENU_CONTROLS,
-  qualityLabel,
+  QUALITY_KEYS,
+  type MenuLine,
 } from './menus-view.ts';
 
 /** Which top-level overlay state is shown (matches `overlayFor(mode)`). */
@@ -69,41 +76,48 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   const panel = el(doc, 'div', 'menu__panel');
   element.append(panel);
 
+  /** A button whose label follows the language. */
+  const button = (className: string, key: MessageKey): HTMLButtonElement => {
+    const b = translated(el(doc, 'button', className), { text: key });
+    b.type = 'button';
+    return b;
+  };
+
+  /** A `<dt>`/`<dd>` pair of a two-column list; keyed parts follow the language. */
+  const listRow = (list: HTMLElement, line: MenuLine): void => {
+    const term = el(doc, 'dt', '', line.term);
+    if (line.termKey) translated(term, { text: line.termKey });
+    const value = el(doc, 'dd', '', line.value);
+    if (line.valueKey) translated(value, { text: line.valueKey });
+    list.append(term, value);
+  };
+
   // --- Title / Pause main view ---
   const mainView = el(doc, 'div', 'menu__view');
-  const title = el(doc, 'h1', 'overlay__title', 'Beating Olive Trees');
+  const title = el(doc, 'h1', 'overlay__title', t('game.title'));
   const subtitle = el(doc, 'p', 'overlay__subtitle');
   const hintLine = el(doc, 'p', 'overlay__hint');
   const actions = el(doc, 'div', 'menu__actions');
 
-  const btnContinue = el(doc, 'button', 'overlay__button overlay__button--primary', 'Continue');
-  btnContinue.type = 'button';
+  const btnContinue = button('overlay__button overlay__button--primary', 'menu.continue');
   const continueSummary = el(doc, 'span', 'menu__summary');
 
-  const btnNewGame = el(doc, 'button', 'overlay__button', 'New Game');
-  btnNewGame.type = 'button';
+  const btnNewGame = button('overlay__button', 'menu.newGame');
 
-  const btnResume = el(doc, 'button', 'overlay__button overlay__button--primary', 'Resume');
-  btnResume.type = 'button';
+  const btnResume = button('overlay__button overlay__button--primary', 'menu.resume');
 
-  const btnSave = el(doc, 'button', 'overlay__button', 'Save');
-  btnSave.type = 'button';
+  const btnSave = button('overlay__button', 'menu.save');
 
   const ioRow = el(doc, 'div', 'menu__row');
-  const btnExport = el(doc, 'button', 'overlay__button overlay__button--secondary', 'Export save');
-  btnExport.type = 'button';
-  const btnImport = el(doc, 'button', 'overlay__button overlay__button--secondary', 'Import save');
-  btnImport.type = 'button';
+  const btnExport = button('overlay__button overlay__button--secondary', 'menu.export');
+  const btnImport = button('overlay__button overlay__button--secondary', 'menu.import');
   ioRow.append(btnExport, btnImport);
 
-  const btnSettings = el(doc, 'button', 'overlay__button overlay__button--secondary', 'Settings');
-  btnSettings.type = 'button';
+  const btnSettings = button('overlay__button overlay__button--secondary', 'menu.settings');
 
-  const btnCredits = el(doc, 'button', 'overlay__button overlay__button--secondary', 'Credits');
-  btnCredits.type = 'button';
+  const btnCredits = button('overlay__button overlay__button--secondary', 'menu.credits');
 
-  const btnQuit = el(doc, 'button', 'overlay__button overlay__button--danger', 'Quit to title');
-  btnQuit.type = 'button';
+  const btnQuit = button('overlay__button overlay__button--danger', 'menu.quit');
 
   const fileInput = doc.createElement('input');
   fileInput.type = 'file';
@@ -111,37 +125,28 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   fileInput.hidden = true;
 
   const controls = el(doc, 'dl', 'overlay__controls');
-  for (const [key, action] of MENU_CONTROLS) {
-    controls.append(el(doc, 'dt', '', key), el(doc, 'dd', '', action));
-  }
+  for (const line of MENU_CONTROLS) listRow(controls, line);
 
   actions.append(btnContinue, continueSummary, btnNewGame, btnResume, btnSave, ioRow, btnSettings, btnCredits, btnQuit);
   mainView.append(title, subtitle, actions, hintLine, controls, fileInput);
 
   // --- New Game confirmation view ---
   const confirmView = el(doc, 'div', 'menu__view');
-  const confirmTitle = el(doc, 'h2', 'menu__heading', 'Start a new game?');
-  const confirmText = el(
-    doc,
-    'p',
-    'menu__copy',
-    'Your saved grove progress will be overwritten. You can export a backup from the Pause menu first.',
-  );
+  const confirmTitle = translated(el(doc, 'h2', 'menu__heading'), { text: 'menu.confirmTitle' });
+  const confirmText = translated(el(doc, 'p', 'menu__copy'), { text: 'menu.confirmText' });
   const confirmRow = el(doc, 'div', 'menu__row');
-  const btnConfirmNew = el(doc, 'button', 'overlay__button overlay__button--danger', 'Start new game');
-  btnConfirmNew.type = 'button';
-  const btnCancelNew = el(doc, 'button', 'overlay__button overlay__button--secondary', 'Cancel');
-  btnCancelNew.type = 'button';
+  const btnConfirmNew = button('overlay__button overlay__button--danger', 'menu.confirmNew');
+  const btnCancelNew = button('overlay__button overlay__button--secondary', 'menu.cancel');
   confirmRow.append(btnConfirmNew, btnCancelNew);
   confirmView.append(confirmTitle, confirmText, confirmRow);
 
   // --- Settings view ---
   const settingsView = el(doc, 'div', 'menu__view menu__view--wide');
-  const settingsHeading = el(doc, 'h2', 'menu__heading', 'Settings');
+  const settingsHeading = translated(el(doc, 'h2', 'menu__heading'), { text: 'settings.title' });
   const settingsForm = el(doc, 'div', 'settings__list');
 
   const makeRange = (
-    label: string,
+    label: MessageKey,
     min: number,
     max: number,
     step: number,
@@ -149,7 +154,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     onChange: (v: number) => void,
   ): { readonly row: HTMLElement; readonly sync: (v: number) => void } => {
     const row = el(doc, 'label', 'settings__row');
-    const nameEl = el(doc, 'span', 'settings__label', label);
+    const nameEl = translated(el(doc, 'span', 'settings__label'), { text: label });
     const control = el(doc, 'span', 'settings__control');
     const input = doc.createElement('input');
     input.type = 'range';
@@ -177,11 +182,11 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   };
 
   const makeToggle = (
-    label: string,
+    label: MessageKey,
     onChange: (checked: boolean) => void,
   ): { readonly row: HTMLElement; readonly sync: (checked: boolean) => void } => {
     const row = el(doc, 'label', 'settings__row settings__row--toggle');
-    const nameEl = el(doc, 'span', 'settings__label', label);
+    const nameEl = translated(el(doc, 'span', 'settings__label'), { text: label });
     const input = doc.createElement('input');
     input.type = 'checkbox';
     input.className = 'settings__checkbox';
@@ -199,21 +204,21 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   const applyPatch = (patch: Partial<Settings>): void => {
     const needsReload = handlers.updateSettings(patch);
     if (patch.quality !== undefined) {
-      setText(reloadNote, needsReload ? 'Antialiasing changes take effect on reload.' : '');
+      setText(reloadNote, needsReload ? t('settings.reloadForAa') : '');
     }
   };
 
   const sensitivityCtrl = makeRange(
-    'Mouse sensitivity',
+    'settings.sensitivity',
     SETTINGS_RANGES.sensitivity.min,
     SETTINGS_RANGES.sensitivity.max,
     SETTINGS_RANGES.sensitivity.step,
     formatSensitivity,
     (sensitivity) => applyPatch({ sensitivity }),
   );
-  const invertYCtrl = makeToggle('Invert Y axis', (invertY) => applyPatch({ invertY }));
+  const invertYCtrl = makeToggle('settings.invertY', (invertY) => applyPatch({ invertY }));
   const fovCtrl = makeRange(
-    'Field of view',
+    'settings.fov',
     SETTINGS_RANGES.fov.min,
     SETTINGS_RANGES.fov.max,
     SETTINGS_RANGES.fov.step,
@@ -221,7 +226,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     (fov) => applyPatch({ fov }),
   );
   const masterCtrl = makeRange(
-    'Master volume',
+    'settings.masterVolume',
     SETTINGS_RANGES.volume.min,
     SETTINGS_RANGES.volume.max,
     SETTINGS_RANGES.volume.step,
@@ -229,7 +234,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     (masterVolume) => applyPatch({ masterVolume }),
   );
   const sfxCtrl = makeRange(
-    'SFX volume',
+    'settings.sfxVolume',
     SETTINGS_RANGES.volume.min,
     SETTINGS_RANGES.volume.max,
     SETTINGS_RANGES.volume.step,
@@ -237,7 +242,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     (sfxVolume) => applyPatch({ sfxVolume }),
   );
   const musicCtrl = makeRange(
-    'Music & ambient',
+    'settings.musicVolume',
     SETTINGS_RANGES.volume.min,
     SETTINGS_RANGES.volume.max,
     SETTINGS_RANGES.volume.step,
@@ -245,13 +250,37 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     (musicVolume) => applyPatch({ musicVolume }),
   );
 
+  // Language segmented control: each language is written in itself, so it never changes.
+  const languageRow = el(doc, 'div', 'settings__row');
+  languageRow.append(translated(el(doc, 'span', 'settings__label'), { text: 'settings.language' }));
+  const languageGroup = el(doc, 'div', 'settings__segmented');
+  const languageButtons = new Map<Language, HTMLButtonElement>();
+  for (const language of LANGUAGES) {
+    const btn = el(doc, 'button', 'settings__seg', LANGUAGE_NAMES[language]);
+    btn.type = 'button';
+    btn.lang = language;
+    btn.addEventListener('click', () => {
+      applyPatch({ language });
+      syncLanguageButtons(language);
+    });
+    languageGroup.append(btn);
+    languageButtons.set(language, btn);
+  }
+  languageRow.append(languageGroup);
+  const syncLanguageButtons = (active: Language): void => {
+    for (const [language, btn] of languageButtons) {
+      btn.classList.toggle('settings__seg--active', language === active);
+      btn.setAttribute('aria-pressed', String(language === active));
+    }
+  };
+
   // Graphics preset segmented control.
   const qualityRow = el(doc, 'div', 'settings__row');
-  qualityRow.append(el(doc, 'span', 'settings__label', 'Graphics preset'));
+  qualityRow.append(translated(el(doc, 'span', 'settings__label'), { text: 'settings.quality' }));
   const qualityGroup = el(doc, 'div', 'settings__segmented');
   const qualityButtons = new Map<QualityName, HTMLButtonElement>();
   for (const name of QUALITY_NAMES) {
-    const btn = el(doc, 'button', 'settings__seg', qualityLabel(name));
+    const btn = translated(el(doc, 'button', 'settings__seg'), { text: QUALITY_KEYS[name] });
     btn.type = 'button';
     btn.addEventListener('click', () => {
       applyPatch({ quality: name });
@@ -268,9 +297,10 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     }
   };
 
-  const shortNumbersCtrl = makeToggle('Short numbers (1.2 T)', (shortNumbers) => applyPatch({ shortNumbers }));
+  const shortNumbersCtrl = makeToggle('settings.shortNumbers', (shortNumbers) => applyPatch({ shortNumbers }));
 
   settingsForm.append(
+    languageRow,
     sensitivityCtrl.row,
     invertYCtrl.row,
     fovCtrl.row,
@@ -282,23 +312,18 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   );
 
   const settingsFooter = el(doc, 'div', 'menu__row');
-  const btnResetSettings = el(doc, 'button', 'overlay__button overlay__button--secondary', 'Reset defaults');
-  btnResetSettings.type = 'button';
-  const btnSettingsBack = el(doc, 'button', 'overlay__button overlay__button--primary', 'Back');
-  btnSettingsBack.type = 'button';
+  const btnResetSettings = button('overlay__button overlay__button--secondary', 'settings.reset');
+  const btnSettingsBack = button('overlay__button overlay__button--primary', 'menu.back');
   settingsFooter.append(btnResetSettings, btnSettingsBack);
   settingsView.append(settingsHeading, settingsForm, reloadNote, settingsFooter);
 
   // --- Credits view ---
   const creditsView = el(doc, 'div', 'menu__view menu__view--wide');
-  const creditsHeading = el(doc, 'h2', 'menu__heading', 'Credits');
+  const creditsHeading = translated(el(doc, 'h2', 'menu__heading'), { text: 'menu.credits' });
   const creditsList = el(doc, 'dl', 'credits__list');
-  for (const [role, value] of CREDITS_LINES) {
-    creditsList.append(el(doc, 'dt', '', role), el(doc, 'dd', '', value));
-  }
-  const creditsFooter = el(doc, 'p', 'menu__copy', 'Pick one olive. Then the next. Then every olive on Earth.');
-  const btnCreditsBack = el(doc, 'button', 'overlay__button overlay__button--primary', 'Back');
-  btnCreditsBack.type = 'button';
+  for (const line of CREDITS_LINES) listRow(creditsList, line);
+  const creditsFooter = translated(el(doc, 'p', 'menu__copy'), { text: 'credits.footer' });
+  const btnCreditsBack = button('overlay__button overlay__button--primary', 'menu.back');
   creditsView.append(creditsHeading, creditsList, creditsFooter, btnCreditsBack);
 
   panel.append(mainView, confirmView, settingsView, creditsView);
@@ -315,6 +340,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     masterCtrl.sync(s.masterVolume);
     sfxCtrl.sync(s.sfxVolume);
     musicCtrl.sync(s.musicVolume);
+    syncLanguageButtons(s.language);
     syncQualityButtons(s.quality);
     shortNumbersCtrl.sync(s.shortNumbers);
   };
@@ -336,8 +362,8 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     const isStart = mode === 'start';
     const summary = handlers.getSaveSummary();
     const hasSave = summary !== null;
-    setText(title, isStart ? 'Beating Olive Trees' : 'Paused');
-    setText(subtitle, isStart ? 'A winter harvest morning in Andalusia.' : '');
+    setText(title, isStart ? t('game.title') : t('menu.paused'));
+    setText(subtitle, isStart ? t('game.tagline') : '');
     subtitle.hidden = !isStart;
 
     btnContinue.hidden = !isStart || !hasSave;
@@ -384,15 +410,15 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
 
   btnResume.addEventListener('click', () => handlers.onResume());
   btnSave.addEventListener('click', () => {
-    setText(hintLine, 'Saving…');
+    setText(hintLine, t('menu.saving'));
     void handlers.onSave().then((ok) => {
-      setText(hintLine, ok ? 'Game saved.' : 'Could not save the game.');
+      setText(hintLine, ok ? t('menu.saved') : t('menu.saveFailed'));
     });
   });
   btnExport.addEventListener('click', () => {
-    setText(hintLine, 'Preparing export…');
+    setText(hintLine, t('menu.exporting'));
     void handlers.onExport().then((ok) => {
-      setText(hintLine, ok ? 'Save exported (.bot-save).' : 'Could not export save.');
+      setText(hintLine, ok ? t('menu.exported') : t('menu.exportFailed'));
     });
   });
   btnImport.addEventListener('click', () => {
@@ -402,12 +428,12 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0];
     if (!file) return;
-    setText(hintLine, 'Importing save…');
+    setText(hintLine, t('menu.importing'));
     void handlers
       .onImport(file)
       .catch((error: unknown) => ({
         ok: false,
-        message: `Could not import save: ${error instanceof Error ? error.message : String(error)}`,
+        message: t('menu.importFailed', { error: error instanceof Error ? error.message : String(error) }),
       }))
       .then((result) => {
         setText(hintLine, result.message);
@@ -421,9 +447,10 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     renderView();
   });
   btnResetSettings.addEventListener('click', () => {
-    const needsReload = handlers.updateSettings({ ...DEFAULT_SETTINGS });
+    // The language is a choice, not a tuning value: resetting keeps it.
+    const needsReload = handlers.updateSettings({ ...DEFAULT_SETTINGS, language: handlers.getSettings().language });
     syncSettingsInputs();
-    setText(reloadNote, needsReload ? 'Antialiasing changes take effect on reload.' : 'Defaults restored.');
+    setText(reloadNote, needsReload ? t('settings.reloadForAa') : t('settings.defaultsRestored'));
   });
   btnSettingsBack.addEventListener('click', () => {
     view = 'main';
@@ -453,6 +480,12 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   };
   doc.addEventListener('keydown', onKeyDown);
 
+  // A new language rewrites the static labels; `renderView` redoes the dynamic ones (title, summary, values).
+  const stopRelabel = onLanguageChange(() => {
+    applyTranslations(element);
+    renderView();
+  });
+
   show('start');
 
   return {
@@ -462,6 +495,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     refresh: () => renderView(),
     hint: (text) => setText(hintLine, text),
     dispose: () => {
+      stopRelabel();
       doc.removeEventListener('keydown', onKeyDown);
       element.remove();
     },

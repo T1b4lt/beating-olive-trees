@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { PIPELINE_MIN_ZONE } from '../config/carrying.ts';
 import { ZONES } from '../config/zones.ts';
+import { setLanguage } from '../i18n/i18n.ts';
 import { createSimContext } from '../sim/context.ts';
 import { createMemoryTreeStore } from '../world/memory-tree-store.ts';
 import { carryLevel, hudView, hudZone, promptText } from './hud-view.ts';
@@ -73,5 +74,26 @@ describe('hudView', () => {
     expect(next.zoneLabel).toBe('Z1 The Backyard Orchard · 0%');
     expect(next.remaining).toBe('5.06 M');
     expect(hudZone(ctx.state)).toBe(1);
+  });
+});
+
+describe('hudView in Spanish', () => {
+  afterEach(() => setLanguage('en'));
+
+  it('translates every text and writes numbers the Spanish way', () => {
+    setLanguage('es');
+    const ctx = context();
+    const view = hudView({ state: ctx.state, store: ctx.store, prompt: 'harvest' });
+    expect(view).toMatchObject({
+      remaining: '5.060.500',
+      zoneLabel: 'Z0 El Olivo del Abuelo · 0%',
+      carryName: 'Bolsa de delantal',
+      toolName: 'Manos desnudas',
+      toolRate: '2 aceitunas/s',
+      coins: '0 monedas',
+      workers: 'Trabajadores +0/s',
+      prompt: 'Mantén el botón izquierdo: cosechar',
+    });
+    expect(promptText('deposit', 1_234)).toBe('E: Depositar 1.234 aceitunas');
   });
 });

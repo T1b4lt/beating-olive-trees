@@ -94,7 +94,7 @@ Progress spreads outward, so the harvested area is easy to read from above.
 | Z0   | Grandpa's Tree       | 1             | 500             | 500                   | —       | (in base)    | free       |
 | Z1   | The Backyard Orchard | 20            | 3,000           | 60,000                | 7 m     | ≈ 35 m       | 300        |
 | Z2   | The Village Groves   | 400           | 12,500          | 5,000,000             | 7 m     | ≈ 86 m       | 25 K       |
-| Z3   | The Cortijo Estate   | 8,000         | 25,000          | 200,000,000           | 7 m     | ≈ 364 m      | 2 M        |
+| Z3   | The Farmhouse Estate | 8,000         | 25,000          | 200,000,000           | 7 m     | ≈ 364 m      | 2 M        |
 | Z4   | The Valley Terraces  | 150,000       | 50,000          | 7,500,000,000         | 7 m     | ≈ 1.57 km    | 100 M      |
 | Z5   | The Sea of Olives    | 1,000,000     | 200,000         | 200,000,000,000       | 7 m     | ≈ 4.25 km    | 5 B        |
 | Z6   | The Elder Grove      | 2,000,000     | 3,000,000       | 6,000,000,000,000     | 10 m    | ≈ 9.04 km    | 300 B      |
@@ -113,7 +113,7 @@ measured radii are in ARCHITECTURE.md § 5.1).
   (pole) and the first nets arrive.
 - **Z2 The Village Groves**: small plots with dirt tracks, a white chapel and a village silhouette on the horizon.
   Workers and powered combs appear here.
-- **Z3 The Cortijo Estate**: long regular rows of big trees and the first outposts. Tractors with trunk shakers
+- **Z3 The Farmhouse Estate**: long regular rows of big trees and the first outposts. Tractors with trunk shakers
   belong here.
 - **Z4 The Valley Terraces**: terraced hillsides of centenarian trees, stretching for kilometres. Umbrella shakers
   and straddle harvesters arrive, along with the last of the real technology.
@@ -125,7 +125,7 @@ measured radii are in ARCHITECTURE.md § 5.1).
   - Z1: a whitewashed well in its own clearing (south-west) and eight short dry-stone field walls running in from
     the Z2 wall between the trees, so the orchard reads as small plots without closing the way round.
   - Z2: a white chapel (an _ermita_ with a bell gable) in a 9 m clearing to the north-west, its door facing the
-    base. The village silhouette on the horizon is left for Phase 8 (the fog hides anything that far).
+    base. The village silhouette on the horizon is left for Phase 9 (the fog hides anything that far).
   - Z3: its long regular rows and the outposts, nothing added.
   - Z4: low dry-stone terrace walls in broken arcs every 28 m, in the gaps between the trees. They are decorative
     and do not collide, so driving the pickup at 35 m/s never snags on them.
@@ -133,7 +133,7 @@ measured radii are in ARCHITECTURE.md § 5.1).
   - Z5: the loaded trees are tinted a deeper purple than elsewhere (the tree shader tells them apart by the trunk's
     distance from the base), and their representative olives skew ripe and dark and are drawn 35 % bigger.
   - Z6: the Elder trees (2.5–3× scale, silver canopy since Phase 4) carry large pale-gold olives that glow from within
-    (the olive material lights bright olives). The trees' hollows are still left for Phase 8.
+    (the olive material lights bright olives). The trees' hollows are still left for Phase 9.
 
 ### 5.3 Gates and outposts
 
@@ -170,7 +170,8 @@ The base is a whitewashed **cortijo** courtyard with:
 - **The Hopper (tolva)**: an inverted-pyramid steel hopper on a concrete pad, like the reception hopper at a real
   mill. Press `E` here to deposit the whole carried load. It plays a satisfying pour animation in which olives
   stream from the basket.
-- **The Shop (La Tienda de la Cooperativa)**: a small building with an awning, a counter and a chalkboard sign,
+- **The Shop (the Cooperative Shop; _La Tienda de la Cooperativa_ in Spanish)**: a small building with an awning, a
+  counter and a chalkboard sign showing its name in the game language,
   next to the hopper. Press `E` to open the shop overlay. The game pauses input to the world, but simulation and
   automation keep running.
 - **Storage silo**: a visual silo whose fill level reflects storage.
@@ -312,7 +313,7 @@ The details are in [ECONOMY.md](ECONOMY.md).
 **Time of day** follows total progress on a log scale: `timeOfDay = log(1 + harvested) / log(1 + total)`, from 0
 (**dawn**) to 1 (**golden sunset**). Midday (0.5) comes when about √total ≈ 2.5 M olives are harvested (Z3), and
 Z4 starts about two thirds into the day, so the sky keeps moving through numbers that grow by twelve orders of
-magnitude. Night never falls. The sky gives a subtle sense of "the day's work". Phase 8 may reshape the curve.
+magnitude. Night never falls. The sky gives a subtle sense of "the day's work". Phase 9 may reshape the curve.
 
 ## 10. Ending
 
@@ -328,6 +329,9 @@ magnitude. Night never falls. The sky gives a subtle sense of "the day's work". 
 
 ## 11. Settings and quality of life
 
+- Language: **English** or **Spanish** (Phase 8). Every text, item name and number format follows it, switched live;
+  the first launch picks the browser's language. Names are never mixed: no Spanish terms in brackets in English, and
+  the reverse (see [ARCHITECTURE.md § 13](ARCHITECTURE.md#13-internationalisation-phase-8)).
 - Mouse sensitivity, invert Y, field of view (60–100°), master/SFX/music volume.
 - Graphics presets (Low / Medium / High): render distance, shadow quality, near-LOD radius, pixel ratio.
 - Autosave every 15 seconds and on visibility change. Manual save, export/import as a file, new game with

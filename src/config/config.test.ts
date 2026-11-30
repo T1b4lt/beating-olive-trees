@@ -4,6 +4,7 @@ import { LAND } from './land.ts';
 import { MILESTONES } from './milestones.ts';
 import { MOVEMENT } from './movement.ts';
 import { NETS } from './nets.ts';
+import { detectLanguage, parseLanguage } from './settings.ts';
 import { TOOLS } from './tools.ts';
 import { AUTO_SELL, VALUES } from './value.ts';
 import { WORKERS } from './workers.ts';
@@ -44,13 +45,6 @@ describe('item tables', () => {
     }
   });
 
-  it('give every item a shop flavour line', () => {
-    for (const item of [...Object.values(sequences).flat(), AUTO_SELL]) {
-      expect(item.description.trim(), item.id).not.toBe('');
-      expect(item.description, item.id).toMatch(/[.!?]$/);
-    }
-  });
-
   it('give starting gear for free and charge for everything else', () => {
     expect(TOOLS[0]?.price).toBe(0);
     expect(CARRYING[0]?.price).toBe(0);
@@ -85,5 +79,22 @@ describe('item tables', () => {
 
   it('lists milestones in increasing order', () => {
     MILESTONES.forEach((m, i) => expect(m.harvested).toBeGreaterThan(MILESTONES[i - 1]?.harvested ?? 0));
+  });
+});
+
+describe('languages', () => {
+  it('picks the first supported browser language', () => {
+    expect(detectLanguage(['es-ES', 'en-GB'])).toBe('es');
+    expect(detectLanguage(['fr-FR', 'en-US'])).toBe('en');
+    expect(detectLanguage(['ES'])).toBe('es');
+    expect(detectLanguage(['de'])).toBe('en');
+    expect(detectLanguage([])).toBe('en');
+  });
+
+  it('parses stored language codes with a fallback', () => {
+    expect(parseLanguage('es')).toBe('es');
+    expect(parseLanguage('EN')).toBe('en');
+    expect(parseLanguage('fr')).toBe('en');
+    expect(parseLanguage(undefined, 'es')).toBe('es');
   });
 });

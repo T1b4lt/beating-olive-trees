@@ -56,6 +56,10 @@ Every recipe wraps an `npm run` script, so the project also works without `just`
 - Keep `sim/`, `core/`, `config/` and `world/` free of DOM and three.js imports.
 - Balance numbers live in `config/` only. Never hard-code a price or rate elsewhere.
 - Every procedural asset builder takes a `seed` and never uses `Math.random()` directly.
+- **Player-facing text** lives in `src/i18n/` only: add each new text to `messages.en.ts` and `messages.es.ts` (the
+  type check fails if one is missing) and show it with `t('section.key', { params })`. Static DOM labels use
+  `translated()` from `ui/i18n-dom.ts` so they follow a language change. Never mix languages in one name. The debug
+  panel and console logs stay in English.
 
 ### Git
 

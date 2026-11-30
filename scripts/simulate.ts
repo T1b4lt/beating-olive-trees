@@ -4,6 +4,7 @@
  * (add `--all` to list every worker unit).
  */
 import { formatNumber } from '../src/core/format.ts';
+import { itemName } from '../src/i18n/i18n.ts';
 import type { BotPurchase } from '../src/sim/balance-bot.ts';
 import { longestPurchaseGap, runBalanceBot } from '../src/sim/balance-bot.ts';
 import type { ItemTrack } from '../src/sim/shop.ts';
@@ -29,7 +30,7 @@ function clock(seconds: number): string {
 
 /** One timeline line. */
 function line(p: BotPurchase): string {
-  const what = p.track === 'land' ? p.itemId : p.name;
+  const what = p.track === 'land' ? p.itemId : itemName(p.itemId);
   const unit = p.first ? '' : ' (+1)';
   return `${clock(p.timeS)}  ${LABELS[p.track]} ${what}${unit}  [${formatNumber(p.price)}]`;
 }
@@ -43,7 +44,7 @@ console.log(
   `\n${result.completed ? 'COMPLETED' : 'STUCK'} at ${clock(result.timeS).trim()} — ` +
     `${(result.harvestedFraction * 100).toFixed(2)}%`,
 );
-console.log(`Workers owned: ${result.workersOwned.map((w) => `${w.name} ${w.owned}`).join(', ')}`);
+console.log(`Workers owned: ${result.workersOwned.map((w) => `${itemName(w.id)} ${w.owned}`).join(', ')}`);
 
 const longestGap = longestPurchaseGap(result); // includes the tail from the last purchase to the end
 console.log(`Purchases: ${result.purchases.length}, longest gap: ${clock(longestGap).trim()}`);

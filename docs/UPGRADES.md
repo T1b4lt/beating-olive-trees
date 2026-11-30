@@ -1,6 +1,6 @@
 # Upgrade Catalogue
 
-Everything the player can buy at **La Tienda de la Cooperativa**. Prices are in coins. Rates are olives per second.
+Everything the player can buy at **the Cooperative Shop** (_La Tienda de la Cooperativa_ in Spanish). Prices are in coins. Rates are olives per second.
 Abbreviations: K = 10³, M = 10⁶, B = 10⁹, T = 10¹², Qa = 10¹⁵.
 
 **Unlock** is the zone the player must own before the item shows up in the shop. Within a tab, items are bought in
@@ -18,7 +18,7 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
 | --- | -------------------------- | ------------ | ----- | ----- | ------ | ---------------- | ----- |
 | T1  | Bare hands                 | Real         | 2     | —     | Z0     | single           | 2.5 m |
 | T2  | Hand rake                  | Real         | 10    | 40    | Z0     | single           | 2.5 m |
-| T3  | Vara (wooden beating pole) | Real         | 60    | 900   | Z1     | single           | 4 m   |
+| T3  | Wooden beating pole        | Real         | 60    | 900   | Z1     | single           | 4 m   |
 | T4  | Telescopic fibreglass pole | Real         | 300   | 8 K   | Z1     | single           | 6 m   |
 | T5  | Electric vibrating rake    | Real         | 2 K   | 100 K | Z2     | single           | 5 m   |
 | T6  | Pneumatic comb rig         | Real         | 10 K  | 1.5 M | Z2     | single           | 5 m   |
@@ -30,7 +30,7 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
 | T12 | Gravity harp               | Fantasy      | 300 M | 2 T   | Z5     | area, r = 60 m   | 150 m |
 | T13 | Swarm conductor's baton    | Sci-fi       | 500 M | 5 T   | Z6     | area, r = 200 m  | self  |
 | T14 | Orbital shaker uplink      | Sci-fi       | 1 B   | 10 T  | Z6     | zone, r = 500 m  | 2 km  |
-| T15 | Chrono-vara                | Sci-fi       | 2 B   | 20 T  | Z6     | zone, r = 1.5 km | self  |
+| T15 | Chrono-pole                | Sci-fi       | 2 B   | 20 T  | Z6     | zone, r = 1.5 km | self  |
 
 ### Tool descriptions (shop flavour and viewmodel)
 
@@ -61,7 +61,7 @@ The equipped tool decides what you can hit and how fast. Real tools come first (
   orbit the player and dive into the trees around them.
 - **T14 Orbital shaker uplink**: "A satellite tickles the ground at exactly the right frequency." A tablet viewmodel.
   Aim at a distant ground point, and a beam from the sky plus a rippling shockwave cover a 500 m radius.
-- **T15 Chrono-vara**: "Beat the same tree in ten thousand moments at once." A glowing pole. Ghost copies of the
+- **T15 Chrono-pole**: "Beat the same tree in ten thousand moments at once." A glowing pole. Ghost copies of the
   player swing at every tree within 1.5 km.
 
 Viewmodels (Phase 5): T3–T7 are held in the right hand (the pneumatic rig puts a second comb in the left hand); T8–T10
@@ -82,11 +82,11 @@ player beat up to 16 trees around them with the chrono-vara. A ring on the groun
 
 Nets multiply the rate of every tool from **T3 onward**. Multipliers stack multiplicatively.
 
-| #   | Item                              | Multiplier | Total | Price | Unlock | Flavour                                                          |
-| --- | --------------------------------- | ---------- | ----- | ----- | ------ | ---------------------------------------------------------------- |
-| N1  | Jute sheets (mantos de arpillera) | ×1.5       | ×1.5  | 500   | Z1     | Spread under the tree so beaten olives are not lost in the grass |
-| N2  | Nylon mesh nets                   | ×2         | ×3    | 200 K | Z2     | Light, tough and quick to move from tree to tree                 |
-| N3  | Mechanical net rollers            | ×3         | ×9    | 200 M | Z3     | Small machines pull the nets in and out for you                  |
+| #   | Item                   | Multiplier | Total | Price | Unlock | Flavour                                                          |
+| --- | ---------------------- | ---------- | ----- | ----- | ------ | ---------------------------------------------------------------- |
+| N1  | Jute sheets            | ×1.5       | ×1.5  | 500   | Z1     | Spread under the tree so beaten olives are not lost in the grass |
+| N2  | Nylon mesh nets        | ×2         | ×3    | 200 K | Z2     | Light, tough and quick to move from tree to tree                 |
+| N3  | Mechanical net rollers | ×3         | ×9    | 200 M | Z3     | Small machines pull the nets in and out for you                  |
 
 Visual: nets appear under the tree the player is working on. With N3, small roller machines pull them in and out.
 They are not drawn with the umbrella shaker and the straddle harvester, which catch the olives themselves.
@@ -96,19 +96,19 @@ They are not drawn with the umbrella shaker and the straddle harvester, which ca
 The capacity is the maximum carried load. Each tier is sized to roughly 30–90 seconds of the best harvesting rate
 available at that point.
 
-| #   | Item                       | Capacity   | Price | Unlock | Flavour and notes                                                   |
-| --- | -------------------------- | ---------- | ----- | ------ | ------------------------------------------------------------------- |
-| C1  | Apron pouch                | 100        | —     | Z0     | Starting gear                                                       |
-| C2  | Wicker basket              | 600        | 25    | Z0     | Woven willow on your hip. Six hundred olives, if you pack them well |
-| C3  | Esparto pannier (espuerta) | 5 K        | 400   | Z1     | Woven esparto grass, the way the cortijo has always carried olives  |
-| C4  | Burlap sacks               | 25 K       | 5 K   | Z1     | Fill one, tie it off, start the next                                |
-| C5  | Wheelbarrow                | 300 K      | 60 K  | Z2     | Rendered pushed in front of the player                              |
-| C6  | Mule with panniers         | 2 M        | 800 K | Z2     | A mule follows the player                                           |
-| C7  | Tractor trailer            | 25 M       | 10 M  | Z3     | A tractor and trailer follow the player                             |
-| C8  | Tipper truck               | 250 M      | 150 M | Z3     | A tipper truck follows the player                                   |
-| C9  | Road train                 | 3 B        | 2 B   | Z4     | A truck with two trailers follows the player                        |
-| C10 | Pneumatic olive pipeline   | 3 B + auto | 30 B  | Z5     | Auto-deposits every 2 s while inside any owned zone ≥ Z3            |
-| C11 | Pocket-dimension sack      | ∞ + auto   | 1 T   | Z5     | Removes carrying entirely: auto-deposit, anywhere                   |
+| #   | Item                     | Capacity   | Price | Unlock | Flavour and notes                                                   |
+| --- | ------------------------ | ---------- | ----- | ------ | ------------------------------------------------------------------- |
+| C1  | Apron pouch              | 100        | —     | Z0     | Starting gear                                                       |
+| C2  | Wicker basket            | 600        | 25    | Z0     | Woven willow on your hip. Six hundred olives, if you pack them well |
+| C3  | Esparto pannier          | 5 K        | 400   | Z1     | Woven esparto grass, the way the cortijo has always carried olives  |
+| C4  | Burlap sacks             | 25 K       | 5 K   | Z1     | Fill one, tie it off, start the next                                |
+| C5  | Wheelbarrow              | 300 K      | 60 K  | Z2     | Rendered pushed in front of the player                              |
+| C6  | Mule with panniers       | 2 M        | 800 K | Z2     | A mule follows the player                                           |
+| C7  | Tractor trailer          | 25 M       | 10 M  | Z3     | A tractor and trailer follow the player                             |
+| C8  | Tipper truck             | 250 M      | 150 M | Z3     | A tipper truck follows the player                                   |
+| C9  | Road train               | 3 B        | 2 B   | Z4     | A truck with two trailers follows the player                        |
+| C10 | Pneumatic olive pipeline | 3 B + auto | 30 B  | Z5     | Auto-deposits every 2 s while inside any owned zone ≥ Z3            |
+| C11 | Pocket-dimension sack    | ∞ + auto   | 1 T   | Z5     | Removes carrying entirely: auto-deposit, anywhere                   |
 
 Visual (Phase 5): C1–C4 are worn and not drawn. From C5 the load is drawn in the world: the wheelbarrow rides about
 1.6 m in front of the player, and the mule, trailer, truck and road train follow the player's trail (each trailer
@@ -122,16 +122,16 @@ auto-deposits whisk a few olives into the hip.
 
 Base walking speed is 4 m/s, and sprint is ×1.5. Speeds are the base (non-sprint) speed.
 
-| #   | Item                     | Speed           | Price | Unlock | Flavour and notes                                                                |
-| --- | ------------------------ | --------------- | ----- | ------ | -------------------------------------------------------------------------------- |
-| M1  | Boots                    | 4 m/s           | —     | Z0     | Starting gear                                                                    |
-| M2  | Espadrilles (alpargatas) | 5 m/s           | 60    | Z0     | Rope soles, light on the clods                                                   |
-| M3  | Bicycle                  | 10 m/s          | 1.5 K | Z1     | Handlebars in the viewmodel when moving                                          |
-| M4  | Moped                    | 16 m/s          | 40 K  | Z2     | A two-stroke buzz between the rows. Handlebars when moving                       |
-| M5  | Quad bike                | 25 m/s          | 1 M   | Z3     | Four fat tyres. Handlebars when moving                                           |
-| M6  | Off-road pickup          | 35 m/s          | 20 M  | Z4     | A dusty four-by-four. A cab (dashboard, wheel, pillars) when moving              |
-| M7  | Blink beacons            | instant travel  | 3 B   | Z4     | `E` at an outpost or the base opens fast-travel targets; driving stays at 35 m/s |
-| M8  | Jetpack                  | 70 m/s + flight | 10 B  | Z5     | Free flight, max altitude 300 m                                                  |
+| #   | Item            | Speed           | Price | Unlock | Flavour and notes                                                                |
+| --- | --------------- | --------------- | ----- | ------ | -------------------------------------------------------------------------------- |
+| M1  | Boots           | 4 m/s           | —     | Z0     | Starting gear                                                                    |
+| M2  | Espadrilles     | 5 m/s           | 60    | Z0     | Rope soles, light on the clods                                                   |
+| M3  | Bicycle         | 10 m/s          | 1.5 K | Z1     | Handlebars in the viewmodel when moving                                          |
+| M4  | Moped           | 16 m/s          | 40 K  | Z2     | A two-stroke buzz between the rows. Handlebars when moving                       |
+| M5  | Quad bike       | 25 m/s          | 1 M   | Z3     | Four fat tyres. Handlebars when moving                                           |
+| M6  | Off-road pickup | 35 m/s          | 20 M  | Z4     | A dusty four-by-four. A cab (dashboard, wheel, pillars) when moving              |
+| M7  | Blink beacons   | instant travel  | 3 B   | Z4     | `E` at an outpost or the base opens fast-travel targets; driving stays at 35 m/s |
+| M8  | Jetpack         | 70 m/s + flight | 10 B  | Z5     | Free flight, max altitude 300 m                                                  |
 
 Vehicle tools (T8–T10) use the player's movement speed. The cab is a visual layer, a deliberate simplification.
 
@@ -151,15 +151,15 @@ gone, so the next one costs that price again. Sell-back is not a trade (half the
 when the player has spent everything on workers and the owned zones are empty (docs/ECONOMY.md § 6). Sold units and
 refunded coins are counted in the lifetime statistics (`workersSold`, `refunded`), not in the earnings.
 
-| #   | Worker                   | Rate per unit | Base price | Unlock | Representation                                        |
-| --- | ------------------------ | ------------- | ---------- | ------ | ----------------------------------------------------- |
-| A1  | Day labourer (jornalero) | 4             | 150        | Z1     | Person on a ladder, picking                           |
-| A2  | Harvest crew (cuadrilla) | 120           | 15 K       | Z2     | Four people with poles and nets                       |
-| A3  | Mechanised team          | 4 K           | 750 K      | Z3     | Tractor with trunk shaker, plus a trailer             |
-| A4  | Cooperative contract     | 120 K         | 20 M       | Z4     | Convoys of tractors and straddle harvesters           |
-| A5  | Harvest robot            | 4 M           | 4 B        | Z5     | Six-legged walker with comb arms                      |
-| A6  | Drone hive               | 120 M         | 120 B      | Z5     | Hexagonal hive tower and a cloud of drones            |
-| A7  | Nanite bloom             | 500 M         | 10 T       | Z6     | A shimmering silver mist that flows across the canopy |
+| #   | Worker               | Rate per unit | Base price | Unlock | Representation                                        |
+| --- | -------------------- | ------------- | ---------- | ------ | ----------------------------------------------------- |
+| A1  | Day labourer         | 4             | 150        | Z1     | Person on a ladder, picking                           |
+| A2  | Harvest crew         | 120           | 15 K       | Z2     | Four people with poles and nets                       |
+| A3  | Mechanised team      | 4 K           | 750 K      | Z3     | Tractor with trunk shaker, plus a trailer             |
+| A4  | Cooperative contract | 120 K         | 20 M       | Z4     | Convoys of tractors and straddle harvesters           |
+| A5  | Harvest robot        | 4 M           | 4 B        | Z5     | Six-legged walker with comb arms                      |
+| A6  | Drone hive           | 120 M         | 120 B      | Z5     | Hexagonal hive tower and a cloud of drones            |
+| A7  | Nanite bloom         | 500 M         | 10 T       | Z6     | A shimmering silver mist that flows across the canopy |
 
 Phase 6 draws A5–A7 like the real crews, at the frontier trees nearest the player: a white six-legged robot with comb
 arms in the canopy, a hexagonal hive tower with 12 drones circling the tree's crown, and a drifting, breathing cloud

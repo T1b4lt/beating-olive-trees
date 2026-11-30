@@ -3,6 +3,7 @@
  * bottom left, coins and workers at the bottom right, the crosshair and its contextual prompt in the middle. It only
  * writes a {@link HudView} into the DOM; `game.ts` decides how often (about 10 Hz).
  */
+import { t } from '../i18n/i18n.ts';
 import { el, setText } from './dom.ts';
 import type { HudView } from './hud-view.ts';
 
@@ -26,7 +27,8 @@ export function createHud(root: HTMLElement): Hud {
   const top = el(doc, 'div', 'hud__top');
   const remaining = el(doc, 'div', 'hud__remaining');
   const remainingValue = el(doc, 'span', 'hud__remaining-value');
-  remaining.append(remainingValue, doc.createTextNode(' olives remaining'));
+  const remainingLabel = el(doc, 'span', 'hud__remaining-label');
+  remaining.append(remainingValue, doc.createTextNode(' '), remainingLabel);
   const zone = el(doc, 'div', 'hud__zone');
   const zoneBar = el(doc, 'div', 'hud__bar hud__bar--zone');
   const zoneFill = el(doc, 'div', 'hud__bar-fill');
@@ -70,6 +72,7 @@ export function createHud(root: HTMLElement): Hud {
     element,
     update: (view) => {
       setText(remainingValue, view.remaining);
+      setText(remainingLabel, t('hud.remaining'));
       setText(zoneLabel, view.zoneLabel);
       const zoneWidth = `${(view.zoneProgress * 100).toFixed(1)}%`;
       if (zoneWidth !== lastZoneWidth) zoneFill.style.width = lastZoneWidth = zoneWidth;

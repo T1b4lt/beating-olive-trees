@@ -86,7 +86,6 @@ describe('purchaseGaps', () => {
   const at = (timeS: number): BotResult['purchases'][number] => ({
     timeS,
     itemId: 'T2',
-    name: 'Vara',
     track: 'tool',
     price: 1,
     first: true,

@@ -276,13 +276,24 @@ export function createBase(options: BaseOptions): Base {
 }
 
 /**
- * Draws the shop's chalkboard ("La Tienda de la Cooperativa") on a canvas. Needs the DOM, so it lives here rather
- * than in the asset builders. `aspect` is width / height of the board.
+ * Draws the shop's chalkboard sign (`text`, the shop's name in the game language) on a canvas texture. Needs the DOM,
+ * so it lives here rather than in the asset builders. `aspect` is width / height of the board. Call
+ * {@link drawChalkboard} again to change the text (for example when the language changes).
  */
-export function createChalkboardTexture(aspect: number, doc: Document = document): CanvasTexture {
+export function createChalkboardTexture(aspect: number, text: string, doc: Document = document): CanvasTexture {
   const canvas = doc.createElement('canvas');
   canvas.width = 1024;
   canvas.height = Math.round(1024 / aspect);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  drawChalkboard(texture, text);
+  return texture;
+}
+
+/** Redraws the chalkboard texture made by {@link createChalkboardTexture} with a new `text`. */
+export function drawChalkboard(texture: CanvasTexture, text: string): void {
+  const canvas = texture.image;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const { width: w, height: h } = canvas;
@@ -295,7 +306,7 @@ export function createChalkboardTexture(aspect: number, doc: Document = document
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#F2EEE4';
     ctx.font = `italic 600 ${Math.round(h * 0.42)}px Georgia, 'Times New Roman', serif`;
-    ctx.fillText('La Tienda de la Cooperativa', w / 2, h * 0.52, w * 0.86);
+    ctx.fillText(text, w / 2, h * 0.52, w * 0.86);
     // Two little olives as a flourish.
     ctx.fillStyle = '#7E8F2F';
     ctx.beginPath();
@@ -306,8 +317,5 @@ export function createChalkboardTexture(aspect: number, doc: Document = document
     ctx.ellipse(w * 0.96, h * 0.5, h * 0.07, h * 0.1, -0.4, 0, Math.PI * 2);
     ctx.fill();
   }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+  texture.needsUpdate = true;
 }

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ZONES } from '../config/zones.ts';
+import { setLanguage } from '../i18n/i18n.ts';
 import { createSaveRecord } from '../persistence/save.ts';
 import { createInitialState } from '../sim/state.ts';
 import { createMemoryTreeStore } from '../world/memory-tree-store.ts';
@@ -13,6 +14,18 @@ import {
 } from './menus-view.ts';
 
 describe('menus-view', () => {
+  afterEach(() => setLanguage('en'));
+
+  it('follows the active language', () => {
+    setLanguage('es');
+    expect(formatSensitivity(0.75)).toBe('0,75×');
+    expect(qualityLabel('high')).toBe('Alta');
+    const store = createMemoryTreeStore(ZONES.map((z) => ({ trees: 1, olivesPerTree: z.olivesPerTree })));
+    const state = createInitialState();
+    state.owned.zones = 1;
+    expect(formatSaveSummary(createSaveRecord(state, store, null, 0))).toMatch(/^Z1 El Huerto de Atrás · 0s · quedan /);
+  });
+
   it('formats settings values cleanly', () => {
     expect(formatSensitivity(1)).toBe('1.00×');
     expect(formatSensitivity(0.75)).toBe('0.75×');

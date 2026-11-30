@@ -15,9 +15,10 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 5     | Real-world upgrades (Z1–Z4)           | `feat/phase-5-real-upgrades`    | ✅     |
 | 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ✅     |
 | 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ✅     |
-| 8     | Progression feel and the ending       | `feat/phase-8-ending`           | ⬜     |
-| 9     | Audio and juice                       | `feat/phase-9-audio-juice`      | ⬜     |
-| 10    | Balance, performance and release 1.0  | `feat/phase-10-release`         | ⬜     |
+| 8     | Internationalisation (EN/ES)          | `feat/phase-8-i18n`             | ✅     |
+| 9     | Progression feel and the ending       | `feat/phase-9-ending`           | ⬜     |
+| 10    | Audio and juice                       | `feat/phase-10-audio-juice`     | ⬜     |
+| 11    | Balance, performance and release 1.0  | `feat/phase-11-release`         | ⬜     |
 
 Each phase's **definition of done** always includes: `just check` passes, the hooks pass, docs are updated, the
 items here are ticked, and the PR is approved by the supervisor.
@@ -189,12 +190,36 @@ Goal: the absurd second half of the game.
 - [x] Title screen: Continue, New Game (with confirmation), Settings, Credits
 - [x] Pause menu (`Esc`): resume, settings, save, export, import, quit to title
 - [x] Settings: sensitivity, invert Y, FOV, volumes, graphics preset, short-number mode, applied live and persisted
-      (volumes are stored and shown in the menu; there is no audio yet, so they take effect with Phase 9)
+      (volumes are stored and shown in the menu; there is no audio yet, so they take effect with Phase 10)
 - [x] Round-trip and corrupt-save tests
 
 **Done when** reloading the page in any zone restores the exact state, and import/export works across browsers.
 
-## Phase 8 — Progression feel and the ending
+## Phase 8 — Internationalisation (EN/ES)
+
+Goal: the whole game in English and Spanish, chosen in the settings and switched live. Added before the remaining
+phases so every new text from Phase 9 on is written once per language from the start.
+
+- [x] `src/i18n/`: typed catalogues (`messages.en.ts` is the reference shape, `messages.es.ts` must match it),
+      `t(key, params)` with `{placeholder}` filling, typed `MessageKey`s, active language and change listeners
+- [x] Display texts moved out of `config/`: item names and flavour lines, zone names and milestone toasts are looked
+      up by id (`itemName`, `zoneName`, `milestoneText`); `config/` keeps ids and numbers only
+- [x] One language per name: no Spanish terms in brackets in English names, and the reverse (`Day labourer` /
+      `Jornalero`, `Wooden beating pole` / `Vara de madera`, `The Farmhouse Estate` / `La Finca del Cortijo`,
+      `The Cooperative Shop` / `La Tienda de la Cooperativa`)
+- [x] Every UI text translated: HUD, prompts, shop, toasts, title and pause menus, settings, credits, grove map,
+      fast-travel list, save indicator, loading screen, import/export messages, the shop's chalkboard sign, the page
+      title and `<html lang>`
+- [x] Locale number formats: separators and short suffixes per language (`1.25 M` / `1,25 M`, `12.0 B` /
+      `12,0 mil M`, `1.00 T` / `1,00 B`)
+- [x] `language` setting (Settings → Language), persisted; the first launch follows the browser's language
+- [x] Live switching: static labels marked with `translated()` are rewritten, views recomputed
+- [x] Tests: catalogue completeness against `config/`, matching placeholders, no mixed-language names, Spanish views,
+      number styles, language detection
+
+**Done when** every text the player sees switches between English and Spanish from the settings, without reload.
+
+## Phase 9 — Progression feel and the ending
 
 - [ ] Time of day driven by progress (dawn → golden sunset)
 - [ ] Milestone toasts and zone-completion celebrations
@@ -204,7 +229,7 @@ Goal: the absurd second half of the game.
 
 **Done when** finishing the game triggers the full ending and shows correct statistics.
 
-## Phase 9 — Audio and juice
+## Phase 10 — Audio and juice
 
 - [ ] `audio/audio.ts`: WebAudio graph, master/SFX/music buses tied to settings
 - [ ] Procedural SFX: olive pop, rake scrape, pole thwack, comb buzz, shaker rumble, hopper pour, coins, purchase,
@@ -216,7 +241,7 @@ Goal: the absurd second half of the game.
 
 **Done when** every interaction has audio-visual feedback and all volumes respect the settings.
 
-## Phase 10 — Balance, performance and release 1.0
+## Phase 11 — Balance, performance and release 1.0
 
 - [ ] At least 3 full blind playtests; record times per zone; target 80–110 min
 - [ ] Tune `config/` from the playtest data and the simulator; update `UPGRADES.md` and `ECONOMY.md`
