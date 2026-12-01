@@ -236,6 +236,7 @@ export const EN = {
     musicVolume: 'Music & ambient',
     quality: 'Graphics preset',
     shortNumbers: 'Short numbers (1.2 T)',
+    reduceMotion: 'Reduce motion (no screen shake or camera bob)',
     reset: 'Reset defaults',
     reloadForAa: 'Antialiasing changes take effect on reload.',
     defaultsRestored: 'Defaults restored.',

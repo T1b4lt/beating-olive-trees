@@ -240,6 +240,7 @@ describe('persistence/save', () => {
         quality: 'ultra',
         shortNumbers: true,
         language: 'klingon',
+        reduceMotion: 'please',
       }),
     ).toEqual({
       sensitivity: 3,
@@ -251,7 +252,9 @@ describe('persistence/save', () => {
       quality: 'medium',
       shortNumbers: true,
       language: 'en',
+      reduceMotion: false,
     });
     expect(sanitizeSettings({ language: 'ES' }).language).toBe('es');
+    expect(sanitizeSettings({ reduceMotion: true }).reduceMotion).toBe(true);
   });
 });
