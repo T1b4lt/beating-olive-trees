@@ -298,6 +298,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
   };
 
   const shortNumbersCtrl = makeToggle('settings.shortNumbers', (shortNumbers) => applyPatch({ shortNumbers }));
+  const reduceMotionCtrl = makeToggle('settings.reduceMotion', (reduceMotion) => applyPatch({ reduceMotion }));
 
   settingsForm.append(
     languageRow,
@@ -309,6 +310,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     musicCtrl.row,
     qualityRow,
     shortNumbersCtrl.row,
+    reduceMotionCtrl.row,
   );
 
   const settingsFooter = el(doc, 'div', 'menu__row');
@@ -343,6 +345,7 @@ export function createMenus(root: HTMLElement, handlers: MenuHandlers): Menus {
     syncLanguageButtons(s.language);
     syncQualityButtons(s.quality);
     shortNumbersCtrl.sync(s.shortNumbers);
+    reduceMotionCtrl.sync(s.reduceMotion);
   };
 
   const renderView = (): void => {

@@ -237,6 +237,7 @@ export const ES: Messages = {
     musicVolume: 'Música y ambiente',
     quality: 'Calidad gráfica',
     shortNumbers: 'Números cortos (1,2 B)',
+    reduceMotion: 'Reducir movimiento (sin temblor de pantalla ni balanceo de cámara)',
     reset: 'Restablecer valores',
     reloadForAa: 'Los cambios de antialiasing se aplican al recargar.',
     defaultsRestored: 'Valores por defecto restablecidos.',

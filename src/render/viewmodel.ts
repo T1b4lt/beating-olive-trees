@@ -345,6 +345,11 @@ export interface ViewmodelFrame {
   readonly lookDy: number;
   /** Whether the tool is harvesting right now (plays the use loop). */
   readonly using: boolean;
+  /**
+   * How much the hands bob and sway with walking, looking and riding: 1 normally, 0 with "Reduce motion" (the
+   * tool-use loops still play: they show what the tool does).
+   */
+  readonly motion?: number;
 }
 
 /** The overlay pass. */
@@ -358,6 +363,11 @@ export interface Viewmodel {
   readonly setRide: (movementIndex: number) => void;
   /** The tool model equipped right now. */
   readonly tool: () => ToolModel;
+  /**
+   * Use loops played so far, as a running count (2.5 is halfway through the third swing). It drops back to 0 when the
+   * tool rests. The game plays a tool's beat (its sound, its hit) each time it crosses a whole number.
+   */
+  readonly actionLoops: () => number;
   /** The rig on screen right now (`tool:<model>` or `ride:<model>`). */
   readonly shown: () => string;
   /** How far the camera is lifted above the eyes (the straddle harvester's high cab), eased, in metres. */
@@ -538,10 +548,11 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
       timeS += dt;
       walkPhase += frame.speed * dt * WALK_PHASE_PER_M;
       // Ease the bob amplitude in and out so stopping does not snap the hands.
-      const speedFactor = Math.min(frame.speed / Math.max(frame.maxSpeed, 1e-6), 1);
+      const motion = Math.min(Math.max(frame.motion ?? 1, 0), 1);
+      const speedFactor = Math.min(frame.speed / Math.max(frame.maxSpeed, 1e-6), 1) * motion;
       const targetBob = frame.grounded ? speedFactor : 0;
       bob += (targetBob - bob) * (1 - Math.exp(-8 * dt));
-      sway = swayStep(sway, frame.lookDx, frame.lookDy, dt);
+      sway = swayStep(sway, frame.lookDx * motion, frame.lookDy * motion, dt);
       // Ease the use loop in and out; keep the phase running so a short pause does not restart it.
       actionAmount += ((frame.using ? 1 : 0) - actionAmount) * (1 - Math.exp(-10 * dt));
       if (actionAmount > 0.01) actionPhase += dt * ACTION_RATE_HZ[model] * Math.PI * 2;
@@ -612,6 +623,7 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
       ride = rideModelFor(movementIndex);
     },
     tool: () => model,
+    actionLoops: () => actionPhase / (Math.PI * 2),
     shown: () => swap.shown,
     eyeLift: () => lift,
     applyLighting: (sample) => {

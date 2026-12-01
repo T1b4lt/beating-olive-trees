@@ -69,6 +69,8 @@ export interface Settings {
   shortNumbers: boolean;
   /** Language of every text in the game (`en`, `es`). */
   language: Language;
+  /** Reduce motion: no screen shake, no camera bob, calmer pop-ups (accessibility). */
+  reduceMotion: boolean;
 }
 
 /** Allowed numeric ranges for settings sliders and validation. */
@@ -89,6 +91,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   quality: DEFAULT_QUALITY,
   shortNumbers: false,
   language: DEFAULT_LANGUAGE,
+  reduceMotion: false,
 };
 
 function clampRange(value: unknown, min: number, max: number, fallback: number): number {
@@ -137,5 +140,6 @@ export function sanitizeSettings(input: unknown): Settings {
     quality: parseQuality(qualityRaw),
     shortNumbers: parseBool(raw.shortNumbers, DEFAULT_SETTINGS.shortNumbers),
     language: parseLanguage(raw.language),
+    reduceMotion: parseBool(raw.reduceMotion, DEFAULT_SETTINGS.reduceMotion),
   };
 }

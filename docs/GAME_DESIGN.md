@@ -341,7 +341,7 @@ so a burst of olives never jolts it.
    trees and olives counted, "The whole grove, harvested in {time}.", and "Well… almost. Grandpa's Tree kept one
    back." A single olive is left on Grandpa's Tree, a deliberate exception that does not count: it hangs at hand
    height on the side facing the courtyard and glows softly. The player lands 2 m from it with bare hands, and a
-   prompt invites them to pick it by hand as the last action (the original "pop" sound comes with Phase 10).
+   prompt invites them to pick it by hand as the last action, with the original "pop" sound and a bell that rings on.
 3. **Final statistics screen**, three seconds after the pick: total time, olives harvested, tonnes of olives, litres
    of oil (_6.2 trillion olives ≈ 24.8 million tonnes ≈ 3.1 billion litres_), coins earned, tools bought (of 14),
    workers hired, purchases, distance travelled.
@@ -358,6 +358,7 @@ so a burst of olives never jolts it.
 - Autosave every 15 seconds and on visibility change. Manual save, export/import as a file, new game with
   confirmation.
 - Optional "Show numbers in short form" (1.2 T instead of full digits).
+- "Reduce motion": no screen shake, no camera bob, calmer pop-ups (Phase 10).
 
 ## 12. Out of scope (v1)
 

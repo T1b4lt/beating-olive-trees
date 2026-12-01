@@ -108,6 +108,7 @@ src/
 │   ├── scenery.ts          # Z1 well and field walls, Z2 chapel (static), Z4 terrace walls (instanced, streamed)
 │   ├── ending-camera.ts    # The ending's camera flight (pure): rise, aerial view, descent to Grandpa's Tree
 │   ├── last-olive.ts       # The last olive on Grandpa's Tree: its spot, the landing pose, the pick test, the mesh
+│   ├── screen-shake.ts     # Trauma-based camera shake for the heavy tools (Phase 10)
 │   └── effects.ts          # Particles: pops, picks, falling olives, pour streams
 ├── assets/                 # Procedural geometry builders (seeded, pure functions → geometry)
 │   ├── geometry.ts         # Shared helpers: non-indexed coloured parts, jitter, merge, smoke-test checks
@@ -134,14 +135,24 @@ src/
 │   ├── dom.ts              # Tiny DOM helpers
 │   ├── stats-overlay.ts  stats-view.ts # The statistics overlay (Tab) + its pure lines (also the final screen's)
 │   ├── celebration.ts      # Zone-completion banner and its pure text
+│   ├── number-pops.ts      # "+12" pops near the crosshair for olives, stored loads and coins (Phase 10)
 │   ├── ending.ts  ending-view.ts # The ending's captions, final statistics screen and credits + the timed captions
 │   └── styles.css          # (today: src/style.css)
 ├── i18n/                   # Languages (Phase 8): English and Spanish catalogues, active language, t()
 │   ├── i18n.ts             # setLanguage(), t(key, params), itemName(), zoneName(), milestoneText(), number styles
 │   ├── messages.en.ts      # English catalogue: the reference shape (`Messages`)
 │   └── messages.es.ts      # Spanish catalogue, typed as `Messages` (same keys, checked by tsc)
-├── audio/
-│   └── audio.ts            # WebAudio: procedural SFX and ambient layers
+├── audio/                  # Phase 10: everything procedural, no audio files
+│   ├── audio.ts            # The WebAudio graph: buses, unlock, voice cap, music scheduler, per-frame update
+│   ├── mix.ts              # Bus gains from the volume settings; ambient levels from the game's situation (pure)
+│   ├── sfx.ts              # One-shot recipes: olive pop, thwack, coins, purchase, fanfare, UI click…
+│   ├── layers.ts           # Sustained loops (comb, shaker, swarm, beam, hum, jetpack) and ambient beds
+│   ├── synth.ts            # Building blocks: enveloped tone, filtered noise burst, sample playback
+│   ├── samples.ts          # White/pink noise and Karplus-Strong plucked strings (pure Float32Arrays)
+│   ├── music.ts            # The generative guitar loop over the Andalusian cadence (pure)
+│   ├── tool-sounds.ts      # Each tool's beat and loop; beat counting (pure)
+│   ├── throttle.ts         # Per-sound rate limits (pure)
+│   └── fake-audio-context.ts # A recording AudioContext stand-in for tests
 └── persistence/
     ├── save.ts             # Versioned SaveRecord, migration chain, validation, gzip trees, .bot-save export/import
     └── storage.ts          # localStorage + IndexedDB adapters and debounced/serialised autosave scheduler
@@ -625,3 +636,34 @@ del Cortijo`); no translation in brackets.
   (`pickLastOlive`). Three seconds later the `final` screen opens (`ui/ending.ts`): the final statistics, then the
   credits, then the title, where Continue shows "Completed in …". A completed save keeps the empty grove to walk in;
   if the last olive was not picked yet, it still waits there, and a toast says so.
+
+## 15. Audio and juice (Phase 10)
+
+- **No audio files.** Every sound is synthesised in WebAudio from oscillators, filtered noise and Karplus-Strong
+  plucked strings (`audio/`). The graph is `SFX bus + music bus → master → compressor → speakers`; the buses follow
+  the three volume sliders through a squared curve (`volumeGain`), and the pause screen ducks the master to 35 %.
+  The music bus also carries the ambient beds ("Music & ambient" in the settings).
+- **Unlocking.** Browsers only start audio after a user gesture: `game.ts` calls `audio.unlock()` on the first
+  `pointerdown` or `keydown`, which creates the `AudioContext`. Before that, and on browsers without WebAudio, every
+  audio call is a no-op. A hidden tab suspends the context.
+- **What drives the sounds.** Simulation events (`deposited`, `sold`, `purchase`, `equipped`, `milestone`,
+  `zoneCompleted`, `lastOlivePicked`) play one-shots; the tools play on their **beat**: the viewmodel exposes its
+  use-loop count (`actionLoops`) and every loop crossed at half a swing (the furthest reach) plays the tool's beat
+  sound, jolts the trees it hits (`treeShakes.kick`) and adds screen-shake trauma for the heavy tools. Sustained tool
+  sounds (`comb`, `shaker`, `swarm`, `beam`, the fantasy hum, the jetpack) are always-running loops whose gain
+  follows the frame (`loopLevels`). Behind the shop, the map, the fast-travel list and the statistics (the `overlay`
+  audio scene) the ambience goes on but the tool loops and the jetpack fall silent. Each sound is rate-limited (`throttle.ts`) and at most 32 one-shots play at once.
+- **Ambient** (`ambientMix`): wind always (stronger in the air), birds fading out with the harvest progress and gone
+  at the end, distant tractors with real crews and a machine hum with the fantasy crews (louder near the worker
+  frontier), and the music. The ending's flight is the world gone quiet: wind and music only.
+- **Music** (`audio/music.ts`): the Andalusian cadence (Am–G–F–E, two bars each) at 72 BPM as eighth-note
+  arpeggios picked per bar by a seeded generator, a bass note on every downbeat and a soft triangle pad on each
+  chord. `audio.ts` schedules it 0.3 s ahead on the context clock, so frame hiccups never shift the beat.
+- **Juice.** Screen shake rotates the camera only (`render/screen-shake.ts`: trauma², at most 2°), so the aim and the
+  movement are untouched. Number pops sum the 20 Hz harvests and pop at most every 0.35 s per kind; what comes in behind an overlay (a
+  sale in the shop) pops when the player is back in play. Better tools
+  pour a thicker olive stream (`streamDensity`). A purchase bounces the bought card and makes the shop panel glow.
+- **Reduce motion** (Settings) turns off the screen shake, the hands' walk bob and look sway (`motion: 0` in the
+  viewmodel frame), the pops' jump and the card's bounce. The tool-use animations stay: they show what the tool does.
+- **Tests** run the recipes and layers against `fake-audio-context.ts`, which checks the rules browsers enforce
+  (no exponential ramp to 0, one start per source, no stop before start).

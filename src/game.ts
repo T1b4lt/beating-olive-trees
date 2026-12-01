@@ -25,6 +25,9 @@
  */
 import { Color, MeshStandardMaterial, PerspectiveCamera, type Vector3 } from 'three';
 import { SHOP_SIGN_SIZE } from './assets/buildings.ts';
+import { createAudio } from './audio/audio.ts';
+import type { AudioScene } from './audio/mix.ts';
+import { beatsBetween, TOOL_SOUNDS } from './audio/tool-sounds.ts';
 import { OLIVE_COLORS } from './assets/olive.ts';
 import { CARRYING, PIPELINE_MIN_ZONE } from './config/carrying.ts';
 import { SIM_HZ } from './config/constants.ts';
@@ -69,7 +72,7 @@ import { BASE_BEACON, HOPPER_MOUTH, INTERACTION_SPOTS, SPAWN } from './render/ba
 import { createBeacons } from './render/beacons.ts';
 import { countMismatchedTexels, createCanopyMap } from './render/canopy-map.ts';
 import { createCanopyRefresher } from './render/canopy-refresh.ts';
-import { createEffects } from './render/effects.ts';
+import { createEffects, streamDensity } from './render/effects.ts';
 import {
   aerialPose,
   endingCameraAt,
@@ -92,7 +95,8 @@ import { createTerrain } from './render/terrain.ts';
 import { sampleTimeOfDay, TIME_OF_DAY_KEYFRAMES } from './render/time-of-day.ts';
 import { createTreeCatalog } from './render/tree-catalog.ts';
 import { createTreeDepthMaterial, createTreeLayer, createTreeMaterial } from './render/trees.ts';
-import { createTreeShakes, TOOL_SHAKE } from './render/tree-shake.ts';
+import { createScreenShake, SCREEN_SHAKE } from './render/screen-shake.ts';
+import { createTreeShakes, KICK_FACTOR, TOOL_SHAKE } from './render/tree-shake.ts';
 import { createViewmodel } from './render/viewmodel.ts';
 import { createWalls } from './render/walls.ts';
 import { createSimContext, type SimContext } from './sim/context.ts';
@@ -117,6 +121,7 @@ import { travelKey, travelWheel } from './ui/fast-travel-view.ts';
 import { createGroveMap } from './ui/grove-map.ts';
 import { GROVE_MAP_MIN_ZONE, mapAvailable } from './ui/grove-map-view.ts';
 import { createHud } from './ui/hud.ts';
+import { createNumberPops, createPopAccumulator } from './ui/number-pops.ts';
 import { hudView } from './ui/hud-view.ts';
 import { createMenus } from './ui/menus.ts';
 import { exportFilename, formatSaveSummary } from './ui/menus-view.ts';
@@ -140,10 +145,6 @@ import { PIPELINE_INLET_COLLIDER_M, pipelineInlets } from './world/pipeline.ts';
 
 /** How often the HUD (and the open shop) refresh, in seconds: about 10 Hz. */
 const HUD_INTERVAL_S = 0.1;
-
-/** Most olives flying from a tree to the player (or falling to the ground) per frame, so fast tools do not flood the
- * particle pool. */
-const MAX_PICKS_PER_FRAME = 4;
 
 /** How long a harvested tree keeps shaking after each harvest step, in seconds. */
 const SHAKE_HOLD_S = 0.15;
@@ -200,6 +201,26 @@ const LAST_PICK_ANIM_S = 0.6;
 
 /** The sun's azimuth at the golden hour: the ending's aerial view looks towards it. */
 const SUNSET_AZIMUTH_DEG = TIME_OF_DAY_KEYFRAMES[TIME_OF_DAY_KEYFRAMES.length - 1]?.sunAzimuthDeg ?? 250;
+
+/** Most trees a hit jolts at once (the cone tool works on three). */
+const MAX_KICKED_TREES = 3;
+
+/** Workers A1–A4 are real crews (tractors); A5–A7 are the fantasy and sci-fi ones (machines). */
+const REAL_WORKER_TYPES = 4;
+
+/** The screen the audio plays under, for each game mode. */
+const AUDIO_SCENES: Readonly<Record<GameMode, AudioScene>> = {
+  start: 'title',
+  playing: 'play',
+  shop: 'overlay',
+  resuming: 'overlay',
+  paused: 'paused',
+  map: 'overlay',
+  travel: 'overlay',
+  stats: 'overlay',
+  cinematic: 'cinematic',
+  final: 'final',
+};
 
 /** The camera's near plane at the player's eyes, in metres. */
 const EYE_NEAR_M = 0.15;
@@ -606,6 +627,30 @@ export function createGame(options: GameOptions): Game {
   const saveIndicator = createSaveIndicator(uiRoot);
   const statsOverlay = createStatsOverlay(uiRoot);
   const celebration = createCelebration(uiRoot);
+  const numberPops = createNumberPops(uiRoot, fxRng);
+  const popSums = createPopAccumulator();
+  const screenShake = createScreenShake();
+
+  // Audio (Phase 10): browsers start sound only after a user gesture, so the first click or key press unlocks it.
+  const audio = createAudio({ seed });
+  const unlockAudio = (): void => audio.unlock();
+  window.addEventListener('pointerdown', unlockAudio, true);
+  window.addEventListener('keydown', unlockAudio, true);
+  /** Menu and shop buttons, toggles and sliders tick (the SFX slider then also lets the player hear its level). */
+  const onUiInput = (event: Event): void => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    if (event.type === 'click' && target.closest('button')) audio.play('ui-click');
+    else if (event.type === 'change' && target.closest('input')) audio.play('ui-click');
+  };
+  uiRoot.addEventListener('click', onUiInput);
+  uiRoot.addEventListener('change', onUiInput);
+  /** "Reduce motion": calm number pops and no bouncing flourish (the shake and the bob are read every frame). */
+  const applyReduceMotion = (): void => {
+    numberPops.setCalm(state.settings.reduceMotion);
+    document.documentElement.classList.toggle('reduce-motion', state.settings.reduceMotion);
+  };
+  applyReduceMotion();
   /** Follows the game language outside the overlays: the page language and title, the shop sign and the HUD. */
   const syncLanguage = (): void => {
     document.documentElement.lang = state.settings.language;
@@ -650,6 +695,7 @@ export function createGame(options: GameOptions): Game {
     state.settings = next;
     storage.saveSettings(next);
     setLanguage(next.language);
+    applyReduceMotion();
     if (camera.fov !== next.fov) {
       camera.fov = next.fov;
       camera.updateProjectionMatrix();
@@ -680,6 +726,7 @@ export function createGame(options: GameOptions): Game {
     resetEnding();
     applyTimeOfDay(targetTimeOfDay());
     setLanguage(state.settings.language);
+    applyReduceMotion();
     if (camera.fov !== state.settings.fov) {
       camera.fov = state.settings.fov;
       camera.updateProjectionMatrix();
@@ -858,6 +905,7 @@ export function createGame(options: GameOptions): Game {
   });
 
   const onVisibilityChange = (): void => {
+    audio.setHidden(document.visibilityState === 'hidden');
     if (document.visibilityState === 'hidden' && mode !== 'start') {
       void autosaver.flush();
     }
@@ -962,7 +1010,10 @@ export function createGame(options: GameOptions): Game {
     }
     if (action.type === 'go') {
       const site = beacons[action.index];
-      if (site) teleport(site.x, site.z, site.yaw);
+      if (site) {
+        teleport(site.x, site.z, site.yaw);
+        audio.play('teleport');
+      }
     }
     setMode('close-travel');
   };
@@ -986,18 +1037,21 @@ export function createGame(options: GameOptions): Game {
   let autoFxS = AUTO_DEPOSIT_FX_S;
   let pourTarget: Vec3 = HOPPER_MOUTH;
   const unsubscribers = [
-    ctx.events.on('harvested', ({ trees: harvested }) => {
+    ctx.events.on('harvested', ({ amount, trees: harvested }) => {
+      popSums.add('olives', amount);
       const equipped = itemAt(TOOLS, state.owned.equippedTool);
       // Area and zone tools get their shakes and falling olives from the area effects, never from per-tree events.
       if (equipped.targeting.mode === 'area' || equipped.targeting.mode === 'zone') return;
       // Hands and the rake pick olives into the load; beating and shaking tools make them rain onto the ground.
       const beating = equipped.usesNets;
       const sway = TOOL_SHAKE[viewmodel.tool()];
+      // Better tools pour a thicker stream of olives off the tree.
+      const stream = streamDensity(state.owned.equippedTool);
       for (const tree of harvested) {
         const x = layout.positions[tree.treeId * 2] ?? 0;
         const z = layout.positions[tree.treeId * 2 + 1] ?? 0;
         if (tree.treeId !== 0) treeShakes.shake(tree.treeId, x, z, sway, SHAKE_HOLD_S);
-        for (let i = 0; i < Math.min(tree.amount, 2) && picksThisFrame < MAX_PICKS_PER_FRAME; i++) {
+        for (let i = 0; i < Math.min(tree.amount, stream.perTree) && picksThisFrame < stream.perFrame; i++) {
           const from = olives.visibleOlive(tree.treeId, fxRng());
           if (!from) continue;
           if (beating) effects.fall(from, heightAt(from.x, from.z) + 0.05, effectColor());
@@ -1007,23 +1061,38 @@ export function createGame(options: GameOptions): Game {
       }
     }),
     ctx.events.on('deposited', ({ amount, auto }) => {
+      popSums.add('stored', amount);
       if (!auto) {
         effects.pour(handPosition(), pourTarget, Math.min(48, Math.max(6, Math.round(amount / 4))));
+        audio.play('hopper-pour', { amount: Math.log10(Math.max(amount, 1)) / 8 });
         return;
       }
       // The pipeline and the pocket sack whisk the load away at the hip, a few olives at a time.
       if (autoFxS < AUTO_DEPOSIT_FX_S) return;
       autoFxS = 0;
+      audio.play('hopper-pour', { amount: 0, gain: 0.35, pitch: 1.3 });
       const hand = handPosition();
       const hip = { x: player.x, y: player.y + 0.9, z: player.z };
       for (let i = 0; i < 3; i++) effects.pick({ ...hand, y: hand.y + 0.1 * i }, hip, effectColor());
     }),
-    ctx.events.on('equipped', ({ toolIndex }) => viewmodel.setTool(toolIndex)),
+    ctx.events.on('sold', ({ coins, auto }) => {
+      popSums.add('coins', coins);
+      // A bigger sale clinks more coins; the weighbridge's steady sales clink softly.
+      audio.play('coins', { amount: Math.log10(Math.max(coins, 1)) / 10, gain: auto ? 0.4 : 1 });
+    }),
+    ctx.events.on('equipped', ({ toolIndex }) => {
+      viewmodel.setTool(toolIndex);
+      audio.play('equip');
+    }),
     ctx.events.on('purchase', (payload) => {
       showToast({ type: 'purchase', payload });
+      audio.play('purchase');
       autosaver.schedule();
     }),
-    ctx.events.on('workerSold', () => autosaver.schedule()),
+    ctx.events.on('workerSold', ({ refund }) => {
+      audio.play('coins', { amount: Math.log10(Math.max(refund, 1)) / 10 });
+      autosaver.schedule();
+    }),
     ctx.events.on('zoneCompleted', ({ zone }) => {
       canopyFlush = true;
       // The last zone of all: the ending takes over.
@@ -1032,8 +1101,12 @@ export function createGame(options: GameOptions): Game {
       if (!view) return;
       celebration.show(view);
       celebrate();
+      audio.play('zone-fanfare');
     }),
-    ctx.events.on('milestone', (payload) => showToast({ type: 'milestone', payload })),
+    ctx.events.on('milestone', (payload) => {
+      showToast({ type: 'milestone', payload });
+      audio.play('milestone');
+    }),
     ctx.events.on('gameCompleted', () => {
       canopyFlush = true;
       void autosaver.flush();
@@ -1042,6 +1115,7 @@ export function createGame(options: GameOptions): Game {
     ctx.events.on('lastOlivePicked', () => {
       lastOlive.setVisible(false);
       effects.pick(lastOlive.spot.position, handPosition(), new Color(OLIVE_COLORS.ripe));
+      audio.play('last-pop');
       pickAnimS = LAST_PICK_ANIM_S;
       finalDelayS = FINAL_SCREEN_DELAY_S;
       void autosaver.flush();
@@ -1209,6 +1283,8 @@ export function createGame(options: GameOptions): Game {
   /** The olive pool's trees, nearest to the player first (also the area effects' candidate sites). */
   let oliveTreeIds: number[] = [];
   let lastAim: ReturnType<typeof resolveTargets> = { treeIds: [], aimed: null, area: null };
+  /** The viewmodel's use-loop count last frame: each whole loop crossed is a beat (a hit, its sound). */
+  let lastActionLoops = 0;
 
   /** Puts the camera at the player's eyes and fits the fog and the far plane to the height above the ground. */
   const syncCamera = (): Vector3 => {
@@ -1301,6 +1377,67 @@ export function createGame(options: GameOptions): Game {
     else if (spot === 'beacon') openTravel();
   };
 
+  /** Tilts the camera by the screen shake (rotation only: the aim and the movement do not move). */
+  const applyScreenShake = (): void => {
+    // Only in play: an overlay or the pause opened mid-shake shows a level camera on its very first frame.
+    if (mode !== 'playing' || state.settings.reduceMotion || screenShake.trauma() <= 0) return;
+    const offset = screenShake.offset();
+    camera.rotation.set(player.pitch + offset.pitch, player.yaw + offset.yaw, offset.roll);
+    camera.updateMatrixWorld();
+  };
+
+  /**
+   * The tool's beats: each loop of the use animation, at the height of the swing, plays the tool's sound, jolts the
+   * trees it hits and shakes the screen for the heavy tools.
+   */
+  const playToolBeats = (targets: readonly number[], harvesting: boolean): void => {
+    const loops = viewmodel.actionLoops();
+    // Half a loop in: the swing's furthest reach, where the pole meets the branches.
+    const beats = beatsBetween(lastActionLoops + 0.5, loops + 0.5);
+    lastActionLoops = loops;
+    if (beats === 0 || mode !== 'playing') return;
+    const model = viewmodel.tool();
+    const sound = TOOL_SOUNDS[model].beat;
+    const equipped = itemAt(TOOLS, state.owned.equippedTool);
+    const area = equipped.targeting.mode === 'area' || equipped.targeting.mode === 'zone';
+    for (let b = 0; b < beats; b++) {
+      if (sound) audio.play(sound, { pitch: 0.94 + fxRng() * 0.12 });
+      screenShake.kick(state.settings.reduceMotion ? 0 : SCREEN_SHAKE[model].perBeat);
+      if (!harvesting || area) continue;
+      for (const id of targets.slice(0, MAX_KICKED_TREES)) {
+        if (id === 0) continue;
+        const x = layout.positions[id * 2] ?? 0;
+        const z = layout.positions[id * 2 + 1] ?? 0;
+        treeShakes.kick(id, x, z, TOOL_SHAKE[model] * KICK_FACTOR);
+      }
+    }
+  };
+
+  /** Feeds the audio the screen, the volumes, the tool and the ambient situation. */
+  const updateAudio = (dtS: number, harvesting: boolean): void => {
+    const workers = state.owned.workers;
+    const frontier = Math.min(state.workerFrontier, layout.treeCount - 1);
+    const fx = layout.positions[frontier * 2] ?? 0;
+    const fz = layout.positions[frontier * 2 + 1] ?? 0;
+    const airborne = tuning.flight !== null && !player.grounded && hoverHeight <= 0;
+    audio.update({
+      dtS,
+      scene: AUDIO_SCENES[mode],
+      settings: state.settings,
+      ambient: {
+        progress: timeOfDay,
+        completed: state.completedAt !== null,
+        realWorkers: workers.slice(0, REAL_WORKER_TYPES).some((n) => n > 0),
+        fantasyWorkers: workers.slice(REAL_WORKER_TYPES).some((n) => n > 0),
+        frontierDistanceM: Math.hypot(player.x - fx, player.z - fz),
+        altitudeM: camera.position.y - heightAt(camera.position.x, camera.position.z),
+      },
+      tool: viewmodel.tool(),
+      using: harvesting,
+      jet: airborne ? (player.vy > 0 ? 1 : 0.35) : 0,
+    });
+  };
+
   const frame = (nowMs: number): void => {
     if (!running) return;
     const frameStart = performance.now();
@@ -1367,6 +1504,7 @@ export function createGame(options: GameOptions): Game {
     if (active) addDistance(state, Math.hypot(player.x - before.x, player.z - before.z));
     let eye = syncCamera();
     if (mode === 'cinematic') eye = flyEndingCamera(dtS);
+    else applyScreenShake();
     sky.follow(eye);
     stepTimeOfDay(dtS);
 
@@ -1394,6 +1532,10 @@ export function createGame(options: GameOptions): Game {
       oliveWaiting &&
       canPickLastOlive(eye, lookDirection(player.yaw, player.pitch), lastOlive.spot.position);
     if (aimingAtLastOlive && usingTool) pickLastOlive(ctx);
+    // Something refuses the harvest (the load is full, the land is not owned): a dull thunk while the button is held.
+    if (mode === 'playing' && usingTool && aimingAtTree && aimBlock !== null && !aimingAtLastOlive) {
+      audio.play('blocked');
+    }
     if (mode === 'playing' && oliveWaiting && !lastOliveHinted) {
       lastOliveHinted = true;
       toasts.show({ text: t('toasts.lastOlive'), tone: 'milestone' });
@@ -1463,6 +1605,8 @@ export function createGame(options: GameOptions): Game {
         : [],
     });
     for (const olive of popped.slice(0, MAX_POPS_PER_FRAME)) effects.pop(olive.position, olive.normal, olive.color);
+    // The olives coming off the nearest trees pop softly (rate-limited in the audio).
+    if (popped.length > 0 && mode === 'playing') audio.play('olive-pop', { gain: 0.3 });
     effects.update(dtS);
     beaconLayer.update(dtS);
     treeShakes.update(dtS);
@@ -1500,7 +1644,17 @@ export function createGame(options: GameOptions): Game {
       lookDx: look.dx,
       lookDy: look.dy,
       using: harvesting || pickAnimS > 0,
+      motion: state.settings.reduceMotion ? 0 : 1,
     });
+    playToolBeats(targets, harvesting);
+    screenShake.update(
+      dtS,
+      harvesting ? SCREEN_SHAKE[viewmodel.tool()].sustained : 0,
+      !state.settings.reduceMotion && mode === 'playing',
+    );
+    // Outside play (the shop, the map, the statistics) the sums keep growing and pop when the player is back.
+    if (mode === 'playing') for (const pop of popSums.tick(dtS)) numberPops.show(pop.kind, pop.amount);
+    updateAudio(dtS, harvesting);
     groveMap.update(dtS);
 
     // HUD and the open shop, about 10 times a second.
@@ -1566,6 +1720,12 @@ export function createGame(options: GameOptions): Game {
       running = false;
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('pointerdown', unlockAudio, true);
+      window.removeEventListener('keydown', unlockAudio, true);
+      uiRoot.removeEventListener('click', onUiInput);
+      uiRoot.removeEventListener('change', onUiInput);
+      audio.dispose();
+      numberPops.dispose();
       document.removeEventListener('visibilitychange', onVisibilityChange);
       autosaver.dispose();
       unsubscribeLock();
