@@ -145,6 +145,9 @@ Phase 6 builds T11–T15 (`assets/tools.ts`, `buildToolGlow` for the glowing par
   beam a pair of open cylinders fading upwards (additive, cyan), the swarm 40 instanced quad-drones, the chrono-vara's
   ghosts the player's silhouette with a raised pole in a translucent additive cyan. Warm glows (`glowWarm`) belong to
   the fantasy tools, cyan (`glowCyan`) to the sci-fi ones.
+- **Juice** (Phase 10): each hit jolts the worked tree on top of its sway, heavy tools tilt the camera a little
+  (at most 2°), better tools pour a thicker stream of olives, and "+12" pops rise near the crosshair (olive green
+  for the harvest, amber for stored loads, gold with a coin for sales). A purchase bounces its card with a gold shine.
 - **Fantasy workers** (Phase 6, `assets/characters.ts`): A5 a white six-legged robot with red comb arms, A6 a
   hexagonal hive tower with a cyan landing ring and drones circling the crown, A7 a cloud of 600 silver points.
 - **Zone 5 and 6** (Phase 6): Zone 5's loaded leaves are tinted deeper and more purple (`OVERLOADED_TINT`), its

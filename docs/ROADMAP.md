@@ -17,7 +17,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ✅     |
 | 8     | Internationalisation (EN/ES)          | `feat/phase-8-i18n`             | ✅     |
 | 9     | Progression feel and the ending       | `feat/phase-9-ending`           | ✅     |
-| 10    | Audio and juice                       | `feat/phase-10-audio-juice`     | ⬜     |
+| 10    | Audio and juice                       | `feat/phase-10-audio-juice`     | ✅     |
 | 11    | Balance, performance and release 1.0  | `feat/phase-11-release`         | ⬜     |
 
 Each phase's **definition of done** always includes: `just check` passes, the hooks pass, docs are updated, the
@@ -190,7 +190,7 @@ Goal: the absurd second half of the game.
 - [x] Title screen: Continue, New Game (with confirmation), Settings, Credits
 - [x] Pause menu (`Esc`): resume, settings, save, export, import, quit to title
 - [x] Settings: sensitivity, invert Y, FOV, volumes, graphics preset, short-number mode, applied live and persisted
-      (volumes are stored and shown in the menu; there is no audio yet, so they take effect with Phase 10)
+      (volumes are stored and shown in the menu; they take effect with the audio of Phase 10)
 - [x] Round-trip and corrupt-save tests
 
 **Done when** reloading the page in any zone restores the exact state, and import/export works across browsers.
@@ -238,13 +238,20 @@ phases so every new text from Phase 9 on is written once per language from the s
 
 ## Phase 10 — Audio and juice
 
-- [ ] `audio/audio.ts`: WebAudio graph, master/SFX/music buses tied to settings
-- [ ] Procedural SFX: olive pop, rake scrape, pole thwack, comb buzz, shaker rumble, hopper pour, coins, purchase,
-      UI clicks, fantasy hums, the orbital beam
-- [ ] Ambient: wind in the leaves, birds (fade with progress), distant tractors (with workers), a simple generative
-      guitar or pad loop
-- [ ] Juice: tree shake on hit, screen shake for heavy tools, number pops, particle streams, purchase flourish
-- [ ] "Reduce motion" setting (disables screen shake and camera bob)
+- [x] `audio/audio.ts`: WebAudio graph, master/SFX/music buses tied to settings (squared slider curve, pause duck,
+      a compressor on the master; unlocked by the first click or key press, suspended while the tab is hidden)
+- [x] Procedural SFX: olive pop, rake scrape, pole thwack, comb buzz, shaker rumble, hopper pour, coins, purchase,
+      UI clicks, fantasy hums, the orbital beam (`audio/sfx.ts` one-shots, `audio/layers.ts` loops; each tool's beat
+      and loop in `audio/tool-sounds.ts`, played on its use animation's beat; also milestone, zone fanfare, equip,
+      teleport, "blocked" and the last olive's pop)
+- [x] Ambient: wind in the leaves, birds (fade with progress), distant tractors (with workers), a simple generative
+      guitar or pad loop (`audio/mix.ts` levels; `audio/music.ts`: the Andalusian cadence on a Karplus-Strong guitar
+      with a pad; robots, hives and nanites hum too)
+- [x] Juice: tree shake on hit, screen shake for heavy tools, number pops, particle streams, purchase flourish
+      (`kick` in `render/tree-shake.ts`, `render/screen-shake.ts`, `ui/number-pops.ts`, `streamDensity` in
+      `render/effects.ts`, the card bounce and panel glow in `ui/shop.ts`)
+- [x] "Reduce motion" setting (disables screen shake and camera bob; pops fade in place and the flourish does not
+      bounce)
 
 **Done when** every interaction has audio-visual feedback and all volumes respect the settings.
 
