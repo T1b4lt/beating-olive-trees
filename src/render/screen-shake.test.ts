@@ -44,16 +44,16 @@ describe('screen shake', () => {
     }
   });
 
-  it('reduce motion clears and blocks the shake', () => {
+  it('a disabled update clears the shake, and the first kick after it counts', () => {
     const shake = createScreenShake();
     shake.kick(1);
     shake.update(0.01, 0, true);
     expect(shake.trauma()).toBeGreaterThan(0.9);
     shake.update(0.01, 0.5, false);
     expect(shake.trauma()).toBe(0);
-    shake.kick(1);
-    expect(shake.trauma()).toBe(0);
-    shake.update(0.01, 0.4, true);
-    expect(shake.trauma()).toBe(0.4);
+    shake.kick(0.5);
+    expect(shake.trauma()).toBe(0.5);
+    shake.update(0.01, 0.6, true);
+    expect(shake.trauma()).toBe(0.6);
   });
 });

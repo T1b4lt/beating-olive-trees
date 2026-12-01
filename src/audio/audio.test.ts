@@ -127,6 +127,11 @@ describe('mix', () => {
     expect(wind(300)).toBeGreaterThan(wind(0));
   });
 
+  it('the overlays keep the world ambience of play', () => {
+    const input = { ...AMBIENT, realWorkers: true, frontierDistanceM: 50, progress: 0.3 };
+    expect(ambientMix({ ...input, scene: 'overlay' })).toEqual(ambientMix({ ...input, scene: 'play' }));
+  });
+
   it('the ending goes quiet: no birds, tractors or machines, only wind and music', () => {
     const mix = ambientMix({ ...AMBIENT, scene: 'cinematic', realWorkers: true, frontierDistanceM: 0 });
     expect(mix.birds).toBe(0);
@@ -372,6 +377,44 @@ describe('createAudio', () => {
     }
     audio.dispose();
     expect(ctx.state).toBe('closed');
+  });
+
+  it('silences the tool loops and the jetpack behind an overlay', () => {
+    const ctx = new FakeAudioContext();
+    const audio = createAudio({ createContext: () => ctx.asContext() });
+    audio.unlock();
+    const lastTargets = (): number[] =>
+      ctx.nodes
+        .filter((n) => n.kind === 'gain')
+        .map((n) => n.params.gain?.events.filter((e) => e.type === 'target').at(-1)?.value ?? 0);
+    audio.update(frame({ tool: 'swarm-baton', using: true, jet: 1 }));
+    const playing = lastTargets();
+    audio.update(frame({ scene: 'overlay', tool: 'swarm-baton', using: true, jet: 1 }));
+    const overlay = lastTargets();
+    // Some gains (the swarm, the hum, the jet) were up in play and are down to 0 behind the overlay.
+    const silenced = playing.filter((v, i) => v > 0 && overlay[i] === 0);
+    expect(silenced.length).toBeGreaterThanOrEqual(3);
+    audio.dispose();
+  });
+
+  it('applies the volumes again to a new graph after dispose', () => {
+    const contexts: FakeAudioContext[] = [];
+    const audio = createAudio({
+      createContext: () => {
+        const ctx = new FakeAudioContext();
+        contexts.push(ctx);
+        return ctx.asContext();
+      },
+    });
+    audio.unlock();
+    audio.update(frame());
+    audio.dispose();
+    audio.unlock();
+    audio.update(frame());
+    const second = contexts[1];
+    expect(second).toBeDefined();
+    const master = second?.nodes.find((n) => n.kind === 'gain' && n.outputs.some((o) => o.kind === 'compressor'));
+    expect(master?.params.gain?.events.some((e) => e.type === 'target' && e.value > 0)).toBe(true);
   });
 
   it('suspends while the tab is hidden', () => {

@@ -212,12 +212,12 @@ const REAL_WORKER_TYPES = 4;
 const AUDIO_SCENES: Readonly<Record<GameMode, AudioScene>> = {
   start: 'title',
   playing: 'play',
-  shop: 'play',
-  resuming: 'play',
+  shop: 'overlay',
+  resuming: 'overlay',
   paused: 'paused',
-  map: 'play',
-  travel: 'play',
-  stats: 'play',
+  map: 'overlay',
+  travel: 'overlay',
+  stats: 'overlay',
   cinematic: 'cinematic',
   final: 'final',
 };
@@ -1379,7 +1379,8 @@ export function createGame(options: GameOptions): Game {
 
   /** Tilts the camera by the screen shake (rotation only: the aim and the movement do not move). */
   const applyScreenShake = (): void => {
-    if (screenShake.trauma() <= 0) return;
+    // Only in play: an overlay or the pause opened mid-shake shows a level camera on its very first frame.
+    if (mode !== 'playing' || state.settings.reduceMotion || screenShake.trauma() <= 0) return;
     const offset = screenShake.offset();
     camera.rotation.set(player.pitch + offset.pitch, player.yaw + offset.yaw, offset.roll);
     camera.updateMatrixWorld();
@@ -1651,7 +1652,8 @@ export function createGame(options: GameOptions): Game {
       harvesting ? SCREEN_SHAKE[viewmodel.tool()].sustained : 0,
       !state.settings.reduceMotion && mode === 'playing',
     );
-    for (const pop of popSums.tick(dtS)) if (mode === 'playing') numberPops.show(pop.kind, pop.amount);
+    // Outside play (the shop, the map, the statistics) the sums keep growing and pop when the player is back.
+    if (mode === 'playing') for (const pop of popSums.tick(dtS)) numberPops.show(pop.kind, pop.amount);
     updateAudio(dtS, harvesting);
     groveMap.update(dtS);
 

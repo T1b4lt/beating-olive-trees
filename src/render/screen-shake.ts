@@ -64,7 +64,7 @@ export function shakeOffset(trauma: number, timeS: number): { pitch: number; yaw
 
 /** The screen shake state. */
 export interface ScreenShake {
-  /** Adds trauma (a heavy hit). */
+  /** Adds trauma (a heavy hit). The caller passes 0 under "Reduce motion". */
   readonly kick: (amount: number) => void;
   /** Advances time; `floor` is the trauma held by a working tool, `enabled` false (reduce motion) clears it. */
   readonly update: (dtS: number, floor: number, enabled: boolean) => void;
@@ -77,13 +77,11 @@ export interface ScreenShake {
 export function createScreenShake(): ScreenShake {
   let trauma = 0;
   let timeS = 0;
-  let on = true;
   return {
     kick: (amount) => {
-      if (on) trauma = addTrauma(trauma, amount);
+      trauma = addTrauma(trauma, amount);
     },
     update: (dtS, floor, enabled) => {
-      on = enabled;
       timeS += Math.max(dtS, 0);
       trauma = enabled ? decayTrauma(trauma, dtS, floor) : 0;
     },

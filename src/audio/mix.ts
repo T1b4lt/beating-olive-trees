@@ -36,8 +36,11 @@ export function busGains(
   };
 }
 
-/** Which screen the audio plays under. */
-export type AudioScene = 'title' | 'play' | 'paused' | 'cinematic' | 'final';
+/**
+ * Which screen the audio plays under. `overlay` is the shop, the map, the fast-travel list and the statistics: the
+ * world (and its ambience) goes on, but the hands and the jetpack are still, so the tool loops are silent.
+ */
+export type AudioScene = 'title' | 'play' | 'overlay' | 'paused' | 'cinematic' | 'final';
 
 /** What the ambient mix depends on. */
 export interface AmbientInput {
@@ -100,6 +103,7 @@ export function ambientMix(input: AmbientInput): AmbientMix {
     case 'final':
       return { wind: 0.15, birds: 0, tractors: 0, machines: 0, music: 1 };
     case 'play':
+    case 'overlay':
     case 'paused':
       return {
         wind,

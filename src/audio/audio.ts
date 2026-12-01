@@ -230,6 +230,8 @@ export function createAudio(options: AudioOptions = {}): GameAudio {
         try {
           const ctx = makeContext();
           graph = createGraph(ctx, rng);
+          // A new graph starts silent: apply the volumes on the next update.
+          lastGains = '';
           nextStepAt = ctx.currentTime + 0.1;
         } catch (error) {
           // No WebAudio (or it refused): the game plays on in silence.
@@ -262,7 +264,7 @@ export function createAudio(options: AudioOptions = {}): GameAudio {
         g.sfx.gain.setTargetAtTime(gains.sfx, now, 0.05);
         g.music.gain.setTargetAtTime(gains.music, now, 0.05);
       }
-      // Tool loops: only while playing (the shop, the map and the pause freeze the hands).
+      // Tool loops: only while playing (the overlays, the pause and the ending freeze the hands and the jetpack).
       const playing = frame.scene === 'play';
       const levels = loopLevels(frame.tool, playing && frame.using, playing ? frame.jet : 0);
       const rate = TOOL_SOUNDS[frame.tool].loopRate;
@@ -288,6 +290,7 @@ export function createAudio(options: AudioOptions = {}): GameAudio {
     dispose: () => {
       const g = graph;
       graph = null;
+      lastGains = '';
       if (!g) return;
       for (const voice of [...g.loops.values(), ...g.beds.values()]) voice.stop();
       void g.ctx.close();

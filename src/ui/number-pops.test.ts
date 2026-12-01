@@ -19,6 +19,17 @@ describe('createPopAccumulator', () => {
     expect(pops.tick(POP_INTERVAL_S / 2)).toEqual([{ kind: 'olives', amount: 7 }]);
   });
 
+  it('keeps sums that were not ticked (an overlay was open) and pops them together', () => {
+    const pops = createPopAccumulator();
+    pops.add('coins', 300);
+    pops.add('stored', 40);
+    pops.add('coins', 200);
+    expect(pops.tick(5)).toEqual([
+      { kind: 'stored', amount: 40 },
+      { kind: 'coins', amount: 500 },
+    ]);
+  });
+
   it('keeps kinds apart and ignores empty or invalid amounts', () => {
     const pops = createPopAccumulator();
     pops.add('coins', 0);

@@ -651,7 +651,8 @@ del Cortijo`); no translation in brackets.
   use-loop count (`actionLoops`) and every loop crossed at half a swing (the furthest reach) plays the tool's beat
   sound, jolts the trees it hits (`treeShakes.kick`) and adds screen-shake trauma for the heavy tools. Sustained tool
   sounds (`comb`, `shaker`, `swarm`, `beam`, the fantasy hum, the jetpack) are always-running loops whose gain
-  follows the frame (`loopLevels`). Each sound is rate-limited (`throttle.ts`) and at most 32 one-shots play at once.
+  follows the frame (`loopLevels`). Behind the shop, the map, the fast-travel list and the statistics (the `overlay`
+  audio scene) the ambience goes on but the tool loops and the jetpack fall silent. Each sound is rate-limited (`throttle.ts`) and at most 32 one-shots play at once.
 - **Ambient** (`ambientMix`): wind always (stronger in the air), birds fading out with the harvest progress and gone
   at the end, distant tractors with real crews and a machine hum with the fantasy crews (louder near the worker
   frontier), and the music. The ending's flight is the world gone quiet: wind and music only.
@@ -659,7 +660,8 @@ del Cortijo`); no translation in brackets.
   arpeggios picked per bar by a seeded generator, a bass note on every downbeat and a soft triangle pad on each
   chord. `audio.ts` schedules it 0.3 s ahead on the context clock, so frame hiccups never shift the beat.
 - **Juice.** Screen shake rotates the camera only (`render/screen-shake.ts`: trauma², at most 2°), so the aim and the
-  movement are untouched. Number pops sum the 20 Hz harvests and pop at most every 0.35 s per kind. Better tools
+  movement are untouched. Number pops sum the 20 Hz harvests and pop at most every 0.35 s per kind; what comes in behind an overlay (a
+  sale in the shop) pops when the player is back in play. Better tools
   pour a thicker olive stream (`streamDensity`). A purchase bounces the bought card and makes the shop panel glow.
 - **Reduce motion** (Settings) turns off the screen shake, the hands' walk bob and look sway (`motion: 0` in the
   viewmodel frame), the pops' jump and the card's bounce. The tool-use animations stay: they show what the tool does.
