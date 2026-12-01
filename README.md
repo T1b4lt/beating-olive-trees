@@ -4,6 +4,8 @@ A first-person, low-poly incremental game about harvesting **every olive** in a 
 trees: 6,207,705,060,500 olives. You start by picking one olive at a time by hand and end with orbital shakers and
 time-looping poles. A playthrough takes about 1–2 hours.
 
+**Play it at https://t1b4lt.github.io/beating-olive-trees/** (desktop browser with WebGL2, mouse and keyboard).
+
 Built with TypeScript, Vite and three.js. All assets are generated procedurally in code.
 
 ## Quick start

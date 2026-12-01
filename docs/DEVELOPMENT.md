@@ -79,8 +79,18 @@ A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on pull requests and
 4. `just check`.
 5. `just build`.
 
-A second workflow (`deploy.yml`) builds and publishes `dist/` to GitHub Pages on pushes to `main`. Vite's `base` is
-set to `/beating-olive-trees/`.
+### Deployment
+
+A second workflow (`.github/workflows/deploy.yml`) runs on pushes to `main` (and by hand from the Actions tab): it
+repeats `just check` and `just build`, uploads `dist/` and publishes it to GitHub Pages as a project site at
+**https://t1b4lt.github.io/beating-olive-trees/**.
+
+- Vite's `base` is `/beating-olive-trees/` for `vite build` only (`vite.config.ts`); the dev server stays on `/`.
+  `just preview` serves the build under that same sub-path.
+- The repository must be public (GitHub Free) and _Settings → Pages → Source_ must be **GitHub Actions**.
+- The site shares its origin (`t1b4lt.github.io`) with the owner's personal site, so `localStorage` and IndexedDB
+  are shared too: the game's `localStorage` keys start with `bot.` and its IndexedDB database is
+  `beating-olive-trees`, so they do not clash with the personal site.
 
 ## 7. Debugging tips
 

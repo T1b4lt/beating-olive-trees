@@ -18,7 +18,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 8     | Internationalisation (EN/ES)          | `feat/phase-8-i18n`             | ✅     |
 | 9     | Progression feel and the ending       | `feat/phase-9-ending`           | ✅     |
 | 10    | Audio and juice                       | `feat/phase-10-audio-juice`     | ✅     |
-| 11    | Balance, performance and release 1.0  | `feat/phase-11-release`         | ⬜     |
+| 11    | Balance, performance and release 1.0  | `feat/phase-11-release`         | 🟨     |
 
 Each phase's **definition of done** always includes: `just check` passes, the hooks pass, docs are updated, the
 items here are ticked, and the PR is approved by the supervisor.
@@ -263,7 +263,8 @@ phases so every new text from Phase 9 on is written once per language from the s
 - [ ] Browser compatibility check (Chrome, Firefox, Safari, Edge)
 - [ ] Accessibility pass: readable fonts, colour contrast, key rebinding for movement (optional)
 - [ ] Bug bash and polish of UI copy
-- [ ] GitHub Pages deploy workflow; set Vite `base`
+- [x] GitHub Pages deploy workflow; set Vite `base` (`.github/workflows/deploy.yml`, `base: '/beating-olive-trees/'`
+      on build; live at https://t1b4lt.github.io/beating-olive-trees/)
 - [ ] Root README with screenshots; tag `v1.0.0`
 
 **Done when** the game is deployed, a blind tester finishes it in 1–2 hours, and no blocker bugs remain open.

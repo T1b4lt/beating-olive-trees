@@ -14,7 +14,7 @@
 | Task runner   | **just**                                                           | `just check` is the gate before pushing                                                              |
 | Debug UI      | **lil-gui** + three.js `Stats`                                     | Loaded only with `?debug`                                                                            |
 | Persistence   | `localStorage` (state JSON) + **IndexedDB** (compressed tree data) | `CompressionStream('gzip')`                                                                          |
-| Hosting       | GitHub Pages (static build)                                        | Deployed through GitHub Actions                                                                      |
+| Hosting       | GitHub Pages (static build)                                        | Project site at `t1b4lt.github.io/beating-olive-trees/`, deployed by GitHub Actions (`deploy.yml`)   |
 
 ### Why remove React
 
