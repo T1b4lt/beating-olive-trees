@@ -31,7 +31,7 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
-import { HANDLEBAR_ARM, toolGripFor, type ArmRig, type ToolMount } from '../assets/grips.ts';
+import { handlebarArmFor, toolGripFor, type ArmRig, type ToolMount } from '../assets/grips.ts';
 import { buildForearm, buildHand, POWER_GRIP, type HandGrip } from '../assets/hands.ts';
 import {
   buildCab,
@@ -550,8 +550,8 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
     rightTool.visible = false;
     leftTool.visible = false;
     const grip = toolGripFor(toolModel ?? 'hands');
-    const rightRig = rideModel ? HANDLEBAR_ARM : grip.right;
-    const leftRig = rideModel ? HANDLEBAR_ARM : grip.left;
+    const rightRig = rideModel ? handlebarArmFor(rideModel) : grip.right;
+    const leftRig = rideModel ? handlebarArmFor(rideModel) : grip.left;
     shapeArm(rightHand, rightRig);
     shapeArm(leftHand, leftRig);
     rightRoll = rightRig.roll;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Euler, Vector3 } from 'three';
-import { FIST_MOUNT, HANDLEBAR_ARM, toolGripFor } from './grips.ts';
+import { FIST_MOUNT, HANDLEBAR_ARM, handlebarArmFor, THROTTLE_ARM, toolGripFor } from './grips.ts';
 import { HAND_GRIPS, POWER_GRIP } from './hands.ts';
 import { CAB_MODELS, FANTASY_MODELS, HANDHELD_MODELS, TOOL_MODELS } from './tools.ts';
 
@@ -46,5 +46,13 @@ describe('toolGripFor', () => {
   it('grips handlebars with palm-down fists', () => {
     expect(HANDLEBAR_ARM.grip).toBe('power');
     expect(HANDLEBAR_ARM.roll).toBeGreaterThan(1);
+    expect(handlebarArmFor('bicycle')).toBe(HANDLEBAR_ARM);
+  });
+
+  it("holds the jetpack's upright throttles thumb-up, the fist's handle vertical", () => {
+    expect(handlebarArmFor('jetpack')).toBe(THROTTLE_ARM);
+    const axis = POWER_GRIP.axis.clone().applyEuler(new Euler(THROTTLE_ARM.wrist, 0, 0));
+    expect(axis.y).toBeCloseTo(1);
+    expect(Math.abs(THROTTLE_ARM.roll)).toBeLessThan(0.3);
   });
 });

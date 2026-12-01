@@ -9,6 +9,7 @@
  */
 import { PINCH_POINT, POWER_GRIP, type HandGrip } from './hands.ts';
 import type { ToolModel } from './tools.ts';
+import type { RideModel } from './vehicles.ts';
 
 type Triple = readonly [number, number, number];
 
@@ -108,3 +109,18 @@ export function toolGripFor(model: ToolModel): ToolGrip {
 
 /** Both hands on handlebars: fists turned palm-down round the bar, the wrists bent a little down. */
 export const HANDLEBAR_ARM: ArmRig = { grip: 'power', wrist: -0.25, roll: Math.PI / 2 - 0.25 };
+
+/**
+ * The jetpack's throttles stand upright, so the fists stay thumb-up, the wrists bent back until the fist's handle
+ * ({@link POWER_GRIP}, which leans forward) is vertical.
+ */
+export const THROTTLE_ARM: ArmRig = {
+  grip: 'power',
+  wrist: Math.atan2(-POWER_GRIP.axis.z, POWER_GRIP.axis.y),
+  roll: 0.1,
+};
+
+/** How both arms hold a ride's handlebars or throttles. */
+export function handlebarArmFor(ride: RideModel): ArmRig {
+  return ride === 'jetpack' ? THROTTLE_ARM : HANDLEBAR_ARM;
+}
