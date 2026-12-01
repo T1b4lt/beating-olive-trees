@@ -24,6 +24,7 @@ describe('carryLevel', () => {
 describe('promptText', () => {
   it('uses the wording of the design', () => {
     expect(promptText('full', 100)).toBe('Basket full: take it to the hopper');
+    expect(promptText('last-olive', 0)).toBe('Hold left mouse: pick the last olive');
     expect(promptText('full-pipeline', 100)).toBe(
       `Load full: the pipeline takes it from Zone ${PIPELINE_MIN_ZONE} outward (or use a hopper)`,
     );

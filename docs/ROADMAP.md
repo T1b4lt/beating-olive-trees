@@ -16,7 +16,7 @@ branch (`feat/phase-X-<short-name>`) and pull request, following the workflow in
 | 6     | Fantasy and sci-fi upgrades (Z5–Z6)   | `feat/phase-6-fantasy-upgrades` | ✅     |
 | 7     | Persistence, menus and settings       | `feat/phase-7-persistence`      | ✅     |
 | 8     | Internationalisation (EN/ES)          | `feat/phase-8-i18n`             | ✅     |
-| 9     | Progression feel and the ending       | `feat/phase-9-ending`           | ⬜     |
+| 9     | Progression feel and the ending       | `feat/phase-9-ending`           | ✅     |
 | 10    | Audio and juice                       | `feat/phase-10-audio-juice`     | ⬜     |
 | 11    | Balance, performance and release 1.0  | `feat/phase-11-release`         | ⬜     |
 
@@ -221,11 +221,18 @@ phases so every new text from Phase 9 on is written once per language from the s
 
 ## Phase 9 — Progression feel and the ending
 
-- [ ] Time of day driven by progress (dawn → golden sunset)
-- [ ] Milestone toasts and zone-completion celebrations
-- [ ] Statistics overlay (`Tab`) with fun conversions (kg, litres)
-- [ ] Ending sequence: the world goes quiet, the camera rises, the last olive on Grandpa's Tree, the final hand pick
-- [ ] Final statistics screen and credits; the save is marked completed
+- [x] Time of day driven by progress (dawn → golden sunset): the log curve starts once Grandpa's Tree is harvested,
+      so the day moves almost evenly in play time (`timeOfDay` in `sim/progression.ts`, eased in `game.ts`; `?tod=`
+      and the debug slider fix it; `just simulate` prints the sky at each zone purchase)
+- [x] Milestone toasts and zone-completion celebrations (every power of ten and half the grove in
+      `config/milestones.ts`; a banner and a burst of olives per zone, `ui/celebration.ts`)
+- [x] Statistics overlay (`Tab`) with fun conversions (kg, litres) (`ui/stats-overlay.ts`, `ui/stats-view.ts`,
+      `statisticsSummary` in `sim/stats.ts`, a `stats` game mode)
+- [x] Ending sequence: the world goes quiet, the camera rises, the last olive on Grandpa's Tree, the final hand pick
+      (`render/ending-camera.ts`, `render/last-olive.ts`, `pickLastOlive`, captions in `ui/ending-view.ts`, the
+      `cinematic` mode; the sky haze hides the land's edge from 7 km up)
+- [x] Final statistics screen and credits; the save is marked completed (`ui/ending.ts`, the `final` mode,
+      `lastOlivePicked` in the save; debug `harvestGrove` to reach the ending quickly)
 
 **Done when** finishing the game triggers the full ending and shows correct statistics.
 

@@ -102,6 +102,8 @@ export interface BotOptions {
   readonly maxTimeS?: number;
   /** Spending strategy (default `greedy`). */
   readonly strategy?: BotStrategy;
+  /** Called after every step with the live state (for timelines such as the time of day in `just simulate`). */
+  readonly onStep?: (state: Readonly<GameState>) => void;
 }
 
 /** A purchase the bot is considering. */
@@ -252,6 +254,7 @@ export function runBalanceBot(options: BotOptions = {}): BotResult {
     sellAll(ctx);
     state.timePlayedS += stepS;
     progressionStep(ctx);
+    options.onStep?.(state);
 
     if (strategy === 'workerSpammer') {
       spam();

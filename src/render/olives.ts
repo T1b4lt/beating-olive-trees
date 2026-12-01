@@ -34,7 +34,7 @@ import type { Vec3 } from '../world/spatial.ts';
  * Seed of the olive slots of a geometry. It is the same for every tree, so trees that share a geometry share its
  * slots (computed once, see `cachedCanopyOliveSlots`); each tree then shuffles them with its own seed.
  */
-const SLOT_SEED = 0x0b1e;
+export const OLIVE_SLOT_SEED = 0x0b1e;
 
 /** Most representative olives shown on one tree (docs/ART_DIRECTION.md § 6). */
 export const OLIVES_PER_TREE = 60;
@@ -236,7 +236,7 @@ export function createOliveVisuals(options: OliveVisualsOptions): OliveVisuals {
     const mix = oliveMix(tree.seed, look.darkSkew);
     const size = new Vector3(look.scale, look.scale, look.scale);
     const fixed = look.color === null ? null : new Color(look.color);
-    const shared = cachedCanopyOliveSlots(tree.geometry, OLIVES_PER_TREE, SLOT_SEED);
+    const shared = cachedCanopyOliveSlots(tree.geometry, OLIVES_PER_TREE, OLIVE_SLOT_SEED);
     return shuffled(shared, rng).map((s): Slot => {
       const position = new Vector3(s.x, s.y, s.z).applyMatrix4(treeMatrix);
       const normal = new Vector3(s.nx, s.ny, s.nz).applyQuaternion(treeRotation).normalize();

@@ -45,6 +45,13 @@ describe('nearestInteractable', () => {
 describe('promptFor', () => {
   const base: PromptInput = { interactable: null, aimingAtTree: false, aimBlock: null, carried: 0, capacity: 100 };
 
+  it('puts the last olive of the ending first', () => {
+    expect(promptFor({ ...base, interactable: 'hopper', aimingAtTree: true, aimingAtLastOlive: true })).toBe(
+      'last-olive',
+    );
+    expect(promptFor({ ...base, aimingAtTree: true, aimBlock: 'empty', aimingAtLastOlive: false })).toBe('bare');
+  });
+
   it('says what E does at the hopper and the shop', () => {
     expect(promptFor({ ...base, interactable: 'hopper', carried: 5 })).toBe('deposit');
     expect(promptFor({ ...base, interactable: 'hopper' })).toBe('hopper-empty');

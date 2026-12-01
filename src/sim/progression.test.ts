@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isGameComplete, progressionStep, timeOfDay, zoneProgress } from './progression.ts';
+import { TOTAL_OLIVES } from '../config/zones.ts';
+import {
+  DAWN_OLIVES,
+  isGameComplete,
+  lastOliveWaiting,
+  pickLastOlive,
+  progressionStep,
+  timeOfDay,
+  zoneProgress,
+} from './progression.ts';
 import { createTestContext, recordEvents } from './test-utils.ts';
 
 describe('progressionStep', () => {
@@ -22,8 +31,8 @@ describe('progressionStep', () => {
     ctx.state.stats.harvested = 2e6;
     progressionStep(ctx);
     progressionStep(ctx);
-    expect(ctx.state.milestones).toEqual(['harvested-1k', 'harvested-1m']);
-    expect(events).toHaveLength(2);
+    expect(ctx.state.milestones).toEqual(['harvested-1k', 'harvested-10k', 'harvested-100k', 'harvested-1m']);
+    expect(events).toHaveLength(4);
   });
 
   it('ends the game only when no olive is left and the load is delivered', () => {
@@ -79,13 +88,58 @@ describe('zoneProgress', () => {
   });
 });
 
+describe('pickLastOlive', () => {
+  it('is refused before the end of the game', () => {
+    const ctx = createTestContext();
+    const events = recordEvents(ctx, 'lastOlivePicked');
+    expect(lastOliveWaiting(ctx.state)).toBe(false);
+    expect(pickLastOlive(ctx)).toBe(false);
+    expect(ctx.state.lastOlivePicked).toBe(false);
+    expect(events).toHaveLength(0);
+  });
+
+  it('marks the final action once after the end, without touching the counters', () => {
+    const ctx = createTestContext();
+    const events = recordEvents(ctx, 'lastOlivePicked');
+    for (let id = 0; id < ctx.store.treeCount; id++) ctx.store.take(id, 1e6);
+    ctx.state.owned.zones = 6;
+    ctx.state.timePlayedS = 4_000;
+    progressionStep(ctx);
+    const harvested = ctx.state.stats.harvested;
+    expect(lastOliveWaiting(ctx.state)).toBe(true);
+    expect(pickLastOlive(ctx)).toBe(true);
+    expect(pickLastOlive(ctx)).toBe(false);
+    expect(lastOliveWaiting(ctx.state)).toBe(false);
+    expect(ctx.state.stats.harvested).toBe(harvested);
+    expect(ctx.store.totalRemaining()).toBe(0);
+    expect(events).toEqual([{ type: 'lastOlivePicked', payload: { timeS: 4_000 } }]);
+  });
+});
+
 describe('timeOfDay', () => {
   it('runs from dawn to sunset on a log scale', () => {
     const total = 1e12;
     expect(timeOfDay(0, total)).toBe(0);
     expect(timeOfDay(total, total)).toBe(1);
-    expect(timeOfDay(1e6, total)).toBeCloseTo(0.5, 2);
     expect(timeOfDay(1e3, total)).toBeLessThan(timeOfDay(1e4, total));
+    expect(timeOfDay(1e6, total)).toBeLessThan(timeOfDay(1e7, total));
     expect(timeOfDay(5, 0)).toBe(0);
+  });
+
+  it("holds the dawn until Grandpa's Tree is harvested", () => {
+    expect(DAWN_OLIVES).toBe(500);
+    expect(timeOfDay(1, TOTAL_OLIVES)).toBe(0);
+    expect(timeOfDay(DAWN_OLIVES, TOTAL_OLIVES)).toBe(0);
+    expect(timeOfDay(DAWN_OLIVES * 4, TOTAL_OLIVES)).toBeGreaterThan(0);
+  });
+
+  it('reaches midday in Zone 3, about halfway through the game', () => {
+    // Z3 runs from 5.06 M to 205 M olives harvested (docs/ECONOMY.md § 3: bought at 19:15, Z4 at 31:27).
+    expect(timeOfDay(5.06e6, TOTAL_OLIVES)).toBeLessThan(0.5);
+    expect(timeOfDay(205e6, TOTAL_OLIVES)).toBeGreaterThan(0.5);
+  });
+
+  it('is the plain log curve without a dawn hold', () => {
+    expect(timeOfDay(1e6, 1e12, 0)).toBeCloseTo(0.5, 2);
   });
 });

@@ -37,6 +37,8 @@ export type SimEvents = {
   milestone: { readonly id: string };
   /** The last olive was delivered: remaining = 0 and carried = 0. */
   gameCompleted: { readonly timeS: number };
+  /** The player picked the last olive left on Grandpa's Tree: the final action of the game. */
+  lastOlivePicked: { readonly timeS: number };
 };
 
 /** The simulation's event bus. */

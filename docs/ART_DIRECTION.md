@@ -37,7 +37,7 @@ are pale gold with a gentle emissive glow.
 - One **directional sun** with shadows, limited to a camera-following shadow frustum of about 60 m, plus a
   **hemisphere light** (sky blue / soil brown).
 - **Exponential fog** tinted to the horizon colour. It hides LOD transitions and sells the scale.
-- **Time of day follows progress** (see the Game Design document): the sun's elevation and colour, the sky
+- **Time of day follows progress** (see the Game Design document, § 9): the sun's elevation and colour, the sky
   gradient and fog colour are blended from a small set of keyframes (dawn, morning, noon, afternoon, golden hour).
 - Optional post-processing on High: a slight vignette and a warm colour grade. No bloom on Low.
 - Implementation (Phase 2): `NeutralToneMapping` (keeps the palette's hue and saturation while taming the bright
@@ -48,6 +48,13 @@ are pale gold with a gentle emissive glow.
   `FogExp2` density is **0.0013** on the ground (96 % visibility at 150 m, 9 % at 1.2 km, the end of the mid trees)
   and thins to 32 % of that at 300 m above the ground (`fogDensityAt` in `src/render/scene.ts`), so the canopy map
   reads from the air. The camera's far plane follows the fog (where visibility drops below 0.3 %, at most 6 km).
+- Phase 9: the time of day follows the harvest (GAME_DESIGN.md § 9), eased over about 2 s. The ending's camera
+  flight goes up to about 7 km: above 300 m the fog keeps thinning to 5 % of the ground density at 6 km, and leans
+  from the fog colour to the sky's horizon colour; the far plane and the terrain grow to 40 km. three.js mixes fog in
+  after tone mapping, so the sky dome now paints the fog's own colour (in the output colour space) below the horizon,
+  and the land's edge, wherever it ends, melts into the haze. The terrain's quadtree root is 65 km across so its
+  square edge stays out in that haze. The last olive on Grandpa's Tree is a ripe olive 1.6× the representative size,
+  with a warm emissive pulse and a soft additive halo.
 
 ## 4. Procedural asset list
 

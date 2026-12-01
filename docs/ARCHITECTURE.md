@@ -29,7 +29,7 @@ decision can be revisited for the menus only.
 src/
 ├── main.ts                 # Bootstrap: loading screen, layout (worker), create Game, start loop
 ├── game.ts                 # Composition root: wires systems, world, renderer, UI
-├── game-mode.ts            # Screens (start, playing, shop, resuming, paused, map) and what each allows
+├── game-mode.ts            # Screens (start, playing, shop, resuming, paused, map, travel, stats, cinematic, final)
 ├── launch-options.ts       # URL options: ?debug, ?seed, ?quality, ?tod
 ├── layout-client.ts        # Builds the layout in world/layout.worker.ts (main-thread fallback)
 ├── debug-targets.ts        # Debug teleport targets: the base, every zone, every outpost
@@ -69,7 +69,7 @@ src/
 │   ├── progression.ts      # Zone completion, milestones, end condition, time-of-day factor
 │   ├── tick.ts             # simTick(): one fixed step in the order of § 3
 │   ├── softlock.ts         # The no-softlock table of ECONOMY.md § 6, and the out-of-olives check (`landShortfall`)
-│   ├── stats.ts            # Statistics conversions (kg, litres), walked distance
+│   ├── stats.ts            # Statistics conversions (kg, litres), walked distance, the statistics summary
 │   ├── debug.ts            # Debug commands (?debug): grant coins, unlock the next zone
 │   └── balance-bot.ts      # Greedy balance bot used by scripts/simulate.ts and balance.test.ts
 ├── world/                  # The grove as data (no rendering)
@@ -106,6 +106,8 @@ src/
 │   ├── pipeline.ts         # The pipeline inlets (instanced)
 │   ├── beacons.ts          # Blink beacon pads and their light columns
 │   ├── scenery.ts          # Z1 well and field walls, Z2 chapel (static), Z4 terrace walls (instanced, streamed)
+│   ├── ending-camera.ts    # The ending's camera flight (pure): rise, aerial view, descent to Grandpa's Tree
+│   ├── last-olive.ts       # The last olive on Grandpa's Tree: its spot, the landing pose, the pick test, the mesh
 │   └── effects.ts          # Particles: pops, picks, falling olives, pour streams
 ├── assets/                 # Procedural geometry builders (seeded, pure functions → geometry)
 │   ├── geometry.ts         # Shared helpers: non-indexed coloured parts, jitter, merge, smoke-test checks
@@ -130,7 +132,9 @@ src/
 │   ├── i18n-dom.ts         # translated(): static labels marked with data-i18n, rewritten on a language change
 │   ├── loading.ts          # Loading screen while the layout worker plants the grove
 │   ├── dom.ts              # Tiny DOM helpers
-│   ├── stats-overlay.ts  ending.ts
+│   ├── stats-overlay.ts  stats-view.ts # The statistics overlay (Tab) + its pure lines (also the final screen's)
+│   ├── celebration.ts      # Zone-completion banner and its pure text
+│   ├── ending.ts  ending-view.ts # The ending's captions, final statistics screen and credits + the timed captions
 │   └── styles.css          # (today: src/style.css)
 ├── i18n/                   # Languages (Phase 8): English and Spanish catalogues, active language, t()
 │   ├── i18n.ts             # setLanguage(), t(key, params), itemName(), zoneName(), milestoneText(), number styles
@@ -182,6 +186,12 @@ requestAnimationFrame(frame)
   close button takes the lock back (a key press or click is a user gesture). `Esc` is not a gesture for pointer lock,
   so closing with `Esc` lands on the pause screen, which asks for a click. Losing the lock while `resuming` (for
   example the shop's own release landing late) also pauses, so the game never waits in `resuming` without input.
+- Phase 9 adds `playing` ⇄ `stats` (the statistics overlay, `Tab`, same rules as the map) and the ending:
+  `start-ending` takes any screen where the simulation runs to `cinematic` (the camera flight; no input, and pointer
+  lock changes do not interrupt it), `end-cinematic` returns to `playing` beside Grandpa's Tree (or to `paused` when
+  the lock is gone), `show-final` opens `final` (the final statistics and credits, pointer free), and
+  `quit-to-title` leaves it for `start`. `hudShown(mode)` hides the HUD on the title, in the flight and on the final
+  screen.
 - A debug **time scale** (×1 … ×100) multiplies `dtFrame` for the simulation.
 
 ## 4. Game state
@@ -214,6 +224,7 @@ interface GameState {
   milestones: string[]; // milestone ids already reached
   stats: { harvested: number; earned: number; distanceM: number; purchases: number };
   completedAt: number | null;
+  lastOlivePicked: boolean; // the ending's final action is done (Phase 9)
   settings: Settings;
 }
 ```
@@ -222,9 +233,10 @@ interface GameState {
 and `value` count the items owned.
 
 Commands (`buy(ctx, itemId)`, `sellWorker(ctx, workerIndex)`, `deposit(ctx)`, `sellAll(ctx)`,
-`equip(ctx, toolIndex)`) are plain functions in `sim/` that take a `SimContext` (`{ state, store, events }`). They
-validate the request, change state, and send events (`purchase`, `workerSold`, `equipped`, `harvested`,
-`workersHarvested`, `deposited`, `sold`, `zoneCompleted`, `gameCompleted`, `milestone`). `buy()` returns a result
+`equip(ctx, toolIndex)`, `pickLastOlive(ctx)`) are plain functions in `sim/` that take a `SimContext`
+(`{ state, store, events }`). They validate the request, change state, and send events (`purchase`, `workerSold`,
+`equipped`, `harvested`, `workersHarvested`, `deposited`, `sold`, `zoneCompleted`, `gameCompleted`, `milestone`,
+`lastOlivePicked`). `buy()` returns a result
 type: `{ ok: true, item, price }`, or `{ ok: false, reason }` where the reason is one of `unknown-item`,
 `already-owned`, `out-of-order`, `locked` and `unaffordable`; `sellWorker()` refuses `unknown-worker` and
 `none-owned`. One fixed step is `simTick(ctx, { targets, playerZone }, dt)` in `sim/tick.ts`, driven by
@@ -423,6 +435,10 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
   screen still offers Continue, which reloads into the save's grove instead of playing the fresh one.
 - On load, the per-zone aggregates are recomputed once from the array (`validateTreeData`) and checked against the
   saved `zoneRemaining` totals.
+- Phase 9 adds `lastOlivePicked` to the state without a version bump: like `workersSold`, a missing field reads as
+  the default (`false`, so the last olive of an older completed save still waits on Grandpa's Tree), and the flag only
+  counts once the game is complete. The save is written at once when the game completes and when the last olive is
+  picked.
 
 ## 8. Testing strategy
 
@@ -436,7 +452,7 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 | `sim/economy`      | Prices, multipliers, worker price growth, cannot buy unaffordable/locked items                                  |
 | `sim/harvest`      | Rate split, capacity clamp, net multiplier rules, fractional accumulators, locked zones                         |
 | `sim/inventory`    | Deposit, sell, auto-deposit, auto-sell                                                                          |
-| `sim/progression`  | Zone completion, milestones, end condition (remaining = 0 and carried = 0), time of day                         |
+| `sim/progression`  | Zone completion, milestones, end condition, the last olive, time of day (dawn hold, midday in Z3)               |
 | `sim/workers`      | Frontier order, owned-zone boundary, trees emptied by the player, accumulators                                  |
 | `sim/shop`         | Catalogue, buy() validation, worker stacking, shop entry statuses                                               |
 | `world/layout`     | Exact tree counts per zone, contiguous id ranges, radial ordering, determinism per seed, chunk index, clearings |
@@ -448,6 +464,8 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 | `world/beacons`    | Pads beside the outposts, listing order, arrival facing, the pad under the player                               |
 | `world/scenery`    | Field walls and terraces clear of trunks and outposts, lazy terrace cache, landmark colliders                   |
 | `render/*` (pure)  | Viewmodel poses and rig swap, follower trail, net spread, worker sites, shake slots, area effect motion         |
+| `render/ending-*`  | The flight's phases, start and landing poses, steady rise; the last olive's spot, landing and pick test         |
+| `ui/*-view`        | HUD, shop, menus, map, travel, statistics, celebration and ending texts, in both languages                      |
 | **Balance**        | Bot completes in 45–70 min, no gap > 5 min, every item bought, softlock table margins > 0                       |
 
 Rendering and three.js code is kept thin and covered by manual playtests and the debug overlay. Asset builders
@@ -468,9 +486,14 @@ get smoke tests: they return a geometry with a vertex count within budget and no
   `wheel(steps)` and `perf()`; `trees` is now the grove index. Phase 5 adds `rig()` (the first-person rig on screen
   and the straddle cab's camera lift). Phase 6 adds `area()` (the area tool's circle, its target count and what
   the area effects draw) and a third `walk` argument, `vertical` (+1 holds `Space`, −1 holds `C`, for the jetpack).
+  Phase 9 adds `harvestGrove(leave?)` (buys every zone and harvests the whole grove into storage, leaving `leave`
+  olives on Grandpa's Tree; with none left the ending starts) and `ending()` (seconds into the camera flight, and
+  whether the last olive waits); `setTimeOfDay(null)` lets the sky follow the progress again.
 - Panel: time-of-day slider, quality preset, fog density, teleport targets, hover height, player position, renderer info, and
   (Phase 3) an Economy folder: time scale ×1…×100, +100 / +10 K / +1 M coins, unlock the next zone, and a coins /
   load / storage read-out. Economy cheats go through `sim/debug.ts`. Setting owned tiers directly is left for later.
+  Phase 9 adds "Time of day: follow progress" (the slider fixes the sky until then) and two buttons that harvest the
+  grove (`harvestGrove`): with one olive left on Grandpa's Tree, or straight into the ending.
 
 ## 10. Rendering notes (Phase 2)
 
@@ -574,3 +597,31 @@ del Cortijo`); no translation in brackets.
   the shop's chalkboard sign (`drawChalkboard`).
 - **Out of scope**: the `?debug` panel and the balance simulator stay in English; technical details inside error
   messages (save validation) are not translated, only the sentence around them.
+
+## 14. Progression feel and the ending (Phase 9)
+
+- **Time of day** follows the harvest (`timeOfDay(harvested, total)` in `sim/progression.ts`, see GAME_DESIGN.md
+  § 9). `game.ts` eases the sky towards it with a 2 s time constant and snaps it after a load; `?tod=` or the debug
+  slider fix it instead. `just simulate` prints the sky at every zone purchase.
+- **Milestones**: every power of ten from a thousand olives to a trillion, and half the grove
+  (`config/milestones.ts`), each a toast. **Completed zones** get a banner (`ui/celebration.ts`: the zone, then the
+  next zone to buy, the olives left, or the last load to deliver) and a burst of olives round the player; the last
+  zone of all leaves the stage to the ending.
+- **Statistics** (`Tab`, `ui/stats-overlay.ts`): the lifetime figures with the fun conversions of ECONOMY.md § 8
+  (`statisticsSummary` in `sim/stats.ts`, worded by `ui/stats-view.ts`), the estimated income per minute, and each
+  zone's progress. It refreshes at the HUD's 10 Hz while open.
+- **The ending** (`gameCompleted`): the save is written, the crews freeze (`dtS` 0), and the `cinematic` screen flies
+  the camera along `endingCameraAt` (`render/ending-camera.ts`): 10 s rising out of the player's head (straight up
+  first, the height blended geometrically so the climb feels steady), 7 s over the grove from the side away from the
+  sunset (drifting slowly round it), and 9 s down to the landing beside Grandpa's Tree. High up the fog thins to 5 %
+  of the ground density (`fogDensityAt`, up to 6 km), the far plane and the terrain range grow to 40 km
+  (`SKY_VIEW_RANGE_M`), the near plane grows with the height, and the fog leans to the sky's horizon colour
+  (`sky.setHorizonFog`). The sky dome paints the fog's own colour below the horizon (three.js mixes fog in after tone
+  mapping, so the dome does the same), and the terrain's quadtree root is 65 km across, so the land's edge is lost in
+  the haze. Captions are timed on the flight's clock (`ui/ending-view.ts`).
+- **The last olive** (`render/last-olive.ts`) hangs on Grandpa's Tree within hand height, on the side that faces the
+  courtyard, and glows. It is not in the tree store. The player lands 2 m out from it, looking at it, with bare hands
+  equipped; aiming at it within 3 m (`canPickLastOlive`) shows its prompt, and the tool button picks it
+  (`pickLastOlive`). Three seconds later the `final` screen opens (`ui/ending.ts`): the final statistics, then the
+  credits, then the title, where Continue shows "Completed in …". A completed save keeps the empty grove to walk in;
+  if the last olive was not picked yet, it still waits there, and a toast says so.

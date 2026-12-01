@@ -10,7 +10,7 @@ describe('parseLaunchOptions', () => {
       explicitSeed: false,
       quality: 'medium',
       explicitQuality: false,
-      timeOfDay: 0.25,
+      timeOfDay: null,
     });
   });
 
@@ -33,6 +33,7 @@ describe('parseLaunchOptions', () => {
     expect(options.quality).toBe('medium');
     expect(options.explicitQuality).toBe(false);
     expect(options.timeOfDay).toBe(1);
+    expect(parseLaunchOptions('?tod=dusk').timeOfDay).toBeNull();
     expect(parseLaunchOptions('?quality=HIGH').explicitQuality).toBe(true);
     expect(parseLaunchOptions('?quality=').explicitQuality).toBe(false);
   });

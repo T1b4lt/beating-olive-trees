@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LAND } from '../config/land.ts';
-import { grantCoins, unlockNextZone } from './debug.ts';
+import { grantCoins, harvestGrove, unlockNextZone } from './debug.ts';
+import { progressionStep } from './progression.ts';
 import type * as Shop from './shop.ts';
 import type { BuyResult } from './shop.ts';
 
@@ -54,5 +55,30 @@ describe('debug commands', () => {
     const ctx = createTestContext();
     ctx.state.owned.zones = LAND.length;
     expect(unlockNextZone(ctx)).toBeNull();
+  });
+
+  it("harvests the whole grove into storage, leaving olives on Grandpa's Tree to pick by hand", () => {
+    const ctx = createTestContext();
+    const total = ctx.store.totalRemaining();
+    expect(harvestGrove(ctx, 3)).toBe(total - 3);
+    expect(ctx.store.remaining(0)).toBe(3);
+    expect(ctx.store.totalRemaining()).toBe(3);
+    expect(ctx.state.storage).toBe(total - 3);
+    expect(ctx.state.stats.harvested).toBe(total - 3);
+    expect(ctx.state.workerFrontier).toBe(0);
+    progressionStep(ctx);
+    expect(ctx.state.completedAt).toBeNull();
+  });
+
+  it('ends the game on the next step when nothing is left', () => {
+    const ctx = createTestContext();
+    const events = recordEvents(ctx, 'gameCompleted');
+    ctx.state.owned.zones = 6;
+    harvestGrove(ctx);
+    expect(ctx.store.totalRemaining()).toBe(0);
+    expect(ctx.state.workerFrontier).toBe(ctx.store.treeCount);
+    progressionStep(ctx);
+    expect(events).toHaveLength(1);
+    expect(harvestGrove(ctx, Number.NaN)).toBe(0);
   });
 });

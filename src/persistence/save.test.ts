@@ -148,6 +148,31 @@ describe('persistence/save', () => {
     expect(res.ok).toBe(false);
   });
 
+  it('keeps the completion and the picked last olive (Phase 9), and reads older saves without the flag', () => {
+    const { record } = makePopulatedSave();
+    const done = structuredClone(record);
+    done.state.completedAt = 4_000;
+    done.state.lastOlivePicked = true;
+    const parsed = parseSaveRecord(done, { zones: SMALL_ZONES });
+    expect(parsed.ok && parsed.value.state.lastOlivePicked).toBe(true);
+
+    // A save from before Phase 9: the last olive still waits on Grandpa's Tree.
+    const older = structuredClone(done) as unknown as { state: Record<string, unknown> };
+    delete older.state.lastOlivePicked;
+    const olderParsed = parseSaveRecord(older, { zones: SMALL_ZONES });
+    expect(olderParsed.ok && olderParsed.value.state.lastOlivePicked).toBe(false);
+
+    // The flag means nothing before the end of the game.
+    const early = structuredClone(record);
+    early.state.lastOlivePicked = true;
+    const earlyParsed = parseSaveRecord(early, { zones: SMALL_ZONES });
+    expect(earlyParsed.ok && earlyParsed.value.state.lastOlivePicked).toBe(false);
+
+    const bad = structuredClone(done) as unknown as { state: Record<string, unknown> };
+    bad.state.lastOlivePicked = 'yes';
+    expect(parseSaveRecord(bad, { zones: SMALL_ZONES }).ok).toBe(false);
+  });
+
   it('rejects corrupt JSON and invalid save fields', () => {
     expect(parseSaveJson('{not json').ok).toBe(false);
     expect(parseSaveRecord(null).ok).toBe(false);

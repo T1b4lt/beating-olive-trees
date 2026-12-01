@@ -4,7 +4,7 @@
  * - `?debug` opens the debug panel and exposes `window.__bot`.
  * - `?seed=1234` picks the world seed (default `DEFAULT_SEED`).
  * - `?quality=low|medium|high` picks the renderer preset (default medium).
- * - `?tod=0.5` sets the initial time of day (0 dawn … 1 golden hour).
+ * - `?tod=0.5` fixes the time of day (0 dawn … 1 golden hour). Without it, the sky follows the harvest progress.
  */
 import { DEFAULT_SEED } from './config/constants.ts';
 import { parseQuality, QUALITY_NAMES, type QualityName } from './render/renderer.ts';
@@ -18,7 +18,8 @@ export interface LaunchOptions {
   readonly quality: QualityName;
   /** True when a valid `?quality=...` was provided in the URL (overrides saved settings). Invalid values are ignored. */
   readonly explicitQuality: boolean;
-  readonly timeOfDay: number;
+  /** A fixed time of day from `?tod=`, or `null` to follow the harvest progress (the default). */
+  readonly timeOfDay: number | null;
 }
 
 /** Parses a URL query string (`location.search`). Invalid values fall back to the defaults. */
@@ -36,6 +37,6 @@ export function parseLaunchOptions(search: string): LaunchOptions {
     explicitSeed,
     quality: parseQuality(qualityRaw),
     explicitQuality: QUALITY_NAMES.some((name) => name === qualityRaw?.toLowerCase()),
-    timeOfDay: Number.isFinite(todValue) ? Math.min(Math.max(todValue, 0), 1) : 0.25,
+    timeOfDay: Number.isFinite(todValue) ? Math.min(Math.max(todValue, 0), 1) : null,
   };
 }

@@ -48,7 +48,18 @@ export function nearestInteractable(
 
 /** Which contextual prompt to show above the crosshair (the HUD turns it into text). */
 export type PromptKind =
-  'deposit' | 'hopper-empty' | 'shop' | 'beacon' | 'full' | 'full-pipeline' | 'gate' | 'locked' | 'bare' | 'harvest';
+  | 'deposit'
+  | 'hopper-empty'
+  | 'shop'
+  | 'beacon'
+  | 'full'
+  | 'full-pipeline'
+  | 'gate'
+  | 'locked'
+  | 'bare'
+  | 'harvest'
+  /** The ending: the last olive on Grandpa's Tree is under the crosshair. */
+  | 'last-olive';
 
 /** What {@link promptFor} decides from. */
 export interface PromptInput {
@@ -62,13 +73,17 @@ export interface PromptInput {
   readonly capacity: number;
   /** Whether the player stands at a closed gate (its zone is not owned yet). */
   readonly closedGate?: boolean;
+  /** Whether the last olive of the ending is under the crosshair, within reach. */
+  readonly aimingAtLastOlive?: boolean;
 }
 
 /**
- * The prompt to show, in priority order: what `E` does here, then a full load (the most important hint while
- * harvesting), a closed gate, then the aimed tree: locked zone, bare tree, or how to harvest it.
+ * The prompt to show, in priority order: the last olive of the ending, what `E` does here, then a full load (the
+ * most important hint while harvesting), a closed gate, then the aimed tree: locked zone, bare tree, or how to
+ * harvest it.
  */
 export function promptFor(input: PromptInput): PromptKind | null {
+  if (input.aimingAtLastOlive === true) return 'last-olive';
   if (input.interactable === 'hopper') return input.carried > 0 ? 'deposit' : 'hopper-empty';
   if (input.interactable === 'shop') return 'shop';
   if (input.interactable === 'beacon') return 'beacon';

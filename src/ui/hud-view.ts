@@ -87,6 +87,8 @@ export function promptText(kind: PromptKind, carried: number, pipelineZone: numb
       return t('prompts.bare');
     case 'harvest':
       return t('prompts.harvest');
+    case 'last-olive':
+      return t('prompts.lastOlive');
   }
 }
 

@@ -524,6 +524,11 @@ function parseGameState(raw: unknown, targetVersion: number, zoneCount: number):
   if (raw.completedAt !== null && completedAt === null) {
     return { ok: false, error: 'Invalid completedAt.' };
   }
+  // Added in Phase 9: older saves have no flag, and the last olive then waits on Grandpa's Tree.
+  if (raw.lastOlivePicked !== undefined && typeof raw.lastOlivePicked !== 'boolean') {
+    return { ok: false, error: 'Invalid lastOlivePicked.' };
+  }
+  const lastOlivePicked = completedAt !== null && raw.lastOlivePicked === true;
 
   return {
     ok: true,
@@ -542,6 +547,7 @@ function parseGameState(raw: unknown, targetVersion: number, zoneCount: number):
       milestones: [...raw.milestones],
       stats: statsRes.value,
       completedAt,
+      lastOlivePicked,
       settings: sanitizeSettings(raw.settings),
     },
   };
