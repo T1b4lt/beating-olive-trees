@@ -1252,3 +1252,125 @@ body {
     opacity: 0;
   }
 }
+
+/* Number pops near the crosshair (ui/number-pops.ts). */
+.number-pops {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 6;
+  width: 0;
+  height: 0;
+}
+
+.number-pop {
+  position: absolute;
+  bottom: 1.2rem;
+  left: var(--pop-x, 0);
+  font-size: 1.05rem;
+  font-weight: 800;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 85%);
+  transform: translateX(-50%);
+  animation: number-pop 1.1s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+.number-pop--olives {
+  color: #c9e07a;
+}
+
+.number-pop--stored {
+  color: #ffc46b;
+}
+
+.number-pop--coins {
+  bottom: 2.6rem;
+  font-size: 1.25rem;
+  color: #ffd98a;
+}
+
+.number-pop--coins::after {
+  content: '';
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 0.25em;
+  border: 2px solid #b8862b;
+  border-radius: 50%;
+  background: #ffd23f;
+  vertical-align: -0.05em;
+}
+
+@keyframes number-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0.4rem) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -0.3rem) scale(1.25);
+  }
+  30% {
+    transform: translate(-50%, -0.6rem) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -3.2rem) scale(0.95);
+  }
+}
+
+.number-pops--calm .number-pop {
+  animation: number-pop-calm 1.1s ease-out forwards;
+}
+
+@keyframes number-pop-calm {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  60% {
+    opacity: 1;
+  }
+}
+
+/* Purchase flourish (ui/shop.ts): the bought card bounces with a golden shine, the panel glows. */
+.shop-card.flourish {
+  animation: card-flourish 0.7s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.shop__panel.flourish {
+  animation: panel-flourish 0.9s ease-out;
+}
+
+@keyframes card-flourish {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 217 138 / 90%);
+    transform: scale(1);
+  }
+  30% {
+    box-shadow: 0 0 22px 6px rgb(255 217 138 / 70%);
+    transform: scale(1.06);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 217 138 / 0%);
+    transform: scale(1);
+  }
+}
+
+@keyframes panel-flourish {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 217 138 / 60%);
+  }
+  25% {
+    box-shadow: 0 0 60px 12px rgb(255 217 138 / 45%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 217 138 / 0%);
+  }
+}
+
+/* Reduce motion (Settings): the flourish keeps its glow but does not bounce. */
+.reduce-motion .shop-card.flourish {
+  animation-name: panel-flourish;
+}

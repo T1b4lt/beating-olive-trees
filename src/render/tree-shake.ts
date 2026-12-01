@@ -16,6 +16,12 @@ export const MAX_SHAKES = 6;
 /** How long a shake fades out after its last refresh, in seconds. */
 export const SHAKE_FADE_S = 0.35;
 
+/** Time constant of a hit's kick (Phase 10 juice): the jolt on each strike dies away in about half a second. */
+export const KICK_DECAY_S = 0.12;
+
+/** How much stronger than the tool's steady sway a hit jolts the tree. */
+export const KICK_FACTOR = 2.5;
+
 /**
  * Who asked for a shake. The player's own targets come first: a crew shake never takes a slot from a player shake
  * (worker crews shake their trees every frame, and there are few slots).
@@ -40,6 +46,10 @@ export interface ShakeSlot {
   readonly untilS: number;
   /** {@link SHAKE_PRIORITY}: a shake only ever replaces one of the same or a lower priority. */
   readonly priority: number;
+  /** Extra sway of the last hit (a kick), decaying from `kickAtS`. */
+  readonly kick?: number | undefined;
+  /** Time (seconds on the shake clock) of the last hit. */
+  readonly kickAtS?: number | undefined;
 }
 
 /** How hard each tool shakes the tree it works on (sway per metre of height). Hand picking barely moves it. */
@@ -83,6 +93,9 @@ export function pushShake(
       amplitude: Math.max(old.amplitude, shake.amplitude),
       untilS: Math.max(old.untilS, shake.untilS),
       priority: Math.max(old.priority, shake.priority),
+      ...(shake.kick === undefined
+        ? { kick: old.kick, kickAtS: old.kickAtS }
+        : { kick: shake.kick, kickAtS: shake.kickAtS }),
     };
     return live;
   }
@@ -102,11 +115,17 @@ export function shakePhaseTime(nowS: number): number {
   return nowS % SHAKE_TIME_WRAP_S;
 }
 
-/** A slot's amplitude at `nowS`: full until the fade starts, then down to 0 at `untilS`. Pure. */
+/**
+ * A slot's amplitude at `nowS`: full until the fade starts, then down to 0 at `untilS`, plus the last hit's kick
+ * decaying exponentially. Pure.
+ */
 export function slotAmplitude(slot: ShakeSlot, nowS: number): number {
   const left = slot.untilS - nowS;
   if (left <= 0) return 0;
-  return slot.amplitude * Math.min(1, left / SHAKE_FADE_S);
+  const steady = slot.amplitude * Math.min(1, left / SHAKE_FADE_S);
+  const since = nowS - (slot.kickAtS ?? -Infinity);
+  const kick = slot.kick && since >= 0 ? slot.kick * Math.exp(-since / KICK_DECAY_S) : 0;
+  return steady + kick;
 }
 
 /** The uniforms the tree material reads. */
@@ -125,6 +144,8 @@ export interface TreeShakes {
    * the player's ({@link SHAKE_PRIORITY}).
    */
   readonly shake: (id: number, x: number, z: number, amplitude: number, durationS: number, priority?: number) => void;
+  /** A hit: tree `id` jolts by `amplitude` on top of its sway, the jolt dying away in about half a second. */
+  readonly kick: (id: number, x: number, z: number, amplitude: number) => void;
   /** Advances the clock and rewrites the uniforms. */
   readonly update: (dtS: number) => void;
   /** Trees shaking right now. */
@@ -144,6 +165,11 @@ export function createTreeShakes(): TreeShakes {
     shake: (id, x, z, amplitude, durationS, priority = SHAKE_PRIORITY.player) => {
       if (!(amplitude > 0)) return;
       slots = pushShake(slots, { id, x, z, amplitude, untilS: nowS + durationS + SHAKE_FADE_S, priority }, nowS);
+    },
+    kick: (id, x, z, amplitude) => {
+      if (!(amplitude > 0)) return;
+      const shake = { id, x, z, amplitude: 0, untilS: nowS + 4 * KICK_DECAY_S, priority: SHAKE_PRIORITY.player };
+      slots = pushShake(slots, { ...shake, kick: amplitude, kickAtS: nowS }, nowS);
     },
     update: (dtS) => {
       nowS += Math.max(dtS, 0);

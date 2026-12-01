@@ -129,6 +129,19 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
     messageTimer = win.setTimeout(() => setText(message, ''), 2_500);
   };
 
+  /**
+   * The purchase flourish: the bought card (when it is still shown) bounces with a golden shine, and the panel glows.
+   * The animations restart when two purchases come quickly.
+   */
+  const flourish = (itemId: string): void => {
+    const targets = [panel, cards.get(itemId)?.root].filter((x): x is HTMLElement => x !== undefined);
+    for (const target of targets) {
+      target.classList.remove('flourish');
+      void target.offsetWidth;
+      target.classList.add('flourish');
+    }
+  };
+
   /** Builds one card. */
   const buildCard = (card: ShopCardView): CardElements => {
     const rootCard = el(doc, 'article', `shop-card shop-card--${card.status}`);
@@ -285,6 +298,7 @@ export function createShop(root: HTMLElement, handlers: ShopHandlers): Shop {
       const result = handlers.buy(buyButton.dataset.buy);
       flash(result.ok ? t('shop.flash.bought', { name: itemName(result.item.id) }) : t(BUY_FAILURES[result.reason]));
       update();
+      if (result.ok) flourish(result.item.id);
       return;
     }
     const sellWorkerButton = target.closest<HTMLButtonElement>('[data-sell-worker]');

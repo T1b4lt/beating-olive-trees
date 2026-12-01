@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TOOL_MODELS } from '../assets/tools.ts';
 import {
   createTreeShakes,
+  KICK_DECAY_S,
   MAX_SHAKES,
   pushShake,
   SHAKE_FADE_S,
@@ -96,6 +97,37 @@ describe('slotAmplitude', () => {
     expect(slotAmplitude(s, 0)).toBe(0.02);
     expect(slotAmplitude(s, 2 - SHAKE_FADE_S / 2)).toBeCloseTo(0.01);
     expect(slotAmplitude(s, 2)).toBe(0);
+  });
+
+  it('adds a hit kick on top of the sway that dies away', () => {
+    const s: ShakeSlot = { ...slot(1, 2, 0.01), kick: 0.03, kickAtS: 0.5 };
+    expect(slotAmplitude(s, 0.4)).toBe(0.01);
+    expect(slotAmplitude(s, 0.5)).toBeCloseTo(0.04);
+    expect(slotAmplitude(s, 0.5 + KICK_DECAY_S)).toBeCloseTo(0.01 + 0.03 / Math.E);
+    expect(slotAmplitude(s, 1.5)).toBeCloseTo(0.01, 4);
+  });
+
+  it('keeps the last kick when the sway is refreshed, and takes a new one', () => {
+    const kicked = pushShake([], { ...slot(1, 1), kick: 0.02, kickAtS: 0.1 }, 0.1);
+    const refreshed = pushShake(kicked, slot(1, 2), 0.2);
+    expect(refreshed[0]?.kick).toBe(0.02);
+    expect(refreshed[0]?.untilS).toBe(2);
+    const again = pushShake(refreshed, { ...slot(1, 1), kick: 0.05, kickAtS: 0.3 }, 0.3);
+    expect(again[0]?.kick).toBe(0.05);
+    expect(again[0]?.kickAtS).toBe(0.3);
+  });
+});
+
+describe('kick', () => {
+  it('jolts a tree, alone or on top of its sway', () => {
+    const shakes = createTreeShakes();
+    shakes.kick(7, 1, 2, 0.04);
+    shakes.update(0);
+    expect(shakes.uniforms.treeShakes.value[0]?.z).toBeCloseTo(0.04);
+    shakes.update(1);
+    expect(shakes.active()).toBe(0);
+    shakes.kick(7, 1, 2, 0);
+    expect(shakes.active()).toBe(0);
   });
 });
 

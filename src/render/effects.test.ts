@@ -1,6 +1,14 @@
 import { Color, MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
-import { createEffects, fallTime, launchVelocity, MAX_PARTICLES, particlePosition, particleScale } from './effects.ts';
+import {
+  createEffects,
+  fallTime,
+  launchVelocity,
+  MAX_PARTICLES,
+  particlePosition,
+  particleScale,
+  streamDensity,
+} from './effects.ts';
 
 describe('ballistics', () => {
   it('lands on the target after the flight time', () => {
@@ -67,5 +75,16 @@ describe('createEffects', () => {
     effects.pour(p, p, MAX_PARTICLES + 50);
     expect(effects.active()).toBe(MAX_PARTICLES);
     effects.dispose();
+  });
+});
+
+describe('streamDensity', () => {
+  it('thickens with better tools and stays within the pool', () => {
+    expect(streamDensity(0)).toEqual({ perTree: 1, perFrame: 3 });
+    expect(streamDensity(9).perFrame).toBeGreaterThan(streamDensity(2).perFrame);
+    expect(streamDensity(99)).toEqual(streamDensity(9));
+    expect(streamDensity(-1)).toEqual(streamDensity(0));
+    // Twenty frames of the thickest stream still fit in the pool, with room left for pops and pours.
+    expect(streamDensity(99).perFrame * 20).toBeLessThan(MAX_PARTICLES);
   });
 });

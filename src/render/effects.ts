@@ -19,6 +19,22 @@ export const MAX_PARTICLES = 256;
 /** Gravity used by the particles, in m/s² (a little stronger than real so the motion reads as snappy). */
 export const PARTICLE_GRAVITY = 12;
 
+/** How thick the stream of olives off the worked trees is: particles per tree per harvest, and per frame. */
+export interface StreamDensity {
+  readonly perTree: number;
+  readonly perFrame: number;
+}
+
+/**
+ * The olive stream for tool index `toolIndex` (Phase 10 juice): the hands pick a few olives at a time, and every
+ * better tool pours a thicker stream, up to a steady rain from the shakers. Capped so the 256-particle pool always
+ * has room for the pops and the pours.
+ */
+export function streamDensity(toolIndex: number): StreamDensity {
+  const tier = Math.min(Math.max(Math.floor(toolIndex), 0), 9);
+  return { perTree: 1 + Math.floor(tier / 3), perFrame: 3 + tier };
+}
+
 /** One particle. Times are in seconds. */
 export interface Particle {
   readonly kind: ParticleKind;
