@@ -848,7 +848,9 @@ export function createGame(options: GameOptions): Game {
 
   const ending = createEnding(uiRoot, {
     // The final screen and the credits return to the title, where Continue shows the completed save.
-    onReturnToTitle: () => {
+    // Like Quit to title, it waits for the save so the title's Continue summary includes the last seconds of play.
+    onReturnToTitle: async () => {
+      await autosaver.flush();
       ending.hide();
       setMode('quit-to-title');
       menus.refresh();
@@ -1133,9 +1135,14 @@ export function createGame(options: GameOptions): Game {
     camera.near = EYE_NEAR_M;
     camera.updateProjectionMatrix();
     sky.setHorizonFog(0);
-    const { yaw, pitch } = lookAngles(landing.position, landing.target);
-    teleport(landing.position.x, landing.position.z, yaw);
-    player = { ...player, pitch };
+    teleport(landing.position.x, landing.position.z);
+    // The teleport may step the player out of a collider: aim from where the eyes really are.
+    const eye = { x: player.x, y: player.y + EYE_HEIGHT_M, z: player.z };
+    const { yaw, pitch } = lookAngles(eye, landing.target);
+    player = { ...player, yaw, pitch };
+    followers.reset(player.x, player.z, player.yaw);
+    // Forget anything held or moved during the flight: the olive waits for a fresh, deliberate click.
+    input.clear();
     equip(ctx, 0);
     setMode('end-cinematic');
     if (!botDriven && !input.isLocked()) {
@@ -1315,21 +1322,21 @@ export function createGame(options: GameOptions): Game {
     const lookActive = takesInput();
 
     // Input: look, discrete actions, movement. The open map takes `M` and the wheel (zoom).
-    const look = lookActive ? input.consumeMouseDelta() : { dx: 0, dy: 0 };
+    // Mouse movement is always drained, so motion made while the world ignores it (the ending's flight, the map,
+    // the statistics) is never applied later in one jump.
+    const mouse = input.consumeMouseDelta();
+    const look = lookActive ? mouse : { dx: 0, dy: 0 };
     const presses = [...input.consumePresses(), ...botPresses.splice(0)];
     const wheel = wheelStep(input.consumeWheel() + botWheel);
     botWheel = 0;
     if (mode === 'map') {
       if (presses.includes('KeyM')) toggleMap();
       if (wheel !== 0) groveMap.zoom(-wheel);
-      input.consumeMouseDelta();
     } else if (mode === 'stats') {
       if (presses.includes('Tab')) toggleStats();
-      input.consumeMouseDelta();
     } else if (mode === 'travel') {
       travelInput(null, wheel);
       for (const code of presses) if (currentMode() === 'travel') travelInput(code, 0);
-      input.consumeMouseDelta();
     } else if (lookActive) {
       player = applyLook(
         player,

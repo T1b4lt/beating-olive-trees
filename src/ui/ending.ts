@@ -11,8 +11,8 @@ import type { StatLine } from './stats-view.ts';
 
 /** What the final screen needs from `game.ts`. */
 export interface EndingHandlers {
-  /** "Return to title" on the final screen or the credits. */
-  readonly onReturnToTitle: () => void;
+  /** "Return to title" on the final screen or the credits; it may wait for the save. */
+  readonly onReturnToTitle: () => Promise<void> | void;
 }
 
 /** Handle returned by {@link createEnding}. */
@@ -91,7 +91,7 @@ export function createEnding(root: HTMLElement, handlers: EndingHandlers): Endin
     statsView.hidden = true;
     creditsView.hidden = false;
   });
-  const returnToTitle = (): void => handlers.onReturnToTitle();
+  const returnToTitle = (): void => void handlers.onReturnToTitle();
   btnTitle.addEventListener('click', returnToTitle);
   btnCreditsTitle.addEventListener('click', returnToTitle);
 
