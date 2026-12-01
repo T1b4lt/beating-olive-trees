@@ -1,7 +1,7 @@
 /**
  * Seeded olive tree builder (docs/ART_DIRECTION.md § 4, "Olive tree (near)" and "(mid)").
  *
- * - **Near LOD**: a twisted, tapered, gnarled trunk of 2–3 segments that splits into 2–3 limbs, under a wide canopy
+ * - **Near LOD**: a twisted, tapered, gnarled, solid (outward-facing, capped) trunk of 2–3 segments that splits into 2–3 limbs, under a wide canopy
  *   of 5–9 jittered, vertically squashed icosahedrons. About 300–600 triangles, one merged geometry.
  * - **Mid LOD**: one tapered four-sided trunk plus 2 canopy blobs, 48 triangles (up to 40,000 of them are drawn).
  *
@@ -71,7 +71,9 @@ function drawShape(rng: Rng, silver: number): TreeShape {
 /**
  * A tube along `points` with `sides` sides, built directly as non-indexed triangles. Each ring is rotated by
  * `twist` radians more than the previous one, and every ring vertex gets a seeded radius jitter (`gnarl`), which
- * makes the bark look twisted. The ends are left open (they are buried or hidden in the canopy).
+ * makes the bark look twisted. Faces wind counter-clockwise seen from outside, so they point outwards and survive
+ * back-face culling. With `capEnd` the last ring is closed with a fan to its centre (trunk tops and limb tips, which
+ * can be seen from below); the first ring is left open (buried in the ground or inside the trunk).
  */
 function twistedTube(
   points: readonly Vector3[],
@@ -80,6 +82,7 @@ function twistedTube(
   twist: number,
   gnarl: number,
   rng: Rng,
+  capEnd = false,
 ): BufferGeometry {
   const rings: Vector3[][] = [];
   const reference = new Vector3();
@@ -120,9 +123,14 @@ function twistedTube(
       const b = lower[k] as Vector3;
       const c = upper[k] as Vector3;
       const d = upper[j] as Vector3;
-      pushTri(a, c, b);
-      pushTri(a, d, c);
+      pushTri(a, b, c);
+      pushTri(a, c, d);
     }
+  }
+  if (capEnd) {
+    const last = rings[rings.length - 1] as Vector3[];
+    const centre = (points[points.length - 1] as Vector3).clone();
+    for (let j = 0; j < sides; j++) pushTri(centre, last[j] as Vector3, last[(j + 1) % sides] as Vector3);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
@@ -190,7 +198,7 @@ function buildNear(seed: number, shape: TreeShape, scale: number, rng: Rng): Buf
     const t = i / (path.length - 1);
     return shape.trunkRadius * scale * (i === 0 ? 1.35 : 1 - 0.4 * t);
   });
-  parts.push(paintBark(twistedTube(path, radii, 6, randomRange(rng, 0.35, 0.7), 0.18, rng), rng));
+  parts.push(paintBark(twistedTube(path, radii, 6, randomRange(rng, 0.35, 0.7), 0.18, rng, true), rng));
 
   // Limbs spreading out of the crown.
   const crown = path[path.length - 1] as Vector3;
@@ -211,7 +219,7 @@ function buildNear(seed: number, shape: TreeShape, scale: number, rng: Rng): Buf
       .add(new Vector3(0, 0.25 * scale, 0));
     limbTips.push(tip);
     const r = shape.trunkRadius * scale * 0.55;
-    parts.push(paintBark(twistedTube([crown.clone(), mid, tip], [r, r * 0.7, r * 0.4], 5, 0.4, 0.15, rng), rng));
+    parts.push(paintBark(twistedTube([crown.clone(), mid, tip], [r, r * 0.7, r * 0.4], 5, 0.4, 0.15, rng, true), rng));
   }
 
   // Canopy: the first four (largest) blobs at detail 1, the rest at detail 0, to stay within the budget.
