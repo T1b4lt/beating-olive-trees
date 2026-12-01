@@ -42,7 +42,7 @@ export interface HudView {
   readonly coins: string;
   /** For example `Workers +4/s`. */
   readonly workers: string;
-  /** The contextual prompt above the crosshair, or `null`. */
+  /** The contextual prompt at the bottom centre, or `null`. */
   readonly prompt: string | null;
 }
 

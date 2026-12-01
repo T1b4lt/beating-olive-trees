@@ -10,6 +10,9 @@
  * - the **ride** of the movement upgrade while the player moves and does not use the tool: bicycle, moped and quad
  *   handlebars held by both hands, or the pickup's cab. Vehicle tools keep their cab while driving.
  *
+ * Each arm is a forearm plus a hand that bends at the wrist; the hand's shape, the wrist bend, the forearm roll and
+ * where the tool sits come from the tool's grip (`assets/grips.ts`), so every tool is held the way it is used.
+ *
  * Switching rigs (or tools) lowers the old one out of view and raises the new one ({@link swapStep}). The idle
  * breathing, walk bob, look sway, the tool-use loops and the cab shake are pure functions ({@link viewmodelPose},
  * {@link swayStep}, {@link actionPose}, {@link cabPose}, {@link ridePose}) so they can be unit tested; the
@@ -24,10 +27,12 @@ import {
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
+  Vector3,
   type BufferGeometry,
   type Material,
 } from 'three';
-import { buildHand } from '../assets/hands.ts';
+import { handlebarArmFor, toolGripFor, type ArmRig, type ToolMount } from '../assets/grips.ts';
+import { buildForearm, buildHand, POWER_GRIP, type HandGrip } from '../assets/hands.ts';
 import {
   buildCab,
   buildHandTool,
@@ -409,26 +414,49 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
     return m;
   };
 
-  const handGeometry = buildHand(seed);
-  geometries.push(handGeometry);
-  const right = mesh(handGeometry);
-  const left = mesh(handGeometry);
+  // Each arm is a group (the forearm frame) holding the forearm and, at the wrist, the hand, which bends there.
+  const handGeometries = new Map<HandGrip, BufferGeometry>();
+  const handFor = (grip: HandGrip): BufferGeometry => {
+    let geometry = handGeometries.get(grip);
+    if (!geometry) {
+      geometry = buildHand(seed, grip);
+      geometries.push(geometry);
+      handGeometries.set(grip, geometry);
+    }
+    return geometry;
+  };
+  const handGeometry = handFor('relaxed');
+  const forearmGeometry = buildForearm(seed);
+  geometries.push(forearmGeometry);
+  const arm = (): { readonly arm: Group; readonly hand: Mesh } => {
+    const group = new Group();
+    const hand = mesh(handGeometry);
+    group.add(mesh(forearmGeometry), hand);
+    return { arm: group, hand };
+  };
+  const { arm: right, hand: rightHand } = arm();
+  const { arm: left, hand: leftHand } = arm();
   left.scale.x = -1;
   root.add(right, left);
 
-  // Handheld tools ride in the palms; their geometries are built the first time they are needed.
+  // Handheld tools ride in the hands; their geometries are built the first time they are needed.
   const rightTool = mesh(handGeometry);
   const leftTool = mesh(handGeometry);
-  for (const [tool, hand] of [
-    [rightTool, right],
-    [leftTool, left],
-  ] as const) {
-    tool.position.set(-0.005, -0.012, -0.075);
-    // Tilted up and in, so the tool points into the canopy ahead rather than across the view.
-    tool.rotation.set(0.15, -0.15, 0);
-    tool.visible = false;
-    hand.add(tool);
-  }
+  rightTool.visible = false;
+  leftTool.visible = false;
+  rightHand.add(rightTool);
+  leftHand.add(leftTool);
+  const mount = (tool: Mesh, at: ToolMount): void => {
+    tool.position.set(...at.position);
+    tool.rotation.set(...at.rotation);
+  };
+  /** Shapes an arm for a rig: its hand's grip and the bend of its wrist (the forearm roll is applied per frame). */
+  const shapeArm = (hand: Mesh, rig: ArmRig): void => {
+    hand.geometry = handFor(rig.grip);
+    hand.rotation.set(rig.wrist, 0, 0);
+  };
+  let rightRoll = 0;
+  let leftRoll = 0;
   // The glowing parts of the fantasy tools: unlit, so they read as light; pulsing while the tool works.
   const glowMaterial = new MeshBasicMaterial({ vertexColors: true });
   const rightGlow = new Mesh(handGeometry, glowMaterial);
@@ -503,6 +531,13 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
   let lift = 0;
   let cabHasUmbrella = false;
 
+  /** Moves an arm so the centre of its fist is at (x, y, z) in camera space, keeping its rotation. */
+  const fistPoint = new Vector3();
+  const placeFist = (armGroup: Group, hand: Mesh, x: number, y: number, z: number): void => {
+    fistPoint.copy(POWER_GRIP.centre).applyEuler(hand.rotation).multiply(armGroup.scale).applyEuler(armGroup.rotation);
+    armGroup.position.set(x - fistPoint.x, y - fistPoint.y, z - fistPoint.z);
+  };
+
   /** Makes the meshes match the rig key (`tool:<model>` or `ride:<model>`). */
   const showRig = (rig: string): void => {
     const [kind, name] = rig.split(':') as [string, string];
@@ -514,15 +549,24 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
     left.visible = handsVisible;
     rightTool.visible = false;
     leftTool.visible = false;
+    const grip = toolGripFor(toolModel ?? 'hands');
+    const rightRig = rideModel ? handlebarArmFor(rideModel) : grip.right;
+    const leftRig = rideModel ? handlebarArmFor(rideModel) : grip.left;
+    shapeArm(rightHand, rightRig);
+    shapeArm(leftHand, leftRig);
+    rightRoll = rightRig.roll;
+    leftRoll = leftRig.roll;
     if (toolModel && toolModel !== 'hands' && !cab) {
       const tools = handToolFor(toolModel as HandheldModel);
       rightTool.geometry = tools.right;
       rightTool.visible = true;
+      if (grip.tool) mount(rightTool, grip.tool);
       rightGlow.visible = tools.glow !== null;
       if (tools.glow) rightGlow.geometry = tools.glow;
       if (tools.left) {
         leftTool.geometry = tools.left;
         leftTool.visible = true;
+        if (grip.leftTool) mount(leftTool, grip.leftTool);
       }
     }
     cabGroup.visible = cab !== null;
@@ -577,12 +621,12 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
         rideMesh.position.set(p.x, p.y, 0);
         rideMesh.rotation.set(p.rx, 0, p.rz);
         if (shownRide !== 'pickup') {
-          // Both hands on the grips, following the bars.
+          // Both fists round the grips, following the bars.
           const grip = HANDLEBAR_GRIPS[shownRide];
-          right.position.set(grip.x + p.x, grip.y + p.y + 0.02, grip.z + 0.06);
-          right.rotation.set(0.05 + p.rx, 0.35, -0.25 + p.rz);
-          left.position.set(-grip.x + p.x, grip.y + p.y + 0.02, grip.z + 0.06);
-          left.rotation.set(0.05 + p.rx, -0.35, 0.25 + p.rz);
+          right.rotation.set(0.05 + p.rx, 0.35, rightRoll + p.rz);
+          left.rotation.set(0.05 + p.rx, -0.35, -leftRoll + p.rz);
+          placeFist(right, rightHand, grip.x + p.x, grip.y + p.y, grip.z);
+          placeFist(left, leftHand, -grip.x + p.x, grip.y + p.y, grip.z);
         }
         return;
       }
@@ -611,10 +655,10 @@ export function createViewmodel(seed: number, material: Material): Viewmodel {
       const r = action.right;
       const l = action.left;
       right.position.set(REST.x + pose.x + r.x, REST.y + pose.y + r.y, REST.z + pose.z + r.z);
-      right.rotation.set(0.12 + pose.rx + r.rx, 0.22, -0.08 + pose.rz + r.rz);
+      right.rotation.set(0.12 + pose.rx + r.rx, 0.22, rightRoll + pose.rz + r.rz);
       // The left hand moves in counter-phase.
       left.position.set(-REST.x + pose.x - l.x, REST.y - pose.y * 0.6 + l.y, REST.z - pose.z + l.z);
-      left.rotation.set(0.12 - pose.rx * 0.6 + l.rx, -0.22, 0.08 + pose.rz - l.rz);
+      left.rotation.set(0.12 - pose.rx * 0.6 + l.rx, -0.22, -leftRoll + pose.rz - l.rz);
     },
     setTool: (toolIndex) => {
       model = toolModelFor(toolIndex);

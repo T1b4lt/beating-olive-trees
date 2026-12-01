@@ -66,16 +66,16 @@ are the supporting tones in `src/assets/palette.ts`.
 
 ### Nature
 
-| Asset              | Construction                                                                                                                                                                | Variants                                               |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Olive tree (near)  | Trunk: 2–3 twisted, tapered cylinders (6 sides) with noise. Canopy: 5–9 jittered icosahedrons (detail 0–1), squashed vertically, vertex-coloured. Merged into one geometry. | 8 seeded variants per zone family, ≈ 300–600 triangles |
-| Olive tree (mid)   | One tapered four-sided cylinder plus 2 icosahedrons (detail 0)                                                                                                              | 48 tris                                                |
-| Olive tree (far)   | Rendered through the canopy progress map on the ground (see Architecture)                                                                                                   | —                                                      |
-| Elder tree (Z6)    | Near-tree builder at ×2.5–3 scale, a 1.6× wider trunk, silver canopy (the "hollows" are left for Phase 9)                                                                   | 4 variants                                             |
-| Olive              | Icosahedron detail 1, scaled to an ellipsoid (1 : 1 : 1.25), radius ≈ 1.2 cm, shown at ×3 for readability; an octahedron (8 tris) on all but the nearest 30 trees           | InstancedMesh                                          |
-| Ground             | Quadtree of 32 × 32 tiles (128 m near the camera up to 4 km far away) with skirts, value-noise hills and vertex-colour soil/grass patches                                   | Chunked                                                |
-| Rocks, grass tufts | Jittered dodecahedrons, crossed low-poly blades                                                                                                                             | Instanced scatter                                      |
-| Stone walls        | Instanced segments of jittered stones (48 tris) along each ring boundary, whitewashed gate pillars and wooden gate leaves at N, E, S and W                                  | —                                                      |
+| Asset              | Construction                                                                                                                                                                                                                   | Variants                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Olive tree (near)  | Trunk: 2–3 twisted, tapered, outward-facing cylinders (6 sides) with noise, capped at the crown and limb tips. Canopy: 5–9 jittered icosahedrons (detail 0–1), squashed vertically, vertex-coloured. Merged into one geometry. | 8 seeded variants per zone family, ≈ 300–600 triangles |
+| Olive tree (mid)   | One tapered four-sided cylinder plus 2 icosahedrons (detail 0)                                                                                                                                                                 | 48 tris                                                |
+| Olive tree (far)   | Rendered through the canopy progress map on the ground (see Architecture)                                                                                                                                                      | —                                                      |
+| Elder tree (Z6)    | Near-tree builder at ×2.5–3 scale, a 1.6× wider trunk, silver canopy (the "hollows" are left for Phase 9)                                                                                                                      | 4 variants                                             |
+| Olive              | Icosahedron detail 1, scaled to an ellipsoid (1 : 1 : 1.25), radius ≈ 1.2 cm, shown at ×3 for readability; an octahedron (8 tris) on all but the nearest 30 trees                                                              | InstancedMesh                                          |
+| Ground             | Quadtree of 32 × 32 tiles (128 m near the camera up to 4 km far away) with skirts, value-noise hills and vertex-colour soil/grass patches                                                                                      | Chunked                                                |
+| Rocks, grass tufts | Jittered dodecahedrons, crossed low-poly blades                                                                                                                                                                                | Instanced scatter                                      |
+| Stone walls        | Instanced segments of jittered stones (48 tris) along each ring boundary, whitewashed gate pillars and wooden gate leaves at N, E, S and W                                                                                     | —                                                      |
 
 ### Base
 
@@ -98,7 +98,7 @@ animation driven by a `use` cycle.
 
 | Tool                  | Construction highlights                                                                            |
 | --------------------- | -------------------------------------------------------------------------------------------------- |
-| Hands                 | Mitten-style low-poly hands, with a sleeve                                                         |
+| Hands                 | Medium-poly hands (see below): rounded palm, separate fingers, thumb, forearm sleeve off-screen    |
 | Hand rake             | Small comb head with 8 prongs on a short handle                                                    |
 | Vara                  | Long, slightly curved tapered cylinder                                                             |
 | Fibreglass pole       | Segmented yellow pole with grip tape                                                               |
@@ -107,6 +107,20 @@ animation driven by a `use` cycle.
 | Branch shaker         | Motor box, shaft and hook                                                                          |
 | Trunk/umbrella shaker | Cab frame (window pillars, steering wheel), boom arm and clamp. The umbrella is a cone of segments |
 | Straddle harvester    | Tall cab with a view down to the hedgerow                                                          |
+
+The hands are on screen all the time and seen from a few centimetres away, so they are a deliberate exception to
+the low-poly budget (about 1,000 triangles per hand plus 300 per forearm, still flat-shaded). Each arm has two parts
+(`assets/hands.ts`): a forearm in a sleeve with a rolled cuff that runs back to the elbow, so the arm always leaves
+the bottom of the screen, and a hand that bends at the wrist. The palms face each other (thumbs up), never palm-down.
+The hand takes the shape the tool needs (`assets/grips.ts`):
+
+- **Relaxed**: bare hands, fingers loosely curled.
+- **Fist** (power grip) round the handle of the rake, the poles, the combs, the shaker and the tuning fork. The
+  tool runs along the fist's handle, which leans forward like a real hammer grip, and the wrist bends down to aim the
+  pole at the canopy. Fists also close round the handlebars, turned palm-down.
+- **Pinch**: the conductor's baton between the thumb and the index.
+- **Cradle**: an open hand under the floating harp, or holding the uplink tablet by its edge.
+- **Point**: the left index plucking the harp and tapping the tablet.
 
 Phase 5 builds T3–T10 (`assets/tools.ts`): the vara (three slightly bent, tapering segments), the telescopic pole
 (three yellow sections with black collars), the electric rake (blue motor head, two red combs in a V, cable to the

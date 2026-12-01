@@ -1,6 +1,7 @@
 /**
  * The HUD (docs/GAME_DESIGN.md § 8): remaining counter and zone progress at the top, carried load and tool at the
- * bottom left, coins and workers at the bottom right, the crosshair and its contextual prompt in the middle. It only
+ * bottom left, coins and workers at the bottom right, the crosshair in the middle and its contextual prompt at the
+ * bottom centre, out of the way of the view. It only
  * writes a {@link HudView} into the DOM; `game.ts` decides how often (about 10 Hz).
  */
 import { t } from '../i18n/i18n.ts';
@@ -40,7 +41,7 @@ export function createHud(root: HTMLElement): Hud {
   const center = el(doc, 'div', 'hud__center');
   const prompt = el(doc, 'div', 'hud__prompt');
   const crosshair = el(doc, 'div', 'hud__crosshair');
-  center.append(prompt, crosshair);
+  center.append(crosshair);
 
   const left = el(doc, 'div', 'hud__corner hud__corner--left');
   const carryLine = el(doc, 'div', 'hud__line');
@@ -61,7 +62,7 @@ export function createHud(root: HTMLElement): Hud {
   const workers = el(doc, 'div', 'hud__workers');
   right.append(coins, workers);
 
-  element.append(top, center, left, right);
+  element.append(top, center, prompt, left, right);
   root.append(element);
 
   let lastZoneWidth = '';

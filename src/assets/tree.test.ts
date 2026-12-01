@@ -1,6 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { hasInvalidPositions, triangleCount } from './geometry.ts';
-import { buildOliveTree } from './tree.ts';
+import { buildOliveTree, type TreeLod } from './tree.ts';
+
+/**
+ * Counts the lower-trunk bark faces (centroid below 0.8 m, painted redder than green) whose normal points away from
+ * or towards the trunk's centre line, estimated as the mean of those faces' centroids. Inward faces are culled from
+ * outside, which makes the trunk look hollow.
+ */
+function trunkFaceDirections(seed: number, lod: TreeLod): { outward: number; inward: number } {
+  const geometry = buildOliveTree(seed, { lod }).geometry;
+  const p = geometry.getAttribute('position');
+  const color = geometry.getAttribute('color');
+  const faces: { cx: number; cz: number; nx: number; nz: number }[] = [];
+  for (let i = 0; i < p.count; i += 3) {
+    if (color.getY(i) > color.getX(i)) continue;
+    if ((p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 > 0.8) continue;
+    const ux = p.getX(i + 1) - p.getX(i);
+    const uy = p.getY(i + 1) - p.getY(i);
+    const uz = p.getZ(i + 1) - p.getZ(i);
+    const vx = p.getX(i + 2) - p.getX(i);
+    const vy = p.getY(i + 2) - p.getY(i);
+    const vz = p.getZ(i + 2) - p.getZ(i);
+    faces.push({
+      cx: (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3,
+      cz: (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3,
+      nx: uy * vz - uz * vy,
+      nz: ux * vy - uy * vx,
+    });
+  }
+  const mx = faces.reduce((sum, f) => sum + f.cx, 0) / faces.length;
+  const mz = faces.reduce((sum, f) => sum + f.cz, 0) / faces.length;
+  let outward = 0;
+  let inward = 0;
+  for (const f of faces) {
+    if (f.nx * (f.cx - mx) + f.nz * (f.cz - mz) > 0) outward++;
+    else inward++;
+  }
+  return { outward, inward };
+}
+
+describe('buildOliveTree trunk', () => {
+  it('faces outwards in both LODs, so it reads as a solid body', () => {
+    for (const lod of ['near', 'mid'] as const) {
+      for (const seed of SEEDS.slice(0, 10)) {
+        const { outward, inward } = trunkFaceDirections(seed, lod);
+        expect(outward).toBeGreaterThan(0);
+        expect(inward).toBe(0);
+      }
+    }
+  });
+});
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => 1000 + i * 37);
 

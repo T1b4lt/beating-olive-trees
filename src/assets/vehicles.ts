@@ -53,7 +53,7 @@ export const HANDLEBAR_GRIPS: Readonly<Record<HandlebarModel, { x: number; y: nu
   bicycle: { x: 0.3, y: -0.26, z: -0.6 },
   moped: { x: 0.33, y: -0.25, z: -0.62 },
   quad: { x: 0.4, y: -0.27, z: -0.6 },
-  jetpack: { x: 0.36, y: -0.3, z: -0.48 },
+  jetpack: { x: 0.32, y: -0.2, z: -0.5 },
 };
 
 /** A wheel standing in the YZ plane (axle along X), `radius` with a tyre of `tube`. */

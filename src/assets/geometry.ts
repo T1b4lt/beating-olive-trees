@@ -120,7 +120,8 @@ export function jitterVertices(geometry: BufferGeometry, amount: number, seed: n
 
 /**
  * A cylinder (a part) from point `a` to point `b` with radii `radiusA` at `a` and `radiusB` at `b`. Handy for poles,
- * legs, pillars and booms that do not run along an axis.
+ * legs, pillars and booms that do not run along an axis. `heightSegments` splits it lengthwise (for limbs and
+ * sleeves that are jittered or shaded in bands).
  */
 export function segment(
   a: readonly [number, number, number],
@@ -129,13 +130,14 @@ export function segment(
   radiusB: number,
   sides: number,
   color: ColorRepresentation,
+  heightSegments = 1,
 ): BufferGeometry {
   const from = new Vector3(...a);
   const to = new Vector3(...b);
   const axis = to.clone().sub(from);
   const length = Math.max(axis.length(), 1e-6);
   // CylinderGeometry's top is at +Y: radiusB goes on top, so the cylinder points from `a` to `b`.
-  const geometry = new CylinderGeometry(radiusB, radiusA, length, sides);
+  const geometry = new CylinderGeometry(radiusB, radiusA, length, sides, heightSegments);
   const rotation = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis.normalize());
   const euler = new Euler().setFromQuaternion(rotation);
   const mid = from.add(to).multiplyScalar(0.5);

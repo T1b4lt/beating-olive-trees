@@ -289,11 +289,13 @@ The base is a whitewashed **cortijo** courtyard with:
 - **Bottom left**: carried load and capacity (the bar turns orange at 90% and red when full), and the equipped
   tool with its rate.
 - **Bottom right**: coins, and automation rate.
-- **Contextual prompts** above the crosshair, in priority order: "E: Deposit N olives" (or "Hopper: harvest some
+- **Contextual prompts** at the bottom centre (out of the way of the view), in priority order: "E: Deposit N olives" (or "Hopper: harvest some
   olives first") at the hopper, "E: Shop" at the counter, "Basket full: take it to the hopper", then for the aimed
   tree "Zone locked: buy in shop (Land)", "This tree is bare" or "Hold left mouse: harvest". The crosshair brightens
   on anything usable.
 - The zone progress bar shows the **newest zone owned** (where the player is working).
+- The HUD scales with the window (a responsive base size, about 1.5× the original on 1080p), so it stays readable on
+  large screens.
 - **Toasts** for purchases ("Hired: Day labourer") and milestones: every power of ten harvested from a thousand
   olives to a trillion, and half the grove (Phase 9, `config/milestones.ts`).
 - **Zone-completion celebrations** (Phase 9): when the last olive of a zone is in, a banner rises in the lower middle
