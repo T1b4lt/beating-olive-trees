@@ -109,9 +109,18 @@ animation driven by a `use` cycle.
 | Straddle harvester    | Tall cab with a view down to the hedgerow                                                          |
 
 The hands are on screen all the time and seen from a few centimetres away, so they are a deliberate exception to
-the low-poly budget (≈1,300 triangles, still flat-shaded): a rounded palm, four two-jointed fingers curled into a
-loose grip, a thumb, and a whole forearm in a sleeve with a rolled cuff that runs back to the elbow, so the arm always
-leaves the bottom of the screen instead of ending in mid-air.
+the low-poly budget (about 1,000 triangles per hand plus 300 per forearm, still flat-shaded). Each arm has two parts
+(`assets/hands.ts`): a forearm in a sleeve with a rolled cuff that runs back to the elbow, so the arm always leaves
+the bottom of the screen, and a hand that bends at the wrist. The palms face each other (thumbs up), never palm-down.
+The hand takes the shape the tool needs (`assets/grips.ts`):
+
+- **Relaxed**: bare hands, fingers loosely curled.
+- **Fist** (power grip) round the handle of the rake, the poles, the combs, the shaker and the tuning fork. The
+  tool runs along the fist's handle, which leans forward like a real hammer grip, and the wrist bends down to aim the
+  pole at the canopy. Fists also close round the handlebars, turned palm-down.
+- **Pinch**: the conductor's baton between the thumb and the index.
+- **Cradle**: an open hand under the floating harp, or holding the uplink tablet by its edge.
+- **Point**: the left index plucking the harp and tapping the tablet.
 
 Phase 5 builds T3–T10 (`assets/tools.ts`): the vara (three slightly bent, tapering segments), the telescopic pole
 (three yellow sections with black collars), the electric rake (blue motor head, two red combs in a V, cable to the

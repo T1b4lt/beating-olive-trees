@@ -114,7 +114,7 @@ src/
 │   ├── geometry.ts         # Shared helpers: non-indexed coloured parts, jitter, merge, smoke-test checks
 │   ├── palette.ts          # ART_DIRECTION palette + supporting tones
 │   ├── olive-slots.ts      # Seeded points on a tree's canopy for the representative olives
-│   ├── tree.ts  olive.ts  buildings.ts  walls.ts  hands.ts  tools.ts  vehicles.ts  characters.ts  nets.ts
+│   ├── tree.ts  olive.ts  buildings.ts  walls.ts  hands.ts  grips.ts  tools.ts  vehicles.ts  characters.ts  nets.ts
 ├── player/
 │   ├── input.ts            # Keyboard/mouse state, pointer lock
 │   ├── controller.ts       # Movement, sprint, jump, jetpack, simple collision
