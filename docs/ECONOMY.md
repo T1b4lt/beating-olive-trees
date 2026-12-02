@@ -29,8 +29,17 @@ workerPrice(i, n) = basePrice_i × 1.15ⁿ                              // n = u
 workerRefund(i, n) = workerPrice(i, n − 1) × 0.5                     // selling back 1 of n units (n ≥ 1)
 ```
 
-- Workers take olives from owned trees **in order of distance from the base** (the "worker frontier"). If the
-  player is harvesting the same tree, both draw from it and the tree is clamped at 0.
+- Workers work as **crews**: each unit of a worker type, up to the type's `maxCrews` (A1 10, A2 6, A3 4, A4 3,
+  A5–A7 2), is a crew with a tree of its own (`state.workerSites[type][crew]`); further units join those crews and
+  make them faster. A crew takes its share of `workers(dt)` (units × rate of its type ÷ its crews) from its tree;
+  when the tree is empty it moves to the next free tree of the same **parcel** (a 64 m chunk of the layout), then to
+  the nearest parcel with a free tree in the owned zones and fewer than 4 crews (searched up to 6 chunks away), and
+  only when there is none to the first free tree from the lowest id with olives left (the "worker frontier"). No two
+  crews work the same tree: a crew with no free tree waits (it is not drawn) and its share goes to the other crews,
+  so the total is the same. The crews never look at the player. If the player is harvesting the
+  same tree, both draw from it and the tree is clamped at 0.
+- Which trees the crews pick changes nothing in the economy: the total is the same `workers(dt)`. The zone-level
+  balance simulator has no parcels and simply sweeps the frontier outward from the base.
 - Fractional olives build up in a per-source accumulator. Only whole olives move between `remaining`, `carried`
   and `storage`, so the counters always show integers. When a step is clamped (full load, empty trees, end of the
   owned zones) the accumulator is reset, so fractions can never be banked for later. The active accumulator is

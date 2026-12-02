@@ -125,6 +125,7 @@ import { createNumberPops, createPopAccumulator } from './ui/number-pops.ts';
 import { hudView } from './ui/hud-view.ts';
 import { createMenus } from './ui/menus.ts';
 import { exportFilename, formatSaveSummary } from './ui/menus-view.ts';
+import { createMinimap } from './ui/minimap.ts';
 import { createSaveIndicator } from './ui/save-indicator.ts';
 import { createShop } from './ui/shop.ts';
 import { createStatsOverlay } from './ui/stats-overlay.ts';
@@ -135,6 +136,7 @@ import { createToasts } from './ui/toasts.ts';
 import { createSaveRecord, errorMessage, exportSave, importSave, type SaveRecord } from './persistence/save.ts';
 import { createAutosaver, createSaveStorage, type LoadSaveResult, type SaveStorage } from './persistence/storage.ts';
 import { chunkOfTree, zoneAtPoint, zoneOfTree, type GroveLayout } from './world/layout.ts';
+import { createWorkSites } from './world/work-sites.ts';
 import { BEACON_SPOT_M, beaconIndexAt, beaconSites, type BeaconSite } from './world/beacons.ts';
 import { createMemoryTreeStore } from './world/memory-tree-store.ts';
 import { createGroveIndex, type Blocker, type GroveIndex, type TreeBounds, type Vec3 } from './world/spatial.ts';
@@ -366,7 +368,13 @@ export function createGame(options: GameOptions): Game {
     ...(launch.explicitQuality ? { quality: launch.quality } : {}),
   });
   setLanguage(startingSettings.language);
-  const ctx = createSimContext(store, createInitialState({ seed, settings: startingSettings }));
+  // The worker crews work the layout's chunks as parcels (sim/workers.ts).
+  const ctx = createSimContext(
+    store,
+    createInitialState({ seed, settings: startingSettings }),
+    undefined,
+    createWorkSites(layout, store),
+  );
   const { state } = ctx;
   const clock = new FixedStepClock({ hz: SIM_HZ });
   const fraction = (id: number): number => store.remaining(id) / initialOlives(zoneOfTree(layout, id));
@@ -499,9 +507,10 @@ export function createGame(options: GameOptions): Game {
     seed,
     material,
     positions: layout.positions,
-    hasOlives: (id) => store.remaining(id) > 0,
     heightAt,
+    hasOlives: (id) => store.remaining(id) > 0,
     shake: treeShakes.shake,
+    home: SPAWN,
   });
   /** The trees the area effects play on: a tree's crown in world terms. */
   const areaSiteOf = (id: number): AreaSite => {
@@ -920,12 +929,21 @@ export function createGame(options: GameOptions): Game {
     treesInRadius: (x, z, r) => index.treesInRadius(x, z, r),
     fraction,
   });
+  const minimap = createMinimap(uiRoot, {
+    layout,
+    getPlayer: () => player,
+    getOwnedZones: () => state.owned.zones,
+    treesInRadius: (x, z, r) => index.treesInRadius(x, z, r),
+    fraction,
+    getCrews: () => crews.positions(),
+  });
   const setMode = (event: GameModeEvent): void => {
     const previous = mode;
     mode = nextMode(mode, event);
     if (mode === previous) return;
     menus.show(overlayFor(mode));
     hud.setVisible(hudShown(mode));
+    minimap.setVisible(hudShown(mode) && mode !== 'map');
     if (mode !== 'shop' && shop.isOpen()) shop.close();
     if (mode !== 'stats' && statsOverlay.isOpen()) statsOverlay.close();
     if (mode === 'cinematic' || mode === 'final') celebration.hide();
@@ -1416,9 +1434,16 @@ export function createGame(options: GameOptions): Game {
   /** Feeds the audio the screen, the volumes, the tool and the ambient situation. */
   const updateAudio = (dtS: number, harvesting: boolean): void => {
     const workers = state.owned.workers;
+    // The machines are heard from the nearest crew (or the frontier before any crew has a tree).
     const frontier = Math.min(state.workerFrontier, layout.treeCount - 1);
-    const fx = layout.positions[frontier * 2] ?? 0;
-    const fz = layout.positions[frontier * 2 + 1] ?? 0;
+    let crewDistanceM = Math.hypot(
+      player.x - (layout.positions[frontier * 2] ?? 0),
+      player.z - (layout.positions[frontier * 2 + 1] ?? 0),
+    );
+    const crewPoints = crews.positions();
+    if (crewPoints.length > 0) {
+      crewDistanceM = Math.min(...crewPoints.map((p) => Math.hypot(player.x - p.x, player.z - p.z)));
+    }
     const airborne = tuning.flight !== null && !player.grounded && hoverHeight <= 0;
     audio.update({
       dtS,
@@ -1429,7 +1454,7 @@ export function createGame(options: GameOptions): Game {
         completed: state.completedAt !== null,
         realWorkers: workers.slice(0, REAL_WORKER_TYPES).some((n) => n > 0),
         fantasyWorkers: workers.slice(REAL_WORKER_TYPES).some((n) => n > 0),
-        frontierDistanceM: Math.hypot(player.x - fx, player.z - fz),
+        crewDistanceM,
         altitudeM: camera.position.y - heightAt(camera.position.x, camera.position.z),
       },
       tool: viewmodel.tool(),
@@ -1621,8 +1646,7 @@ export function createGame(options: GameOptions): Game {
       // The world goes quiet once the grove is harvested: the crews stop where they stand.
       dtS: state.completedAt === null ? dtS : 0,
       workers: state.owned.workers,
-      frontier: state.workerFrontier,
-      end: store.zoneRange(Math.min(state.owned.zones, store.zoneCount - 1)).end,
+      sites: state.workerSites,
       playerX: player.x,
       playerZ: player.z,
     });
@@ -1656,6 +1680,7 @@ export function createGame(options: GameOptions): Game {
     if (mode === 'playing') for (const pop of popSums.tick(dtS)) numberPops.show(pop.kind, pop.amount);
     updateAudio(dtS, harvesting);
     groveMap.update(dtS);
+    minimap.update(dtS);
 
     // HUD and the open shop, about 10 times a second.
     hudTimerS += dtS;
@@ -1735,6 +1760,7 @@ export function createGame(options: GameOptions): Game {
       input.dispose();
       menus.dispose();
       saveIndicator.dispose();
+      minimap.dispose();
       shop.dispose();
       groveMap.dispose();
       fastTravel.dispose();

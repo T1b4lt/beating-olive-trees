@@ -163,6 +163,11 @@ export const ES: Messages = {
     outpost: 'Puesto',
     hint: '×{zoom} · rueda: zoom · M: cerrar',
   },
+  minimap: {
+    label: 'Minimapa: los olivos a tu alrededor, con el norte arriba',
+    base: 'Base {distance}',
+    north: 'N',
+  },
   travel: {
     title: 'Balizas de salto',
     hint: '1–9: ir · W/S o rueda: elegir · E: ir a la baliza elegida · Q: cerrar',

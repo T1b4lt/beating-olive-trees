@@ -142,8 +142,14 @@ walks at 70 m/s holding the jetpack's two control arms in view.
 ## 5. Workers (automation)
 
 Workers stack. Each unit adds its rate. The price of the _n_-th unit is `basePrice × 1.15ⁿ` (n starts at 0).
-Workers harvest the trees **closest to the base** in owned zones and deliver straight to storage. They ignore
-carrying and movement. A few low-poly representatives are rendered at the trees they are working on.
+Each unit hired is a **crew** of its own, up to a cap per type (the _Crews_ column; further units join those crews
+and make them faster), so two labourers hired are two labourers seen at work. A crew works the owned zones on its
+own: it empties its tree, the rest of its parcel (a 64 m square of the grove), then moves on to the nearest parcel
+with a free tree (docs/ECONOMY.md § 2). Workers deliver straight to storage and ignore carrying and movement. The
+crews are rendered as low-poly representatives at the trees they are working on, within 300 m of the player: a new
+crew sets out from the farmhouse courtyard, and every crew walks or drives to its next tree (people at 4 m/s,
+tractors at 9–10 m/s, drones and nanites faster) or appears there when it is more than 80 m away. They do not
+follow the player; the minimap shows where they are.
 
 **Sell-back.** One unit of a hired worker type can be sold back for **50% of the price paid for the last unit**,
 `basePrice × 1.15ⁿ⁻¹ × 0.5` with _n_ units owned (`WORKER_REFUND_RATE` in `src/config/constants.ts`). The unit is
@@ -151,17 +157,17 @@ gone, so the next one costs that price again. Sell-back is not a trade (half the
 when the player has spent everything on workers and the owned zones are empty (docs/ECONOMY.md § 6). Sold units and
 refunded coins are counted in the lifetime statistics (`workersSold`, `refunded`), not in the earnings.
 
-| #   | Worker               | Rate per unit | Base price | Unlock | Representation                                        |
-| --- | -------------------- | ------------- | ---------- | ------ | ----------------------------------------------------- |
-| A1  | Day labourer         | 4             | 150        | Z1     | Person on a ladder, picking                           |
-| A2  | Harvest crew         | 120           | 15 K       | Z2     | Four people with poles and nets                       |
-| A3  | Mechanised team      | 4 K           | 750 K      | Z3     | Tractor with trunk shaker, plus a trailer             |
-| A4  | Cooperative contract | 120 K         | 20 M       | Z4     | Convoys of tractors and straddle harvesters           |
-| A5  | Harvest robot        | 4 M           | 4 B        | Z5     | Six-legged walker with comb arms                      |
-| A6  | Drone hive           | 120 M         | 120 B      | Z5     | Hexagonal hive tower and a cloud of drones            |
-| A7  | Nanite bloom         | 500 M         | 10 T       | Z6     | A shimmering silver mist that flows across the canopy |
+| #   | Worker               | Rate per unit | Base price | Unlock | Crews | Representation                                        |
+| --- | -------------------- | ------------- | ---------- | ------ | ----- | ----------------------------------------------------- |
+| A1  | Day labourer         | 4             | 150        | Z1     | 10    | Person on a ladder, picking                           |
+| A2  | Harvest crew         | 120           | 15 K       | Z2     | 6     | Four people with poles and nets                       |
+| A3  | Mechanised team      | 4 K           | 750 K      | Z3     | 4     | Tractor with trunk shaker, plus a trailer             |
+| A4  | Cooperative contract | 120 K         | 20 M       | Z4     | 3     | Convoys of tractors and straddle harvesters           |
+| A5  | Harvest robot        | 4 M           | 4 B        | Z5     | 2     | Six-legged walker with comb arms                      |
+| A6  | Drone hive           | 120 M         | 120 B      | Z5     | 2     | Hexagonal hive tower and a cloud of drones            |
+| A7  | Nanite bloom         | 500 M         | 10 T       | Z6     | 2     | A shimmering silver mist that flows across the canopy |
 
-Phase 6 draws A5–A7 like the real crews, at the frontier trees nearest the player: a white six-legged robot with comb
+Phase 6 draws A5–A7 like the real crews, at the trees they are working on: a white six-legged robot with comb
 arms in the canopy, a hexagonal hive tower with 12 drones circling the tree's crown, and a drifting, breathing cloud
 of silver points over the crown.
 

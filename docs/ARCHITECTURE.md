@@ -75,7 +75,8 @@ src/
 ├── world/                  # The grove as data (no rendering)
 │   ├── layout.ts           # Deterministic tree positions, zone id ranges, rings, outposts, chunk index, traits
 │   ├── layout.worker.ts    # Builds the layout off the main thread at startup
-│   ├── tree-store.ts       # TreeStore + ChunkedTreeStore interfaces (what sim/ and render/ depend on)
+│   ├── tree-store.ts       # TreeStore + ChunkedTreeStore + WorkSites interfaces (what sim/ and render/ depend on)
+│   ├── work-sites.ts       # The crews' parcels (layout chunks): next tree in a parcel, nearest free parcel
 │   ├── memory-tree-store.ts    # Uint32Array of remaining olives per tree + zone aggregates + dirty chunks
 │   ├── aggregate-tree-store.ts # One virtual tree per zone, for the balance simulator
 │   ├── walls.ts            # Ring walls, gates and their colliders (pure geometry)
@@ -101,7 +102,7 @@ src/
 │   ├── tree-shake.ts       # Shake slots read by the tree shader: beaten and shaken trees sway on the GPU
 │   ├── nets.ts             # The net sheet under the worked tree, and the N3 roller machines
 │   ├── followers.ts        # Carry followers (wheelbarrow ahead; mule, trailer, truck, road train on the trail)
-│   ├── workers.ts          # Worker crews (A1–A7) at the worker frontier, nearest the player
+│   ├── workers.ts          # Worker crews (A1–A7) at their sites, walking or driving to the next tree
 │   ├── area-effects.ts     # Area tools (T11–T15): ground ring, sound rings, spirals, drones, beam, ghosts
 │   ├── pipeline.ts         # The pipeline inlets (instanced)
 │   ├── beacons.ts          # Blink beacon pads and their light columns
@@ -127,9 +128,10 @@ src/
 │   ├── shop.ts  shop-view.ts   # Shop overlay DOM + its pure view model (cards, key stats, Sell tab)
 │   ├── toasts.ts  toast-messages.ts # Toast stack DOM + event → message mapping (with optional action button)
 │   ├── grove-map.ts  grove-map-view.ts # The grove map (M): canvas overlay + its pure view model
+│   ├── minimap.ts  minimap-view.ts # The always-on minimap (top right) + its pure rim and distance maths
 │   ├── fast-travel.ts  fast-travel-view.ts # The blink beacons' fast-travel list + its pure key handling
 │   ├── menus.ts  menus-view.ts # Title screen, pause menu, settings, credits and New Game confirmation
-│   ├── save-indicator.ts   # Subtle top-right "Saving…" / "Saved" / "Save failed" badge
+│   ├── save-indicator.ts   # Subtle top-left "Saving…" / "Saved" / "Save failed" badge
 │   ├── i18n-dom.ts         # translated(): static labels marked with data-i18n, rewritten on a language change
 │   ├── loading.ts          # Loading screen while the layout worker plants the grove
 │   ├── dom.ts              # Tiny DOM helpers
@@ -231,6 +233,7 @@ interface GameState {
   accumulators: { active: number; workers: number }; // fractional olives
   timers: { autoDepositS: number; autoSellS: number }; // seconds since the last auto-deposit / auto-sale
   workerFrontier: number; // first tree id that may still have olives
+  workerSites: number[][]; // the tree of each worker crew, by worker type then crew (-1: none yet)
   zonesCompleted: number[]; // zones already reported as completed
   milestones: string[]; // milestone ids already reached
   stats: { harvested: number; earned: number; distanceM: number; purchases: number };
@@ -300,6 +303,13 @@ balance simulator, where tracking 3.16 M individual trees would add nothing.
 - Per-zone aggregates (`zoneRemaining: Float64Array`) are updated on every change. The global `remaining` is their
   sum. Aggregates are never recomputed by scanning, except in tests and save validation.
 - `take(treeId, amount): number` returns the amount actually taken.
+- **Work sites** (`world/work-sites.ts`, the `WorkSites` interface): the worker crews treat the layout's 64 m chunks
+  as parcels. `nextInParcel` scans a chunk's slice of `chunkTreeIds` (ids ascending, so the owned trees are a
+  prefix); `nearestParcel` searches square rings of chunks round the crew (up to 6), skipping chunks with no live
+  trees (`chunkLiveTrees`), chunks already holding 4 crews (`MAX_CREWS_PER_PARCEL`) and chunks beyond the owned
+  zones' outer ring, and returns the closest centre; both pass over the trees other crews work on (`busy`). The game passes it to the simulation in `SimContext.sites`; without it (the balance
+  simulator) the workers sweep the frontier below. Up to 29 crews (`maxCrews` per type in `config/workers.ts`). Measured on the full grove with
+  every worker type hired in Z6: 0.14 ms per simulation step on average, 3.3 ms at worst (a rare parcel search).
 - `takeFromFrontier(frontier, end, amount)` is the workers' walk (`sim/workers.ts`): it takes from ids upward,
   passing emptied trees, and returns the new frontier. Amortised O(1), because most trees on the way get emptied
   completely. The zone-level store runs the same generic walk (`walkFrontier`), so the balance bot is unchanged.
@@ -464,7 +474,8 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 | `sim/harvest`      | Rate split, capacity clamp, net multiplier rules, fractional accumulators, locked zones                         |
 | `sim/inventory`    | Deposit, sell, auto-deposit, auto-sell                                                                          |
 | `sim/progression`  | Zone completion, milestones, end condition, the last olive, time of day (dawn hold, midday in Z3)               |
-| `sim/workers`      | Frontier order, owned-zone boundary, trees emptied by the player, accumulators                                  |
+| `sim/workers`      | Frontier order, crews keep their tree and parcel, one crew per parcel, same total, owned boundary, fallback     |
+| `world/work-sites` | First owned free live tree of a parcel, nearest parcel with olives, full parcels and busy trees skipped, rings  |
 | `sim/shop`         | Catalogue, buy() validation, worker stacking, shop entry statuses                                               |
 | `world/layout`     | Exact tree counts per zone, contiguous id ranges, radial ordering, determinism per seed, chunk index, clearings |
 | `world/tree-store` | Aggregates, live-tree counts and dirty chunks stay consistent under random operations (property-style test)     |
@@ -474,9 +485,9 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 | `player/targeting` | Single ray within reach, the cone's nearest trees, area and zone circles, aim point, radius cache, fallbacks    |
 | `world/beacons`    | Pads beside the outposts, listing order, arrival facing, the pad under the player                               |
 | `world/scenery`    | Field walls and terraces clear of trunks and outposts, lazy terrace cache, landmark colliders                   |
-| `render/*` (pure)  | Viewmodel poses and rig swap, follower trail, net spread, worker sites, shake slots, area effect motion         |
+| `render/*` (pure)  | Viewmodel poses and rig swap, follower trail, net spread, crew travel, shake slots, area effect motion          |
 | `render/ending-*`  | The flight's phases, start and landing poses, steady rise; the last olive's spot, landing and pick test         |
-| `ui/*-view`        | HUD, shop, menus, map, travel, statistics, celebration and ending texts, in both languages                      |
+| `ui/*-view`        | HUD, shop, menus, map, minimap rim and distances, travel, statistics, celebration and ending texts              |
 | **Balance**        | Bot completes in 45–70 min, no gap > 5 min, every item bought, softlock table margins > 0                       |
 
 Rendering and three.js code is kept thin and covered by manual playtests and the debug overlay. Asset builders
@@ -534,7 +545,7 @@ mesh or one instanced mesh per layer, built once and toggled.
 | Tree shake              | `render/tree-shake.ts` | Uniform shake slots read by the tree shader                                                       | 0          |
 | Nets (N1–N3)            | `render/nets.ts`       | A ground-following sheet under the worked tree, two roller machines with N3                       | 1–2        |
 | Carry followers (C5–C9) | `render/followers.ts`  | Wheelbarrow ahead; mule, tractor + trailer, tipper truck, road train (3 cars) on the trail        | 2–6        |
-| Worker crews (A1–A4)    | `render/workers.ts`    | One merged crew per hired type at the frontier trees nearest the player                           | ≤ 4        |
+| Worker crews (A1–A4)    | `render/workers.ts`    | One instanced mesh per kind: every crew within 300 m, at its own site                             | ≤ 4        |
 | Blink beacons (M7)      | `render/beacons.ts`    | Instanced pads + additive light columns at the base and the owned outposts                        | 2          |
 | Base upgrades           | `render/base.ts`       | Washer (V2), weighbridge (W1), own oil mill (V4): hidden meshes shown on purchase, with colliders | ≤ 3        |
 | Zone scenery            | `render/scenery.ts`    | Z1 well and field walls + Z2 chapel (one merged mesh), Z4 terrace walls (instanced within 350 m)  | 2          |
@@ -548,8 +559,13 @@ mesh or one instanced mesh per layer, built once and toggled.
 - **Followers** walk a breadcrumb trail of the player's path (`trailPush`, `trailSample`, `followerSegments`):
   every car stands a fixed distance back along it, which steers smoothly round corners at no cost. They do not
   collide. A teleport (or a beacon jump) starts a fresh trail behind the player.
-- **Worker crews** stand at the trees among the 4,096 ids after the worker frontier that are nearest the player
-  (ids are radial, so that is a thin ring), at least 12 m apart, re-picked every second or when a site empties.
+- **Worker crews** stand at the trees the simulation gives them (`state.workerSites`, see § 5.2), never chosen
+  from the player's position. When a crew's site changes it travels there at its own speed (`CREW_SPEED`, facing
+  where it goes) or appears there when the tree is over 80 m away (`crewStep`, pure). A new crew sets out from the
+  courtyard (`SPAWN`) when its first tree is within 200 m. Each kind is one `InstancedMesh` (the hive adds one for
+  all its drones; the nanite mists are one `Points` per crew, at most 2), filled each frame with the crews within
+  300 m of the player (`CREW_DRAW_RADIUS_M`); the others keep working and show on the minimap. A crew shakes its
+  tree only while the tree has olives, so once the grove is harvested the crews stand still at their last trees.
 - **Terraces**: the arcs are worked out lazily per arc slot and cached (`createTerraceIndex`): the first fill round a
   Z4 point takes 12–20 ms (once per area), later refills 1–4 ms. About 2,400 pieces (115 K triangles) are drawn.
 - **Blink beacons**: `E` on a pad opens the `travel` screen; `1`–`9`, W/S or the wheel and `E` pick a pad and the
@@ -654,8 +670,8 @@ del Cortijo`); no translation in brackets.
   follows the frame (`loopLevels`). Behind the shop, the map, the fast-travel list and the statistics (the `overlay`
   audio scene) the ambience goes on but the tool loops and the jetpack fall silent. Each sound is rate-limited (`throttle.ts`) and at most 32 one-shots play at once.
 - **Ambient** (`ambientMix`): wind always (stronger in the air), birds fading out with the harvest progress and gone
-  at the end, distant tractors with real crews and a machine hum with the fantasy crews (louder near the worker
-  frontier), and the music. The ending's flight is the world gone quiet: wind and music only.
+  at the end, distant tractors with real crews and a machine hum with the fantasy crews (louder near the nearest
+  crew), and the music. The ending's flight is the world gone quiet: wind and music only.
 - **Music** (`audio/music.ts`): the Andalusian cadence (Am–G–F–E, two bars each) at 72 BPM as eighth-note
   arpeggios picked per bar by a seeded generator, a bass note on every downbeat and a soft triangle pad on each
   chord. `audio.ts` schedules it 0.3 s ahead on the context clock, so frame hiccups never shift the beat.

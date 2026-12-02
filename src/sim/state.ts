@@ -72,6 +72,12 @@ export interface GameState {
   timers: { autoDepositS: number; autoSellS: number };
   /** Lowest tree id that may still have olives (workers harvest outward from here). */
   workerFrontier: number;
+  /**
+   * The tree each worker crew is working on, by worker type, one entry per crew (`-1`: none yet). Every unit up to the
+   * type's `maxCrews` is a crew; a crew empties its tree, then the rest of its parcel, then moves to the nearest parcel
+   * with olives (`sim/workers.ts`).
+   */
+  workerSites: number[][];
   /** Zones whose trees are all empty, in completion order. */
   zonesCompleted: number[];
   /** Milestone ids already reached. */
@@ -120,6 +126,7 @@ export function createInitialState(options: InitialStateOptions = {}): GameState
     accumulators: { active: 0, workers: 0 },
     timers: { autoDepositS: 0, autoSellS: 0 },
     workerFrontier: 0,
+    workerSites: [],
     zonesCompleted: [],
     milestones: [],
     stats: { harvested: 0, earned: 0, distanceM: 0, purchases: 0, workersSold: 0, refunded: 0 },

@@ -54,7 +54,9 @@ which means the last load must be delivered. The final delivery is the climax.
 
 ### Idle part
 
-Automation (workers, robots, drones…) harvests trees in owned zones and delivers to storage on its own. A late
+Automation (workers, robots, drones…) harvests trees in owned zones and delivers to storage on its own. Each hired
+unit (up to a cap per type) is a crew that sets out from the farmhouse and goes from tree to tree and from parcel to
+parcel by itself, whatever the player does. A late
 upgrade, the _Weighbridge auto-sell contract_ in the shop's Value tab, sells storage automatically. The game keeps
 running while the tab is open. There are **no offline gains**, because the game is short and active-first.
 
@@ -274,8 +276,8 @@ The base is a whitewashed **cortijo** courtyard with:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                     6,207,705,059,972 olives remaining                       │
-│                    ▓▓░░░░░░░░░░░░░░░░░░░░░░  Z1 Backyard Orchard 12%         │
+│                     6,207,705,059,972 olives remaining               ( · ▲ ) │
+│                    ▓▓░░░░░░░░░░░░░░░░░░░░░░  Z1 Backyard Orchard 12%  minimap │
 │                                                                              │
 │                                    +                                         │
 │                                                                              │
@@ -284,6 +286,12 @@ The base is a whitewashed **cortijo** courtyard with:
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
+- **Top right**: the **minimap** (always on, from the start): a round, north-up view about 140 m across, centred
+  on the player. Every tree is a dot coloured by its remaining olives (dark green loaded, silver harvested; trees of
+  zones not owned yet are dimmed), with the zone walls, the owned outposts, the worker crews (amber dots) and the
+  player as a red arrow. The base is a white square when it is in view; otherwise an arrow on the rim points home
+  with the distance ("Base 1.2 km"), so the player keeps their bearings in the big zones. Hidden while the `M` map is
+  open. The save badge sits in the top-left corner.
 - **Top centre**: remaining olives as a full number with thousands separators, plus the current zone's progress
   bar.
 - **Bottom left**: carried load and capacity (the bar turns orange at 90% and red when full), and the equipped

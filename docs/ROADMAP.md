@@ -263,6 +263,12 @@ phases so every new text from Phase 9 on is written once per language from the s
 - [ ] Browser compatibility check (Chrome, Firefox, Safari, Edge)
 - [ ] Accessibility pass: readable fonts, colour contrast, key rebinding for movement (optional)
 - [ ] Bug bash and polish of UI copy
+- [x] Playtest feedback: workers no longer follow the player. Each unit hired (up to `maxCrews` per type) is a crew
+      with its own tree in the simulation (`state.workerSites`); it empties its parcel (a 64 m chunk) and moves to the
+      nearest parcel with room (`world/work-sites.ts`, `sim/workers.ts`). New crews set out from the farmhouse, every
+      crew walks or drives to its next tree, and those within 300 m are drawn, instanced (`render/workers.ts`)
+- [x] Playtest feedback: always-on minimap in the top-right corner (loaded and harvested trees, zone walls, outposts,
+      crews, and an arrow to the base with its distance; `ui/minimap.ts`); the save badge moves to the top-left
 - [x] GitHub Pages deploy workflow; set Vite `base` (`.github/workflows/deploy.yml`, `base: '/beating-olive-trees/'`
       on build; live at https://t1b4lt.github.io/beating-olive-trees/)
 - [ ] Root README with screenshots; tag `v1.0.0`

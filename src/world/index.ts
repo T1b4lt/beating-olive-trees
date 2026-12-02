@@ -14,3 +14,4 @@ export * from './spatial.ts';
 export * from './tree-store.ts';
 export * from './layout.ts';
 export * from './walls.ts';
+export * from './work-sites.ts';

@@ -42,5 +42,6 @@ export function harvestGrove(ctx: SimContext, leave = 0): number {
   state.stats.harvested += taken;
   // The frontier is the lowest id that may still have olives: Grandpa's Tree while some are left on it.
   state.workerFrontier = keep > 0 ? 0 : store.treeCount;
+  state.workerSites.length = 0;
   return taken;
 }
