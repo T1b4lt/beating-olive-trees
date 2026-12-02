@@ -4,10 +4,12 @@
  * Workers ignore carrying and movement and deliver straight to storage, at `workerRate` olives per second in total.
  * Which trees they empty depends on the context:
  *
- * - **Crews** (with `ctx.sites`, the game): every hired worker type is one crew with a tree of its own
- *   (`state.workerSites`). It takes its share of the olives (units × rate) from that tree; when the tree is empty it
- *   moves to the next tree of the same parcel, then to the nearest parcel with olives that no other crew works, and
- *   only when there is none close by to the lowest tree id that still has olives. The crews never look at the player.
+ * - **Crews** (with `ctx.sites`, the game): each unit of a worker type, up to the type's `maxCrews`, is a crew with a
+ *   tree of its own (`state.workerSites[type][crew]`); further units join those crews and make them faster. A crew
+ *   takes its share of the olives from its tree; when the tree is empty it moves to the next free tree of the same
+ *   parcel, then to the nearest parcel with a free tree and fewer than {@link MAX_CREWS_PER_PARCEL} crews, and only
+ *   when there is none close by to the lowest tree id that still has olives. No two crews work the same tree, and the
+ *   crews never look at the player.
  * - **Frontier** (without sites, the zone-level balance simulator): olives are taken in tree-id order, which is radial
  *   order, starting at the worker frontier.
  *
@@ -65,24 +67,85 @@ export function splitWhole(whole: number, shares: readonly number[]): number[] {
   return parts;
 }
 
+/** Most crews working one parcel at once, so the crews spread out (Z1 has 20 trees in a handful of parcels). */
+export const MAX_CREWS_PER_PARCEL = 4;
+
+/** How many crews `units` of worker type `workerIndex` make: one per unit, up to the type's `maxCrews`. Pure. */
+export function crewCount(workerIndex: number, units: number): number {
+  const max = WORKERS[workerIndex]?.maxCrews ?? 1;
+  return Math.min(Math.max(0, Math.floor(units)), max);
+}
+
+/** Which trees and parcels the crews hold, with counts (two crews may share a tree after a frontier fallback). */
+interface Occupancy {
+  readonly trees: { readonly has: (id: number) => boolean };
+  readonly full: { readonly has: (parcel: number) => boolean };
+  readonly claim: (tree: number) => void;
+  readonly release: (tree: number) => void;
+}
+
+function createOccupancy(sites: WorkSites, treeCount: number, lists: readonly (readonly number[])[]): Occupancy {
+  const trees = new Map<number, number>();
+  const parcels = new Map<number, number>();
+  const bump = (map: Map<number, number>, key: number, by: number): void => {
+    const n = (map.get(key) ?? 0) + by;
+    if (n > 0) map.set(key, n);
+    else map.delete(key);
+  };
+  const claim = (tree: number): void => {
+    if (tree < 0 || tree >= treeCount) return;
+    bump(trees, tree, 1);
+    bump(parcels, sites.parcelOf(tree), 1);
+  };
+  for (const list of lists) for (const tree of list) claim(tree);
+  return {
+    trees: { has: (id) => trees.has(id) },
+    full: { has: (parcel) => (parcels.get(parcel) ?? 0) >= MAX_CREWS_PER_PARCEL },
+    claim,
+    release: (tree) => {
+      if (tree < 0 || tree >= treeCount) return;
+      bump(trees, tree, -1);
+      bump(parcels, sites.parcelOf(tree), -1);
+    },
+  };
+}
+
+/** Gives every hired worker type its list of crews (`-1` for a new crew) and drops the others. */
+function layOutCrews(ctx: SimContext): void {
+  const { state } = ctx;
+  WORKERS.forEach((_, i) => {
+    const n = crewCount(i, state.owned.workers[i] ?? 0);
+    const list = (state.workerSites[i] ?? []).slice(0, n);
+    while (list.length < n) list.push(-1);
+    state.workerSites[i] = list;
+  });
+  state.workerSites.length = WORKERS.length;
+}
+
 /** The crews take `whole` olives, each its share from its own site. Returns the olives taken. */
 function crewsTake(ctx: SimContext, sites: WorkSites, end: number, whole: number): number {
   const { state, store } = ctx;
-  const shares = WORKERS.map((worker, i) => (state.owned.workers[i] ?? 0) * worker.rate);
-  const amounts = splitWhole(whole, shares);
-  shares.forEach((share, i) => {
-    if (share <= 0 || state.workerSites[i] === undefined) state.workerSites[i] = -1;
+  layOutCrews(ctx);
+  const crews: { type: number; crew: number }[] = [];
+  const weights: number[] = [];
+  WORKERS.forEach((worker, type) => {
+    const list = state.workerSites[type] ?? [];
+    const each = ((state.owned.workers[type] ?? 0) * worker.rate) / Math.max(1, list.length);
+    list.forEach((_, crew) => {
+      crews.push({ type, crew });
+      weights.push(each);
+    });
   });
-  state.workerSites.length = shares.length;
+  const amounts = splitWhole(whole, weights);
+  const occupancy = createOccupancy(sites, store.treeCount, state.workerSites);
   let taken = 0;
   let carry = 0;
-  shares.forEach((share, i) => {
-    if (share <= 0) return;
-    let left = (amounts[i] ?? 0) + carry;
-    // Every hired crew has a tree to stand at, even in a step too short for a whole olive of its own.
-    if (left === 0) crewSite(ctx, sites, i, end);
+  crews.forEach((slot, n) => {
+    let left = (amounts[n] ?? 0) + carry;
+    // Every crew has a tree to stand at, even in a step too short for a whole olive of its own.
+    if (left === 0) crewSite(ctx, sites, occupancy, slot.type, slot.crew, end);
     while (left > 0) {
-      const tree = crewSite(ctx, sites, i, end);
+      const tree = crewSite(ctx, sites, occupancy, slot.type, slot.crew, end);
       if (tree < 0) break;
       const got = store.take(tree, left);
       if (got === 0) break;
@@ -95,34 +158,47 @@ function crewsTake(ctx: SimContext, sites: WorkSites, end: number, whole: number
   return taken;
 }
 
+/** How far past the frontier a crew looks for a tree no other crew works on, before sharing the frontier tree. */
+const FRONTIER_SCAN = 256;
+
 /**
- * The tree crew `i` works on: its current one while it has olives, otherwise the next one of its parcel, the nearest
- * free parcel, or the frontier. `-1` when no owned tree has olives. Updates `state.workerSites`.
+ * The tree crew `crew` of worker type `type` works on: its current one while it has olives, otherwise the next free
+ * one of its parcel, the nearest parcel with room, or the frontier. `-1` when no owned tree has olives. Updates
+ * `state.workerSites` and the occupancy.
  */
-function crewSite(ctx: SimContext, sites: WorkSites, i: number, end: number): number {
+function crewSite(
+  ctx: SimContext,
+  sites: WorkSites,
+  occupancy: Occupancy,
+  type: number,
+  crew: number,
+  end: number,
+): number {
   const { state, store } = ctx;
-  const current = state.workerSites[i] ?? -1;
+  const list = state.workerSites[type] ?? [];
+  const current = list[crew] ?? -1;
   if (current >= 0 && current < end && store.remaining(current) > 0) return current;
+  occupancy.release(current);
   // A new crew starts from the base (Grandpa's Tree, id 0); one that just finished a tree, from that tree's parcel.
   const from = sites.parcelOf(current >= 0 && current < store.treeCount ? current : 0);
-  let tree = current >= 0 ? sites.nextInParcel(from, end) : -1;
+  let tree = current >= 0 ? sites.nextInParcel(from, end, occupancy.trees) : -1;
   if (tree < 0) {
-    const claimed: number[] = [];
-    state.workerSites.forEach((site, j) => {
-      if (j !== i && site >= 0 && site < store.treeCount) claimed.push(sites.parcelOf(site));
-    });
-    const parcel = sites.nearestParcel(from, end, claimed);
-    if (parcel >= 0) tree = sites.nextInParcel(parcel, end);
+    const parcel = sites.nearestParcel(from, end, occupancy.full, occupancy.trees);
+    if (parcel >= 0) tree = sites.nextInParcel(parcel, end, occupancy.trees);
   }
   if (tree < 0) {
     const frontier = advanceFrontier(ctx, end);
     state.workerFrontier = frontier;
-    tree = frontier < end ? frontier : -1;
+    let id = frontier;
+    const limit = Math.min(end, frontier + FRONTIER_SCAN);
+    while (id < limit && (store.remaining(id) === 0 || occupancy.trees.has(id))) id++;
+    if (id < limit) tree = id;
+    else tree = frontier < end ? frontier : -1;
   }
-  state.workerSites[i] = tree;
+  occupancy.claim(tree);
+  list[crew] = tree;
   return tree;
 }
-
 /** The lowest id at or after the frontier, below `end`, that still has olives (or `end`). Amortised O(1). */
 function advanceFrontier(ctx: SimContext, end: number): number {
   const { state, store } = ctx;

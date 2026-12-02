@@ -473,14 +473,22 @@ function parseStats(raw: unknown): SaveResult<LifetimeStats> {
   return { ok: true, value: { harvested, earned, distanceM, purchases, workersSold, refunded } };
 }
 
-/** The crews' trees: whole numbers ≥ −1, or an empty list for anything else (the crews then pick new sites). */
-function parseWorkerSites(raw: unknown): number[] {
+/**
+ * The crews' trees: one list of whole numbers ≥ −1 per worker type. Anything else (including the one-crew-per-type
+ * list of the first crew saves) reads as no sites, and the crews pick new trees.
+ */
+function parseWorkerSites(raw: unknown): number[][] {
   if (!Array.isArray(raw)) return [];
-  const sites: number[] = [];
-  for (const site of raw) {
-    const id = asIntInRange(site, -1, Number.MAX_SAFE_INTEGER);
-    if (id === null) return [];
-    sites.push(id);
+  const sites: number[][] = [];
+  for (const list of raw) {
+    if (!Array.isArray(list)) return [];
+    const crews: number[] = [];
+    for (const site of list) {
+      const id = asIntInRange(site, -1, Number.MAX_SAFE_INTEGER);
+      if (id === null) return [];
+      crews.push(id);
+    }
+    sites.push(crews);
   }
   return sites;
 }

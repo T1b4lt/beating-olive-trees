@@ -233,7 +233,7 @@ interface GameState {
   accumulators: { active: number; workers: number }; // fractional olives
   timers: { autoDepositS: number; autoSellS: number }; // seconds since the last auto-deposit / auto-sale
   workerFrontier: number; // first tree id that may still have olives
-  workerSites: number[]; // the tree each worker crew works on, by worker type (-1: none yet)
+  workerSites: number[][]; // the tree of each worker crew, by worker type then crew (-1: none yet)
   zonesCompleted: number[]; // zones already reported as completed
   milestones: string[]; // milestone ids already reached
   stats: { harvested: number; earned: number; distanceM: number; purchases: number };
@@ -306,10 +306,10 @@ balance simulator, where tracking 3.16 M individual trees would add nothing.
 - **Work sites** (`world/work-sites.ts`, the `WorkSites` interface): the worker crews treat the layout's 64 m chunks
   as parcels. `nextInParcel` scans a chunk's slice of `chunkTreeIds` (ids ascending, so the owned trees are a
   prefix); `nearestParcel` searches square rings of chunks round the crew (up to 6), skipping chunks with no live
-  trees (`chunkLiveTrees`), chunks claimed by other crews and chunks beyond the owned zones' outer ring, and returns
-  the closest centre. The game passes it to the simulation in `SimContext.sites`; without it (the balance
-  simulator) the workers sweep the frontier below. Measured on the full grove with every worker type hired in Z6:
-  0.08 ms per simulation step on average, 1.5 ms at worst.
+  trees (`chunkLiveTrees`), chunks already holding 4 crews (`MAX_CREWS_PER_PARCEL`) and chunks beyond the owned
+  zones' outer ring, and returns the closest centre; both pass over the trees other crews work on (`busy`). The game passes it to the simulation in `SimContext.sites`; without it (the balance
+  simulator) the workers sweep the frontier below. Up to 29 crews (`maxCrews` per type in `config/workers.ts`). Measured on the full grove with
+  every worker type hired in Z6: 0.14 ms per simulation step on average, 3.3 ms at worst (a rare parcel search).
 - `takeFromFrontier(frontier, end, amount)` is the workers' walk (`sim/workers.ts`): it takes from ids upward,
   passing emptied trees, and returns the new frontier. Amortised O(1), because most trees on the way get emptied
   completely. The zone-level store runs the same generic walk (`walkFrontier`), so the balance bot is unchanged.
@@ -475,7 +475,7 @@ Z6 (70,680 trees) 0.24 / 1.45 ms; the same with olives only 0.23 / 1.06 ms; r = 
 | `sim/inventory`    | Deposit, sell, auto-deposit, auto-sell                                                                          |
 | `sim/progression`  | Zone completion, milestones, end condition, the last olive, time of day (dawn hold, midday in Z3)               |
 | `sim/workers`      | Frontier order, crews keep their tree and parcel, one crew per parcel, same total, owned boundary, fallback     |
-| `world/work-sites` | First owned live tree of a parcel, nearest parcel with olives, claimed parcels skipped, ring limit              |
+| `world/work-sites` | First owned free live tree of a parcel, nearest parcel with olives, full parcels and busy trees skipped, rings  |
 | `sim/shop`         | Catalogue, buy() validation, worker stacking, shop entry statuses                                               |
 | `world/layout`     | Exact tree counts per zone, contiguous id ranges, radial ordering, determinism per seed, chunk index, clearings |
 | `world/tree-store` | Aggregates, live-tree counts and dirty chunks stay consistent under random operations (property-style test)     |
@@ -545,7 +545,7 @@ mesh or one instanced mesh per layer, built once and toggled.
 | Tree shake              | `render/tree-shake.ts` | Uniform shake slots read by the tree shader                                                       | 0          |
 | Nets (N1–N3)            | `render/nets.ts`       | A ground-following sheet under the worked tree, two roller machines with N3                       | 1–2        |
 | Carry followers (C5–C9) | `render/followers.ts`  | Wheelbarrow ahead; mule, tractor + trailer, tipper truck, road train (3 cars) on the trail        | 2–6        |
-| Worker crews (A1–A4)    | `render/workers.ts`    | One merged crew per hired type at its own site (`state.workerSites`)                              | ≤ 4        |
+| Worker crews (A1–A4)    | `render/workers.ts`    | One instanced mesh per kind: every crew within 300 m, at its own site                             | ≤ 4        |
 | Blink beacons (M7)      | `render/beacons.ts`    | Instanced pads + additive light columns at the base and the owned outposts                        | 2          |
 | Base upgrades           | `render/base.ts`       | Washer (V2), weighbridge (W1), own oil mill (V4): hidden meshes shown on purchase, with colliders | ≤ 3        |
 | Zone scenery            | `render/scenery.ts`    | Z1 well and field walls + Z2 chapel (one merged mesh), Z4 terrace walls (instanced within 350 m)  | 2          |
@@ -561,7 +561,10 @@ mesh or one instanced mesh per layer, built once and toggled.
   collide. A teleport (or a beacon jump) starts a fresh trail behind the player.
 - **Worker crews** stand at the trees the simulation gives them (`state.workerSites`, see § 5.2), never chosen
   from the player's position. When a crew's site changes it travels there at its own speed (`CREW_SPEED`, facing
-  where it goes) or appears there when the tree is over 80 m away (`crewStep`, pure).
+  where it goes) or appears there when the tree is over 80 m away (`crewStep`, pure). A new crew sets out from the
+  courtyard (`SPAWN`) when its first tree is within 200 m. Each kind is one `InstancedMesh` (the hive adds one for
+  all its drones; the nanite mists are one `Points` per crew, at most 2), filled each frame with the crews within
+  300 m of the player (`CREW_DRAW_RADIUS_M`); the others keep working and show on the minimap.
 - **Terraces**: the arcs are worked out lazily per arc slot and cached (`createTerraceIndex`): the first fill round a
   Z4 point takes 12–20 ms (once per area), later refills 1–4 ms. About 2,400 pieces (115 K triangles) are drawn.
 - **Blink beacons**: `E` on a pad opens the `travel` screen; `1`–`9`, W/S or the wheel and `E` pick a pad and the

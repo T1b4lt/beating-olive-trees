@@ -45,16 +45,26 @@ describe('createWorkSites', () => {
     expect(sites.nextInParcel(-1, layout.treeCount)).toBe(-1);
   });
 
-  it('finds the nearest parcel with owned olives, skipping claimed ones', () => {
+  it('passes over the trees other crews work on', () => {
+    const { layout, store } = grove();
+    const sites = createWorkSites(layout, store);
+    const parcel = sites.parcelOf(500);
+    const trees = parcelTrees(layout, parcel);
+    expect(sites.nextInParcel(parcel, layout.treeCount, new Set([trees[0] ?? 0]))).toBe(trees[1]);
+    // A parcel whose every tree is taken is no candidate.
+    expect(sites.nearestParcel(parcel, layout.treeCount, new Set(), new Set(trees))).not.toBe(parcel);
+  });
+
+  it('finds the nearest parcel with owned olives, skipping full ones', () => {
     const { layout, store } = grove();
     const sites = createWorkSites(layout, store);
     const home = sites.parcelOf(0);
     const end = layout.zoneStarts[2] ?? 0; // Z0 and Z1 owned
-    expect(sites.nearestParcel(home, end, [])).toBe(home);
-    const first = sites.nearestParcel(home, end, [home]);
+    expect(sites.nearestParcel(home, end, new Set())).toBe(home);
+    const first = sites.nearestParcel(home, end, new Set([home]));
     expect(first).not.toBe(home);
     expect(sites.nextInParcel(first, end)).toBeGreaterThanOrEqual(0);
-    const second = sites.nearestParcel(home, end, [home, first]);
+    const second = sites.nearestParcel(home, end, new Set([home, first]));
     expect([home, first]).not.toContain(second);
   });
 
@@ -63,9 +73,9 @@ describe('createWorkSites', () => {
     const sites = createWorkSites(layout, store);
     // From a far Z3 tree, the result is no farther than any other live owned parcel it could reach.
     const from = sites.parcelOf(layout.treeCount - 1);
-    const found = sites.nearestParcel(from, layout.treeCount, []);
+    const found = sites.nearestParcel(from, layout.treeCount, new Set());
     expect(found).toBe(from);
-    const others = sites.nearestParcel(from, layout.treeCount, [from]);
+    const others = sites.nearestParcel(from, layout.treeCount, new Set([from]));
     const grid = layout.chunkGrid;
     const d = (p: number): number =>
       Math.hypot((p % grid) - (from % grid), Math.floor(p / grid) - Math.floor(from / grid));
@@ -78,8 +88,8 @@ describe('createWorkSites', () => {
     const near = createWorkSites(layout, store, 0);
     const far = layout.treeCount - 1;
     // A parcel at the edge of the grove, with only Z1 owned: nothing within zero rings.
-    expect(near.nearestParcel(near.parcelOf(far), end, [])).toBe(-1);
+    expect(near.nearestParcel(near.parcelOf(far), end, new Set())).toBe(-1);
     expect(Math.hypot(treeX(layout, far), treeZ(layout, far))).toBeGreaterThan(150);
-    expect(near.nearestParcel(0, 0, [])).toBe(-1);
+    expect(near.nearestParcel(0, 0, new Set())).toBe(-1);
   });
 });

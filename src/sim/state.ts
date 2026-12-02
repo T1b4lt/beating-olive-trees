@@ -73,10 +73,11 @@ export interface GameState {
   /** Lowest tree id that may still have olives (workers harvest outward from here). */
   workerFrontier: number;
   /**
-   * The tree each worker crew is working on, by worker type (`-1`: none yet). One crew per hired type empties its
-   * tree, then the rest of its parcel, then moves to the nearest parcel with olives (`sim/workers.ts`).
+   * The tree each worker crew is working on, by worker type, one entry per crew (`-1`: none yet). Every unit up to the
+   * type's `maxCrews` is a crew; a crew empties its tree, then the rest of its parcel, then moves to the nearest parcel
+   * with olives (`sim/workers.ts`).
    */
-  workerSites: number[];
+  workerSites: number[][];
   /** Zones whose trees are all empty, in completion order. */
   zonesCompleted: number[];
   /** Milestone ids already reached. */

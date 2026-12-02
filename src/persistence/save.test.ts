@@ -176,11 +176,12 @@ describe('persistence/save', () => {
   it('keeps the crews’ sites, and drops a missing or invalid list', () => {
     const { record } = makePopulatedSave();
     const working = structuredClone(record);
-    working.state.workerSites = [3, -1, 7];
+    working.state.workerSites = [[3, -1], [7], []];
     const parsed = parseSaveRecord(working, { zones: SMALL_ZONES });
-    expect(parsed.ok && parsed.value.state.workerSites).toEqual([3, -1, 7]);
+    expect(parsed.ok && parsed.value.state.workerSites).toEqual([[3, -1], [7], []]);
 
-    for (const sites of [undefined, 'here', [1, -2], [0.5]]) {
+    // The one-crew-per-type list of the first crew saves, and broken lists, are dropped.
+    for (const sites of [undefined, 'here', [3, -1, 7], [[1, -2]], [[0.5]]]) {
       const raw = structuredClone(record) as unknown as { state: Record<string, unknown> };
       raw.state.workerSites = sites;
       const res = parseSaveRecord(raw, { zones: SMALL_ZONES });

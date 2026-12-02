@@ -55,7 +55,8 @@ which means the last load must be delivered. The final delivery is the climax.
 ### Idle part
 
 Automation (workers, robots, drones…) harvests trees in owned zones and delivers to storage on its own. Each hired
-worker type is a crew that goes from tree to tree and from parcel to parcel by itself, whatever the player does. A late
+unit (up to a cap per type) is a crew that sets out from the farmhouse and goes from tree to tree and from parcel to
+parcel by itself, whatever the player does. A late
 upgrade, the _Weighbridge auto-sell contract_ in the shop's Value tab, sells storage automatically. The game keeps
 running while the tab is open. There are **no offline gains**, because the game is short and active-first.
 

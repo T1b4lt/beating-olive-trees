@@ -509,6 +509,7 @@ export function createGame(options: GameOptions): Game {
     positions: layout.positions,
     heightAt,
     shake: treeShakes.shake,
+    home: SPAWN,
   });
   /** The trees the area effects play on: a tree's crown in world terms. */
   const areaSiteOf = (id: number): AreaSite => {

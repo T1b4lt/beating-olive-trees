@@ -5,14 +5,15 @@
  * - The trees of a parcel are its slice of the chunk index (`chunkTreeIds`), ids ascending. Owned trees are the ids
  *   below the end of the owned zones, so they are a prefix of the slice and the scan stops at the first unowned id.
  * - The nearest parcel is found on square rings of chunks around the crew's parcel, skipping parcels without live
- *   trees (`chunkLiveTrees`), parcels claimed by other crews and parcels wholly beyond the owned zones. Once a ring
+ *   trees (`chunkLiveTrees`), parcels already full of crews and parcels wholly beyond the owned zones. Trees other
+ *   crews work on (`busy`) are passed over. Once a ring
  *   has a candidate, one more ring is checked (a corner of ring k can be farther than a side of ring k + 1) and the
  *   closest centre wins. Past {@link MAX_PARCEL_RINGS} rings the search gives up and the crew falls back to the
  *   worker frontier, so a search never scans the whole grid.
  */
 import type { GroveLayout } from './layout.ts';
 import { zoneOfTree } from './layout.ts';
-import type { ChunkedTreeStore, WorkSites } from './tree-store.ts';
+import type { ChunkedTreeStore, IdSet, WorkSites } from './tree-store.ts';
 
 /** How many rings of parcels around a crew are searched (6 rings of 64 m ≈ 384 m). */
 export const MAX_PARCEL_RINGS = 6;
@@ -34,13 +35,13 @@ export function createWorkSites(
     return cz * grid + cx;
   };
 
-  const nextInParcel = (parcel: number, end: number): number => {
+  const nextInParcel = (parcel: number, end: number, busy?: IdSet): number => {
     if (parcel < 0 || parcel >= grid * grid || store.chunkLiveTrees(parcel) === 0) return -1;
     const last = chunkOffsets[parcel + 1] ?? 0;
     for (let i = chunkOffsets[parcel] ?? 0; i < last; i++) {
       const id = chunkTreeIds[i] ?? 0;
       if (id >= end) return -1;
-      if (store.remaining(id) > 0) return id;
+      if (store.remaining(id) > 0 && !busy?.has(id)) return id;
     }
     return -1;
   };
@@ -54,7 +55,7 @@ export function createWorkSites(
     return dx * dx + dz * dz;
   };
 
-  const nearestParcel = (from: number, end: number, claimed: readonly number[]): number => {
+  const nearestParcel = (from: number, end: number, full: IdSet, busy?: IdSet): number => {
     if (end <= 0) return -1;
     const lastOwned = Math.min(end, layout.treeCount) - 1;
     const reach = (layout.rings[zoneOfTree(layout, lastOwned)]?.outer ?? 0) + 1;
@@ -70,9 +71,9 @@ export function createWorkSites(
       const d2 = (cx - fx) ** 2 + (cz - fz) ** 2;
       if (d2 >= bestD2) return;
       const parcel = cz * grid + cx;
-      if (store.chunkLiveTrees(parcel) === 0 || claimed.includes(parcel)) return;
+      if (store.chunkLiveTrees(parcel) === 0 || full.has(parcel)) return;
       if (nearestToOrigin2(cx, cz) > reach2) return;
-      if (nextInParcel(parcel, end) < 0) return;
+      if (nextInParcel(parcel, end, busy) < 0) return;
       best = parcel;
       bestD2 = d2;
     };
