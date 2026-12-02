@@ -142,8 +142,12 @@ walks at 70 m/s holding the jetpack's two control arms in view.
 ## 5. Workers (automation)
 
 Workers stack. Each unit adds its rate. The price of the _n_-th unit is `basePrice × 1.15ⁿ` (n starts at 0).
-Workers harvest the trees **closest to the base** in owned zones and deliver straight to storage. They ignore
-carrying and movement. A few low-poly representatives are rendered at the trees they are working on.
+Each hired worker type is a **crew** that works the owned zones on its own: it empties its tree, the rest of its
+parcel (a 64 m square of the grove), then moves on to the nearest parcel with olives that no other crew is working
+(docs/ECONOMY.md § 2). Workers deliver straight to storage and ignore carrying and movement. The crews are rendered
+as low-poly representatives at the trees they are working on: they walk or drive to their next tree (people at
+4 m/s, tractors at 9–10 m/s, drones and nanites faster) or appear there when it is more than 80 m away. They do not
+follow the player; the minimap shows where they are.
 
 **Sell-back.** One unit of a hired worker type can be sold back for **50% of the price paid for the last unit**,
 `basePrice × 1.15ⁿ⁻¹ × 0.5` with _n_ units owned (`WORKER_REFUND_RATE` in `src/config/constants.ts`). The unit is
@@ -161,7 +165,7 @@ refunded coins are counted in the lifetime statistics (`workersSold`, `refunded`
 | A6  | Drone hive           | 120 M         | 120 B      | Z5     | Hexagonal hive tower and a cloud of drones            |
 | A7  | Nanite bloom         | 500 M         | 10 T       | Z6     | A shimmering silver mist that flows across the canopy |
 
-Phase 6 draws A5–A7 like the real crews, at the frontier trees nearest the player: a white six-legged robot with comb
+Phase 6 draws A5–A7 like the real crews, at the trees they are working on: a white six-legged robot with comb
 arms in the canopy, a hexagonal hive tower with 12 drones circling the tree's crown, and a drifting, breathing cloud
 of silver points over the crown.
 

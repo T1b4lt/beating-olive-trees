@@ -125,6 +125,7 @@ import { createNumberPops, createPopAccumulator } from './ui/number-pops.ts';
 import { hudView } from './ui/hud-view.ts';
 import { createMenus } from './ui/menus.ts';
 import { exportFilename, formatSaveSummary } from './ui/menus-view.ts';
+import { createMinimap } from './ui/minimap.ts';
 import { createSaveIndicator } from './ui/save-indicator.ts';
 import { createShop } from './ui/shop.ts';
 import { createStatsOverlay } from './ui/stats-overlay.ts';
@@ -926,12 +927,21 @@ export function createGame(options: GameOptions): Game {
     treesInRadius: (x, z, r) => index.treesInRadius(x, z, r),
     fraction,
   });
+  const minimap = createMinimap(uiRoot, {
+    layout,
+    getPlayer: () => player,
+    getOwnedZones: () => state.owned.zones,
+    treesInRadius: (x, z, r) => index.treesInRadius(x, z, r),
+    fraction,
+    getCrews: () => crews.positions(),
+  });
   const setMode = (event: GameModeEvent): void => {
     const previous = mode;
     mode = nextMode(mode, event);
     if (mode === previous) return;
     menus.show(overlayFor(mode));
     hud.setVisible(hudShown(mode));
+    minimap.setVisible(hudShown(mode) && mode !== 'map');
     if (mode !== 'shop' && shop.isOpen()) shop.close();
     if (mode !== 'stats' && statsOverlay.isOpen()) statsOverlay.close();
     if (mode === 'cinematic' || mode === 'final') celebration.hide();
@@ -1668,6 +1678,7 @@ export function createGame(options: GameOptions): Game {
     if (mode === 'playing') for (const pop of popSums.tick(dtS)) numberPops.show(pop.kind, pop.amount);
     updateAudio(dtS, harvesting);
     groveMap.update(dtS);
+    minimap.update(dtS);
 
     // HUD and the open shop, about 10 times a second.
     hudTimerS += dtS;
@@ -1747,6 +1758,7 @@ export function createGame(options: GameOptions): Game {
       input.dispose();
       menus.dispose();
       saveIndicator.dispose();
+      minimap.dispose();
       shop.dispose();
       groveMap.dispose();
       fastTravel.dispose();

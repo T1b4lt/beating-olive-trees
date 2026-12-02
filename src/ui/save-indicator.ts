@@ -1,5 +1,5 @@
 /**
- * Subtle autosave / manual-save status badge in the top-right corner of the screen.
+ * Subtle autosave / manual-save status badge in the top-left corner of the screen (the minimap holds the top-right).
  */
 import type { SaveStatus } from '../persistence/storage.ts';
 import { t } from '../i18n/i18n.ts';

@@ -163,6 +163,11 @@ export const EN = {
     outpost: 'Outpost',
     hint: '×{zoom} · wheel: zoom · M: close',
   },
+  minimap: {
+    label: 'Minimap: the trees around you, north up',
+    base: 'Base {distance}',
+    north: 'N',
+  },
   travel: {
     title: 'Blink beacons',
     hint: '1–9: go · W/S or wheel: choose · E: go to the chosen beacon · Q: close',
