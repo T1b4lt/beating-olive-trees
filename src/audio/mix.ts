@@ -53,8 +53,8 @@ export interface AmbientInput {
   readonly realWorkers: boolean;
   /** Whether any fantasy or sci-fi crew (A5–A7) is owned. */
   readonly fantasyWorkers: boolean;
-  /** Distance from the player to the worker frontier, in metres. */
-  readonly frontierDistanceM: number;
+  /** Distance from the player to the nearest worker crew, in metres. */
+  readonly crewDistanceM: number;
   /** Height of the camera above the ground, in metres (the jetpack's wind). */
   readonly altitudeM: number;
 }
@@ -94,7 +94,7 @@ export function ambientMix(input: AmbientInput): AmbientMix {
   const birds = input.completed ? 0 : 0.85 * (1 - progress) ** 1.5;
   const wind = 0.35 + 0.5 * clamp01(input.altitudeM / 300);
   const working = !input.completed;
-  const crew = crewLevel(input.frontierDistanceM);
+  const crew = crewLevel(input.crewDistanceM);
   switch (input.scene) {
     case 'title':
       return { wind: 0.3, birds: 0.4, tractors: 0, machines: 0, music: 1 };

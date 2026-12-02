@@ -1,5 +1,5 @@
 /** The bundle every simulation command works on: state, tree store and event bus. */
-import type { TreeStore } from '../world/tree-store.ts';
+import type { TreeStore, WorkSites } from '../world/tree-store.ts';
 import type { SimEventBus } from './events.ts';
 import { createSimEventBus } from './events.ts';
 import type { GameState } from './state.ts';
@@ -13,13 +13,19 @@ export interface SimContext {
   readonly store: TreeStore;
   /** Where commands report what happened. */
   readonly events: SimEventBus;
+  /**
+   * Where the worker crews find their trees (the game's per-tree grove). Without it, as in the zone-level balance
+   * simulator, workers simply sweep the frontier outward from the base (`sim/workers.ts`).
+   */
+  readonly sites?: WorkSites;
 }
 
-/** Creates a context for `store`, with a new game state and event bus unless given. */
+/** Creates a context for `store`, with a new game state and event bus unless given, and optional work sites. */
 export function createSimContext(
   store: TreeStore,
   state: GameState = createInitialState(),
   events: SimEventBus = createSimEventBus(),
+  sites?: WorkSites,
 ): SimContext {
-  return { state, store, events };
+  return sites ? { state, store, events, sites } : { state, store, events };
 }

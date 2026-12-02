@@ -1,15 +1,14 @@
 /**
  * Worker representatives (docs/UPGRADES.md § 5: "A few low-poly representatives are rendered at the trees they are
- * working on"). Workers harvest outward from the base along the worker frontier (`state.workerFrontier`, the lowest
- * tree id that may still have olives). Tree ids are in radial order, so the next few thousand ids after the frontier
- * are a thin ring around the base: the crews stand at the trees of that ring nearest to the player, so the player
- * sees them whenever they are close, and they move on as the frontier sweeps outward.
+ * working on"). Every hired worker type is one crew working a tree of its own (`state.workerSites`, chosen by
+ * `sim/workers.ts` without regard to the player): the crew is drawn at that tree, and when the simulation moves it on
+ * it walks or drives there ({@link CREW_SPEED}), or appears there when the tree is far ({@link CREW_SNAP_M}).
  *
  * One merged mesh per hired worker type (A1 a labourer on a ladder, A2 a crew of four with poles and a net, A3 a
  * tractor with a trunk shaker and a trailer, A4 a convoy with a straddle harvester, A5 a six-legged harvest robot, A6
  * a drone hive tower with its drones circling the crown), and A7's nanite bloom as a drifting silver point cloud over
  * the canopy: at most eight draw calls. The worked trees near the player shake, below the player's own targets.
- * Site selection and the drone orbits are pure ({@link workerSites}, {@link hiredCrews}, {@link hiveDronePosition}).
+ * The travel step and the drone orbits are pure ({@link crewStep}, {@link hiredCrews}, {@link hiveDronePosition}).
  */
 import {
   AdditiveBlending,
@@ -30,11 +29,22 @@ import { SUPPORT_COLORS } from '../assets/palette.ts';
 import { hash2, hashToUnit } from '../core/rng.ts';
 import { SHAKE_PRIORITY } from './tree-shake.ts';
 
-/** How many ids past the frontier are searched for sites. */
-export const SITE_WINDOW = 4096;
+/** How fast each crew travels to its next tree, in metres per second. */
+export const CREW_SPEED: Readonly<Record<CrewKind, number>> = {
+  labourer: 4,
+  crew: 4,
+  mechanised: 9,
+  convoy: 10,
+  robot: 6,
+  hive: 15,
+  nanite: 25,
+};
 
-/** How often the sites are picked again, in seconds (sooner when a site's tree is emptied). */
-const SITE_REFRESH_S = 1;
+/** A crew further than this from its tree appears there instead of travelling (metres). */
+export const CREW_SNAP_M = 80;
+
+/** Closer than this to its tree, a crew is at work (metres). */
+const ARRIVED_M = 0.05;
 
 /**
  * Crews further than this from the player do not shake their tree: the sway is not visible from there, and the shake
@@ -78,52 +88,44 @@ export function hiredCrews(workers: readonly number[]): CrewKind[] {
   return crews;
 }
 
-/** What {@link workerSites} reads. */
-export interface SiteQuery {
-  /** First id that may still have olives. */
-  readonly frontier: number;
-  /** One past the last id the workers may harvest (the end of the owned zones). */
-  readonly end: number;
-  /** Interleaved tree positions (`x = positions[2·id]`). */
-  readonly positions: ArrayLike<number>;
-  readonly hasOlives: (id: number) => boolean;
-  /** The player, to pick the sites nearest to them. */
+/** Where a crew stands on the ground plane. */
+export interface CrewPoint {
   readonly x: number;
   readonly z: number;
-  readonly count: number;
-  /** How many ids past the frontier to search (default {@link SITE_WINDOW}). */
-  readonly window?: number;
-  /** Least distance between two sites, so crews do not stand in each other (metres). */
-  readonly spacingM?: number;
+}
+
+/** One step of a crew towards its tree. */
+export interface CrewMove extends CrewPoint {
+  /** Whether it has reached the tree (and works on it). */
+  readonly arrived: boolean;
+  /** Heading of travel (yaw about +Y, as `atan2(dx, dz)`), or `null` when it did not move. */
+  readonly heading: number | null;
 }
 
 /**
- * The sites for the crews: up to `count` trees with olives among the `window` ids after the frontier, nearest to
- * the player first, at least `spacingM` apart. Pure.
+ * Moves a crew from `from` towards `to` at `speed` for `dtS` seconds. It appears at the tree directly when there is
+ * no `from` (a new crew) or when the tree is more than `snapM` away. Pure.
  */
-export function workerSites(query: SiteQuery): number[] {
-  const { frontier, positions, hasOlives, x, z, count } = query;
-  const end = Math.min(query.end, frontier + (query.window ?? SITE_WINDOW));
-  const spacing2 = (query.spacingM ?? 12) ** 2;
-  const candidates: { id: number; d2: number }[] = [];
-  for (let id = Math.max(frontier, 0); id < end; id++) {
-    if (!hasOlives(id)) continue;
-    const dx = (positions[id * 2] ?? 0) - x;
-    const dz = (positions[id * 2 + 1] ?? 0) - z;
-    candidates.push({ id, d2: dx * dx + dz * dz });
-  }
-  candidates.sort((a, b) => a.d2 - b.d2 || a.id - b.id);
-  const sites: number[] = [];
-  for (const c of candidates) {
-    if (sites.length >= count) break;
-    const cx = positions[c.id * 2] ?? 0;
-    const cz = positions[c.id * 2 + 1] ?? 0;
-    const crowded = sites.some(
-      (s) => ((positions[s * 2] ?? 0) - cx) ** 2 + ((positions[s * 2 + 1] ?? 0) - cz) ** 2 < spacing2,
-    );
-    if (!crowded) sites.push(c.id);
-  }
-  return sites;
+export function crewStep(
+  from: CrewPoint | null,
+  to: CrewPoint,
+  speed: number,
+  dtS: number,
+  snapM: number = CREW_SNAP_M,
+): CrewMove {
+  if (!from) return { x: to.x, z: to.z, arrived: true, heading: null };
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > snapM || distance <= ARRIVED_M) return { x: to.x, z: to.z, arrived: true, heading: null };
+  const stepM = Math.max(0, speed * dtS);
+  if (stepM >= distance) return { x: to.x, z: to.z, arrived: true, heading: Math.atan2(dx, dz) };
+  return {
+    x: from.x + (dx / distance) * stepM,
+    z: from.z + (dz / distance) * stepM,
+    arrived: false,
+    heading: Math.atan2(dx, dz),
+  };
 }
 
 /** What the workers layer needs each frame. */
@@ -131,9 +133,9 @@ export interface WorkersFrame {
   readonly dtS: number;
   /** Units owned per worker type. */
   readonly workers: readonly number[];
-  readonly frontier: number;
-  /** One past the last id of the owned zones. */
-  readonly end: number;
+  /** The tree each crew works on, by worker type (`state.workerSites`; `-1` or missing: none yet). */
+  readonly sites: readonly number[];
+  /** The player, only to shake the worked trees nearby. */
   readonly playerX: number;
   readonly playerZ: number;
 }
@@ -144,7 +146,6 @@ export interface WorkersOptions {
   /** The shared vertex-coloured material (owned by the caller). */
   readonly material: Material;
   readonly positions: ArrayLike<number>;
-  readonly hasOlives: (id: number) => boolean;
   readonly heightAt: (x: number, z: number) => number;
   /** Shakes a tree (render/tree-shake.ts) with the given priority. */
   readonly shake: (id: number, x: number, z: number, amplitude: number, durationS: number, priority: number) => void;
@@ -156,6 +157,8 @@ export interface WorkerCrews {
   readonly update: (frame: WorkersFrame) => void;
   /** The tree each drawn crew works on, in draw order. */
   readonly sites: () => readonly number[];
+  /** Where each drawn crew is now (it may be on its way to its tree), in draw order. */
+  readonly positions: () => readonly CrewPoint[];
   readonly dispose: () => void;
 }
 
@@ -167,7 +170,7 @@ interface CrewVisual {
 
 /** Creates the worker crews. Add `group` to the scene. */
 export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
-  const { seed, material, positions, hasOlives, heightAt, shake } = options;
+  const { seed, material, positions, heightAt, shake } = options;
   const group = new Group();
   group.name = 'worker-crews';
   const geometries: BufferGeometry[] = [];
@@ -245,53 +248,45 @@ export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
     return visual;
   };
 
+  /** Where each crew kind stands and which way it faces (kept while it is hired). */
+  const placed = new Map<CrewKind, { x: number; z: number; yaw: number }>();
   let sites: number[] = [];
-  let crews: CrewKind[] = [];
-  let refreshS = SITE_REFRESH_S;
+  let points: CrewPoint[] = [];
   let timeS = 0;
 
   return {
     group,
     update: (frame) => {
       timeS += frame.dtS;
-      refreshS += frame.dtS;
-      const wanted = hiredCrews(frame.workers);
-      const siteEmptied = sites.some((id) => !hasOlives(id));
-      if (refreshS >= SITE_REFRESH_S || siteEmptied || wanted.length !== crews.length) {
-        refreshS = 0;
-        crews = wanted;
-        sites =
-          crews.length === 0 || frame.frontier >= frame.end
-            ? []
-            : workerSites({
-                frontier: frame.frontier,
-                end: frame.end,
-                positions,
-                hasOlives,
-                x: frame.playerX,
-                z: frame.playerZ,
-                count: crews.length,
-              });
-      }
       group.clear();
-      sites.forEach((id, i) => {
-        const kind = crews[i];
-        if (!kind) return;
+      sites = [];
+      points = [];
+      const crews = hiredCrews(frame.workers);
+      for (const kind of CREW_KINDS) if (!crews.includes(kind)) placed.delete(kind);
+      crews.forEach((kind, i) => {
+        const tree = frame.sites[CREW_KINDS.indexOf(kind)] ?? -1;
+        if (tree < 0 || tree * 2 + 1 >= positions.length) return;
+        const target = { x: positions[tree * 2] ?? 0, z: positions[tree * 2 + 1] ?? 0 };
+        const before = placed.get(kind) ?? null;
+        const move = crewStep(before, target, CREW_SPEED[kind], frame.dtS);
+        // At work: a steady, per-tree orientation. On the way: facing where it goes.
+        const yaw = move.arrived ? hashToUnit(hash2(tree, 17, seed)) * Math.PI * 2 : (move.heading ?? before?.yaw ?? 0);
+        placed.set(kind, { x: move.x, z: move.z, yaw });
+        sites.push(tree);
+        points.push({ x: move.x, z: move.z });
         const visual = visualFor(kind);
-        const x = positions[id * 2] ?? 0;
-        const z = positions[id * 2 + 1] ?? 0;
-        // A steady, per-tree orientation, and a little working bob.
-        const yaw = hashToUnit(hash2(id, 17, seed)) * Math.PI * 2;
-        visual.object.position.set(x, heightAt(x, z) + Math.abs(Math.sin(timeS * 3 + i)) * 0.03, z);
+        const bob = move.arrived ? Math.abs(Math.sin(timeS * 3 + i)) * 0.03 : Math.abs(Math.sin(timeS * 8 + i)) * 0.05;
+        visual.object.position.set(move.x, heightAt(move.x, move.z) + bob, move.z);
         visual.object.rotation.set(0, yaw, 0);
         visual.animate?.(timeS + i);
         group.add(visual.object);
-        if (Math.hypot(x - frame.playerX, z - frame.playerZ) <= CREW_SHAKE_RADIUS_M) {
-          shake(id, x, z, CREW_SHAKE[kind], 0.2, SHAKE_PRIORITY.crew);
+        if (move.arrived && Math.hypot(target.x - frame.playerX, target.z - frame.playerZ) <= CREW_SHAKE_RADIUS_M) {
+          shake(tree, target.x, target.z, CREW_SHAKE[kind], 0.2, SHAKE_PRIORITY.crew);
         }
       });
     },
     sites: () => sites,
+    positions: () => points,
     dispose: () => {
       group.removeFromParent();
       group.clear();

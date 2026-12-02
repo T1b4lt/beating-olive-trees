@@ -173,6 +173,21 @@ describe('persistence/save', () => {
     expect(parseSaveRecord(bad, { zones: SMALL_ZONES }).ok).toBe(false);
   });
 
+  it('keeps the crews’ sites, and drops a missing or invalid list', () => {
+    const { record } = makePopulatedSave();
+    const working = structuredClone(record);
+    working.state.workerSites = [3, -1, 7];
+    const parsed = parseSaveRecord(working, { zones: SMALL_ZONES });
+    expect(parsed.ok && parsed.value.state.workerSites).toEqual([3, -1, 7]);
+
+    for (const sites of [undefined, 'here', [1, -2], [0.5]]) {
+      const raw = structuredClone(record) as unknown as { state: Record<string, unknown> };
+      raw.state.workerSites = sites;
+      const res = parseSaveRecord(raw, { zones: SMALL_ZONES });
+      expect(res.ok && res.value.state.workerSites).toEqual([]);
+    }
+  });
+
   it('rejects corrupt JSON and invalid save fields', () => {
     expect(parseSaveJson('{not json').ok).toBe(false);
     expect(parseSaveRecord(null).ok).toBe(false);

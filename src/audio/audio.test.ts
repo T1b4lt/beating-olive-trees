@@ -26,7 +26,7 @@ const AMBIENT: Omit<AmbientInput, 'scene'> = {
   completed: false,
   realWorkers: false,
   fantasyWorkers: false,
-  frontierDistanceM: 10_000,
+  crewDistanceM: 10_000,
   altitudeM: 0,
 };
 
@@ -109,11 +109,11 @@ describe('mix', () => {
     const play = (input: Partial<AmbientInput>) => ambientMix({ ...AMBIENT, scene: 'play', ...input });
     expect(play({}).tractors).toBe(0);
     expect(play({}).machines).toBe(0);
-    const far = play({ realWorkers: true, frontierDistanceM: 5_000 }).tractors;
-    const near = play({ realWorkers: true, frontierDistanceM: 20 }).tractors;
+    const far = play({ realWorkers: true, crewDistanceM: 5_000 }).tractors;
+    const near = play({ realWorkers: true, crewDistanceM: 20 }).tractors;
     expect(far).toBeGreaterThan(0);
     expect(near).toBeGreaterThan(far);
-    expect(play({ fantasyWorkers: true, frontierDistanceM: 20 }).machines).toBeGreaterThan(0);
+    expect(play({ fantasyWorkers: true, crewDistanceM: 20 }).machines).toBeGreaterThan(0);
     expect(play({ realWorkers: true, completed: true }).tractors).toBe(0);
   });
 
@@ -128,12 +128,12 @@ describe('mix', () => {
   });
 
   it('the overlays keep the world ambience of play', () => {
-    const input = { ...AMBIENT, realWorkers: true, frontierDistanceM: 50, progress: 0.3 };
+    const input = { ...AMBIENT, realWorkers: true, crewDistanceM: 50, progress: 0.3 };
     expect(ambientMix({ ...input, scene: 'overlay' })).toEqual(ambientMix({ ...input, scene: 'play' }));
   });
 
   it('the ending goes quiet: no birds, tractors or machines, only wind and music', () => {
-    const mix = ambientMix({ ...AMBIENT, scene: 'cinematic', realWorkers: true, frontierDistanceM: 0 });
+    const mix = ambientMix({ ...AMBIENT, scene: 'cinematic', realWorkers: true, crewDistanceM: 0 });
     expect(mix.birds).toBe(0);
     expect(mix.tractors).toBe(0);
     expect(mix.machines).toBe(0);

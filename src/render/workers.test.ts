@@ -4,10 +4,11 @@ import { SHAKE_PRIORITY } from './tree-shake.ts';
 import {
   createWorkerCrews,
   CREW_SHAKE_RADIUS_M,
+  CREW_SNAP_M,
+  crewStep,
   HIVE_DRONES,
   hiredCrews,
   hiveDronePosition,
-  workerSites,
 } from './workers.ts';
 
 /** Ten trees in a row along +X, 5 m apart (id 0 at x = 0). */
@@ -44,41 +45,47 @@ describe('hiveDronePosition', () => {
   });
 });
 
-describe('workerSites', () => {
-  const base = { positions, hasOlives: () => true, x: 0, z: 0, count: 2, spacingM: 1 };
-
-  it('picks trees from the frontier on, nearest to the player first', () => {
-    expect(workerSites({ ...base, frontier: 3, end: 10 })).toEqual([3, 4]);
-    expect(workerSites({ ...base, frontier: 3, end: 10, x: 42 })).toEqual([8, 9]);
+describe('crewStep', () => {
+  it('places a new crew at its tree', () => {
+    expect(crewStep(null, { x: 5, z: 6 }, 4, 0.1)).toEqual({ x: 5, z: 6, arrived: true, heading: null });
   });
 
-  it('skips empty trees, stays inside the window and the owned end', () => {
-    expect(workerSites({ ...base, frontier: 0, end: 10, hasOlives: (id) => id % 2 === 1 })).toEqual([1, 3]);
-    expect(workerSites({ ...base, frontier: 0, end: 10, x: 50, window: 3 })).toEqual([2, 1]);
-    expect(workerSites({ ...base, frontier: 0, end: 2, x: 50 })).toEqual([1, 0]);
-    expect(workerSites({ ...base, frontier: 10, end: 10 })).toEqual([]);
+  it('travels towards the tree at its speed, facing it', () => {
+    const move = crewStep({ x: 0, z: 0 }, { x: 10, z: 0 }, 4, 0.5);
+    expect(move.x).toBeCloseTo(2);
+    expect(move.z).toBeCloseTo(0);
+    expect(move.arrived).toBe(false);
+    expect(move.heading).toBeCloseTo(Math.PI / 2);
   });
 
-  it('keeps the sites apart', () => {
-    expect(workerSites({ ...base, frontier: 0, end: 10, count: 3, spacingM: 8 })).toEqual([0, 2, 4]);
+  it('arrives without overshooting', () => {
+    expect(crewStep({ x: 0, z: 0 }, { x: 0, z: 1 }, 4, 1)).toEqual({ x: 0, z: 1, arrived: true, heading: 0 });
+  });
+
+  it('appears at a far tree instead of travelling', () => {
+    const move = crewStep({ x: 0, z: 0 }, { x: CREW_SNAP_M + 1, z: 0 }, 4, 0.1);
+    expect(move).toEqual({ x: CREW_SNAP_M + 1, z: 0, arrived: true, heading: null });
   });
 });
 
 describe('createWorkerCrews', () => {
-  it('draws a crew per hired type at the frontier and shakes their trees', () => {
+  it('draws a crew per hired type at its site and shakes their trees', () => {
     const shaken: number[] = [];
     const crews = createWorkerCrews({
       seed: 1,
       material: new MeshStandardMaterial(),
       positions,
-      hasOlives: () => true,
       heightAt: () => 0,
       shake: (id) => shaken.push(id),
     });
-    const frame = { dtS: 0.1, workers: [2, 1, 0, 0], frontier: 4, end: 10, playerX: 0, playerZ: 0 };
+    const frame = { dtS: 0.1, workers: [2, 1, 0, 0], sites: [4, 1], playerX: 0, playerZ: 0 };
     crews.update(frame);
     expect(crews.group.children).toHaveLength(2);
-    expect(crews.sites()).toHaveLength(2);
+    expect(crews.sites()).toEqual([1, 4]);
+    expect(crews.positions()).toEqual([
+      { x: 5, z: 0 },
+      { x: 20, z: 0 },
+    ]);
     expect(shaken.length).toBeGreaterThan(0);
     crews.update({ ...frame, workers: [0, 0, 0, 0] });
     expect(crews.group.children).toHaveLength(0);
@@ -90,11 +97,16 @@ describe('createWorkerCrews', () => {
       seed: 2,
       material: new MeshStandardMaterial(),
       positions,
-      hasOlives: () => true,
       heightAt: () => 0,
       shake: () => undefined,
     });
-    crews.update({ dtS: 0.1, workers: [0, 0, 0, 0, 1, 1, 1], frontier: 0, end: 10, playerX: 0, playerZ: 0 });
+    crews.update({
+      dtS: 0.1,
+      workers: [0, 0, 0, 0, 1, 1, 1],
+      sites: [-1, -1, -1, -1, 2, 4, 6],
+      playerX: 0,
+      playerZ: 0,
+    });
     const names = crews.group.children.map((c) => c.name || c.children.map((k) => k.name).join('+'));
     expect(names).toEqual(['crew-nanite', 'crew-hive+crew-hive-drones', 'crew-robot']);
     crews.dispose();
@@ -106,11 +118,10 @@ describe('createWorkerCrews', () => {
       seed: 1,
       material: new MeshStandardMaterial(),
       positions,
-      hasOlives: () => true,
       heightAt: () => 0,
       shake: (id, _x, _z, _a, _d, priority) => shaken.push({ id, priority }),
     });
-    const frame = { dtS: 0.1, workers: [1, 0, 0, 0], frontier: 4, end: 10, playerX: 0, playerZ: 0 };
+    const frame = { dtS: 0.1, workers: [1, 0, 0, 0], sites: [4], playerX: 0, playerZ: 0 };
     crews.update(frame);
     expect(shaken.length).toBeGreaterThan(0);
     expect(shaken.every((s) => s.priority === SHAKE_PRIORITY.crew)).toBe(true);
@@ -118,6 +129,27 @@ describe('createWorkerCrews', () => {
     crews.update({ ...frame, playerZ: CREW_SHAKE_RADIUS_M + 50 });
     expect(crews.group.children).toHaveLength(1);
     expect(shaken).toHaveLength(0);
+    crews.dispose();
+  });
+
+  it('stays where the simulation puts it, wherever the player goes, and walks to its next tree', () => {
+    const crews = createWorkerCrews({
+      seed: 1,
+      material: new MeshStandardMaterial(),
+      positions,
+      heightAt: () => 0,
+      shake: () => undefined,
+    });
+    const frame = { dtS: 0.5, workers: [1], sites: [2], playerX: 0, playerZ: 0 };
+    crews.update(frame);
+    crews.update({ ...frame, playerX: 45 });
+    expect(crews.positions()).toEqual([{ x: 10, z: 0 }]);
+    crews.update({ ...frame, sites: [3] });
+    expect(crews.positions()[0]?.x).toBeCloseTo(12);
+    crews.update({ ...frame, sites: [3], dtS: 5 });
+    expect(crews.positions()).toEqual([{ x: 15, z: 0 }]);
+    expect(crews.update({ ...frame, sites: [-1] })).toBeUndefined();
+    expect(crews.group.children).toHaveLength(0);
     crews.dispose();
   });
 });

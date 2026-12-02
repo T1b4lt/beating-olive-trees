@@ -110,3 +110,20 @@ export function assertZoneSpec(zone: ZoneSpec): void {
     throw new RangeError(`ZoneSpec: olivesPerTree must be a whole number ≥ 0 (got ${zone.olivesPerTree})`);
   }
 }
+
+/**
+ * Where the worker crews find their next tree (docs/ECONOMY.md § 2, docs/ARCHITECTURE.md § 5.2): the grove split into
+ * parcels (the layout's 64 m chunks). A crew empties the trees of one parcel, then moves to the nearest parcel that
+ * still has olives in the owned zones. Parcel and tree ids are plain numbers; `-1` means "none".
+ */
+export interface WorkSites {
+  /** The parcel a tree stands in. */
+  readonly parcelOf: (treeId: number) => number;
+  /** The first tree of a parcel with olives left and an id below `end` (the owned zones), or `-1`. */
+  readonly nextInParcel: (parcel: number, end: number) => number;
+  /**
+   * The parcel nearest to `from` with a tree that has olives and an id below `end`, skipping the `claimed` parcels
+   * (other crews' parcels), or `-1` when none is close enough: the caller then falls back to the frontier.
+   */
+  readonly nearestParcel: (from: number, end: number, claimed: readonly number[]) => number;
+}
