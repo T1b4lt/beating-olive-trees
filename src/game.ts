@@ -508,6 +508,7 @@ export function createGame(options: GameOptions): Game {
     material,
     positions: layout.positions,
     heightAt,
+    hasOlives: (id) => store.remaining(id) > 0,
     shake: treeShakes.shake,
     home: SPAWN,
   });

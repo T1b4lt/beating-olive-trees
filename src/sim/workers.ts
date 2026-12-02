@@ -8,8 +8,8 @@
  *   tree of its own (`state.workerSites[type][crew]`); further units join those crews and make them faster. A crew
  *   takes its share of the olives from its tree; when the tree is empty it moves to the next free tree of the same
  *   parcel, then to the nearest parcel with a free tree and fewer than {@link MAX_CREWS_PER_PARCEL} crews, and only
- *   when there is none close by to the lowest tree id that still has olives. No two crews work the same tree, and the
- *   crews never look at the player.
+ *   when there is none close by to the first free tree from the frontier on. No two crews work the same tree: a crew
+ *   with no free tree waits, and its share goes to the others. The crews never look at the player.
  * - **Frontier** (without sites, the zone-level balance simulator): olives are taken in tree-id order, which is radial
  *   order, starting at the worker frontier.
  *
@@ -138,33 +138,42 @@ function crewsTake(ctx: SimContext, sites: WorkSites, end: number, whole: number
   });
   const amounts = splitWhole(whole, weights);
   const occupancy = createOccupancy(sites, store.treeCount, state.workerSites);
-  let taken = 0;
-  let carry = 0;
-  crews.forEach((slot, n) => {
-    let left = (amounts[n] ?? 0) + carry;
-    // Every crew has a tree to stand at, even in a step too short for a whole olive of its own.
-    if (left === 0) crewSite(ctx, sites, occupancy, slot.type, slot.crew, end);
+  /** Crew `slot` takes up to `amount` olives, moving on as its trees empty. Returns what it could not take. */
+  const work = (slot: { type: number; crew: number }, amount: number): number => {
+    let left = amount;
     while (left > 0) {
       const tree = crewSite(ctx, sites, occupancy, slot.type, slot.crew, end);
       if (tree < 0) break;
       const got = store.take(tree, left);
       if (got === 0) break;
       left -= got;
-      taken += got;
     }
-    // A crew that found nothing hands its part on (in practice nothing is left anywhere then).
-    carry = left;
+    return left;
+  };
+  let carry = 0;
+  crews.forEach((slot, n) => {
+    const amount = (amounts[n] ?? 0) + carry;
+    // Every crew looks for a tree, even in a step too short for a whole olive of its own.
+    if (amount === 0) crewSite(ctx, sites, occupancy, slot.type, slot.crew, end);
+    // A crew with no free tree waits, and hands its part on to the next crews.
+    carry = work(slot, amount);
   });
-  return taken;
+  // What the last crews could not take goes to the crews that still have a tree, so waiting crews lose nothing.
+  for (const slot of crews) {
+    if (carry === 0) break;
+    if ((state.workerSites[slot.type]?.[slot.crew] ?? -1) >= 0) carry = work(slot, carry);
+  }
+  return whole - carry;
 }
 
-/** How far past the frontier a crew looks for a tree no other crew works on, before sharing the frontier tree. */
-const FRONTIER_SCAN = 256;
+/** How far past the frontier a crew looks for a tree no other crew works on, before it waits for one. */
+const FRONTIER_SCAN = 4096;
 
 /**
  * The tree crew `crew` of worker type `type` works on: its current one while it has olives, otherwise the next free
- * one of its parcel, the nearest parcel with room, or the frontier. `-1` when no owned tree has olives. Updates
- * `state.workerSites` and the occupancy.
+ * one of its parcel, the nearest parcel with room, or the first free tree from the frontier on. `-1` when it finds no
+ * free tree with olives: the crew waits (it is not drawn) and tries again on the next step. No two crews ever work the
+ * same tree. Updates `state.workerSites` and the occupancy.
  */
 function crewSite(
   ctx: SimContext,
@@ -192,8 +201,7 @@ function crewSite(
     let id = frontier;
     const limit = Math.min(end, frontier + FRONTIER_SCAN);
     while (id < limit && (store.remaining(id) === 0 || occupancy.trees.has(id))) id++;
-    if (id < limit) tree = id;
-    else tree = frontier < end ? frontier : -1;
+    tree = id < limit ? id : -1;
   }
   occupancy.claim(tree);
   list[crew] = tree;

@@ -144,6 +144,11 @@ export interface WorkersOptions {
   readonly material: Material;
   readonly positions: ArrayLike<number>;
   readonly heightAt: (x: number, z: number) => number;
+  /**
+   * Whether a tree still has olives: a crew only shakes a tree that has some (once the grove is harvested the
+   * simulation stops and the crews stand still at their last, empty trees).
+   */
+  readonly hasOlives: (id: number) => boolean;
   /** Shakes a tree (render/tree-shake.ts) with the given priority. */
   readonly shake: (id: number, x: number, z: number, amplitude: number, durationS: number, priority: number) => void;
   /** Where new crews set out from (the farmhouse courtyard). Without it they appear at their first tree. */
@@ -187,7 +192,7 @@ interface KindVisual {
  * {@link CREW_DRAW_RADIUS_M} of the player.
  */
 export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
-  const { seed, material, positions, heightAt, shake, home } = options;
+  const { seed, material, positions, heightAt, hasOlives, shake, home } = options;
   const group = new Group();
   group.name = 'worker-crews';
   const geometries: BufferGeometry[] = [];
@@ -371,7 +376,7 @@ export function createWorkerCrews(options: WorkersOptions): WorkerCrews {
           matrix.compose(at.set(move.x, y, move.z), spin.setFromAxisAngle(up, yaw), one);
           visualFor(kind).add(matrix, move.x, y, move.z, yaw, phase);
           drawn++;
-          if (move.arrived && fromPlayer <= CREW_SHAKE_RADIUS_M) {
+          if (move.arrived && fromPlayer <= CREW_SHAKE_RADIUS_M && hasOlives(tree)) {
             shake(tree, target.x, target.z, CREW_SHAKE[kind], 0.2, SHAKE_PRIORITY.crew);
           }
         });

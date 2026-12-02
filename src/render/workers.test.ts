@@ -54,12 +54,17 @@ describe('crewStep', () => {
 });
 
 describe('createWorkerCrews', () => {
-  const make = (shake: (id: number, priority: number) => void = () => undefined, home?: { x: number; z: number }) =>
+  const make = (
+    shake: (id: number, priority: number) => void = () => undefined,
+    home?: { x: number; z: number },
+    hasOlives: (id: number) => boolean = () => true,
+  ) =>
     createWorkerCrews({
       seed: 1,
       material: new MeshStandardMaterial(),
       positions,
       heightAt: () => 0,
+      hasOlives,
       shake: (id, _x, _z, _a, _d, priority) => shake(id, priority),
       ...(home ? { home } : {}),
     });
@@ -116,6 +121,19 @@ describe('createWorkerCrews', () => {
     expect(crews.drawn()).toBe(0);
     expect(crews.group.children).toHaveLength(0);
     expect(crews.positions()).toEqual([{ x: 20, z: 0 }]); // still working, only not drawn
+    crews.dispose();
+  });
+
+  it('does not shake an empty tree (the grove harvested, the crews standing still)', () => {
+    const shaken: number[] = [];
+    const crews = make(
+      (id) => shaken.push(id),
+      undefined,
+      (id) => id !== 4,
+    );
+    crews.update({ dtS: 0, workers: [2], sites: [[4, 5]], playerX: 20, playerZ: 0 });
+    expect(crews.drawn()).toBe(2);
+    expect(shaken).toEqual([5]);
     crews.dispose();
   });
 

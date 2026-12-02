@@ -169,6 +169,23 @@ describe('workersStep with crews', () => {
     expect(parcels.filter((p) => p === 2)).toHaveLength(1);
   });
 
+  it('never puts two crews on one tree: the extra crews wait and the others take their share', () => {
+    const crews = crewContext();
+    const sweep = createTestContext();
+    for (const ctx of [crews, sweep]) {
+      ctx.state.owned.zones = 1; // four trees: Grandpa's Tree and Z1
+      ctx.state.owned.workers[0] = 6;
+    }
+    expect(workersStep(crews, 1)).toBe(workersStep(sweep, 1));
+    const sites = crews.state.workerSites[0] ?? [];
+    const working = sites.filter((s) => s >= 0);
+    expect(working).toHaveLength(4);
+    expect(new Set(working).size).toBe(4);
+    expect(sites.filter((s) => s === -1)).toHaveLength(2);
+    for (let i = 0; i < 30; i++) expect(workersStep(crews, 1)).toBe(workersStep(sweep, 1));
+    expect(crews.store.totalRemaining()).toBe(sweep.store.totalRemaining());
+  });
+
   it('moves on when the player empties its tree, and stays inside the owned zones', () => {
     const ctx = crewContext();
     ctx.state.owned.zones = 1;

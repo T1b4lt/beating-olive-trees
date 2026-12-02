@@ -564,7 +564,8 @@ mesh or one instanced mesh per layer, built once and toggled.
   where it goes) or appears there when the tree is over 80 m away (`crewStep`, pure). A new crew sets out from the
   courtyard (`SPAWN`) when its first tree is within 200 m. Each kind is one `InstancedMesh` (the hive adds one for
   all its drones; the nanite mists are one `Points` per crew, at most 2), filled each frame with the crews within
-  300 m of the player (`CREW_DRAW_RADIUS_M`); the others keep working and show on the minimap.
+  300 m of the player (`CREW_DRAW_RADIUS_M`); the others keep working and show on the minimap. A crew shakes its
+  tree only while the tree has olives, so once the grove is harvested the crews stand still at their last trees.
 - **Terraces**: the arcs are worked out lazily per arc slot and cached (`createTerraceIndex`): the first fill round a
   Z4 point takes 12–20 ms (once per area), later refills 1–4 ms. About 2,400 pieces (115 K triangles) are drawn.
 - **Blink beacons**: `E` on a pad opens the `travel` screen; `1`–`9`, W/S or the wheel and `E` pick a pad and the
